@@ -2,9 +2,9 @@
   "versionName": "2.5.2",
   "versionCode": 20502,
   "releaseDate": "2026-12-03",
-  "releaseTimestampMs": 1796355600000,
+  "releaseTimestampMs": 1796315945000,
   "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.5.2/AURIX-v2.5.2.apk",
-  "sha256": "d07b954af783182fdb4b7fd113292eed0c5422a0974e06d0c53139c5c5b394a7",
+  "sha256": "787df4bf880c7124ec02f11e0a942e8e0c9fbe67a483de56877c36658bd9becc",
   "mandatory": false,
   "notes": [
     "Dynamic Color Navigation Icons, Proportional Click/Hold Scale & Instant 120FPS Drag (\u1791\u17b6\u1789) (v2.5.2): Bound active bottom navigation icons, labels, lens rim, and glow directly to the app's live Dynamic Color (MaterialTheme.colorScheme.primary across Album Art Material You & Accent Color palettes); calibrated active icon scale (+12% active, +4% hold on 22dp base) and subtle capsule pickup so icons never appear oversized on click or hold; and eliminated click/hold/drag (\u1791\u17b6\u1789) lag with 1400-stiffness finger-locked drag tracking, center-relative lens grab, and zero settle-job restarts",
