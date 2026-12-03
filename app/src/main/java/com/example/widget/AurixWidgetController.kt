@@ -76,6 +76,7 @@ data class WidgetSnapshotState(
   val title: String = "",
   val artist: String = "",
   val artworkUrl: String = "",
+  val streamUrl: String = "",
   val isPlaying: Boolean = false,
   val isFavorite: Boolean = false,
   val positionMs: Long = 0L,
@@ -855,6 +856,7 @@ object AurixWidgetController {
       title = prefs.getString("title", "").orEmpty(),
       artist = prefs.getString("artist", "").orEmpty(),
       artworkUrl = prefs.getString("artwork_url", "").orEmpty(),
+      streamUrl = prefs.getString("stream_url", "").orEmpty(),
       isPlaying = prefs.getBoolean("is_playing", false),
       isFavorite = prefs.getBoolean("is_favorite", false),
       positionMs = prefs.getLong("position_ms", 0L),
@@ -905,6 +907,7 @@ object AurixWidgetController {
       .putString("title", state.title)
       .putString("artist", state.artist)
       .putString("artwork_url", state.artworkUrl)
+      .putString("stream_url", state.streamUrl)
       .putBoolean("is_playing", state.isPlaying)
       .putBoolean("is_favorite", state.isFavorite)
       .putLong("position_ms", state.positionMs)
@@ -1008,6 +1011,7 @@ object AurixWidgetController {
           title = song.title,
           artist = song.artist,
           artworkUrl = song.artworkUrl,
+          streamUrl = song.streamUrl.ifBlank { current.streamUrl },
           isPlaying = isPlaying,
           isFavorite = song.isFavorite,
           positionMs = positionMs.coerceAtLeast(0L),

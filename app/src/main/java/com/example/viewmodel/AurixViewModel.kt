@@ -2099,17 +2099,30 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
 
   private fun buildMediaItem(song: Song): MediaItem {
     val pkg = getApplication<Application>().packageName
+    val fallbackBrandUri = runCatching {
+      Uri.parse("android.resource://$pkg/${com.example.R.drawable.aurix_clean_logo_1794625921343}")
+    }.getOrNull()
     val resolvedArtworkUri = when {
       song.artworkUrl == APP_ICON_ARTWORK ||
         (song.artworkUrl.isBlank() && (song.source == "Local" || song.source == "Imported")) -> {
-        runCatching { Uri.parse("android.resource://$pkg/${com.example.R.drawable.aurix_clean_logo_1794625921343}") }.getOrNull()
+        fallbackBrandUri
       }
-      song.artworkUrl.isNotBlank() -> runCatching { Uri.parse(song.artworkUrl) }.getOrNull()
-      else -> null
+      song.artworkUrl.isNotBlank() -> runCatching { Uri.parse(song.artworkUrl) }.getOrNull() ?: fallbackBrandUri
+      else -> fallbackBrandUri
     }
+    val albumTitle = song.source.takeIf { it.isNotBlank() && it != "YouTube" }
+      ?.let { "AURIX · $it" }
+      ?: "AURIX Music"
     val metadata = MediaMetadata.Builder()
       .setTitle(song.title)
+      .setDisplayTitle(song.title)
       .setArtist(song.artist)
+      .setAlbumArtist(song.artist)
+      .setAlbumTitle(albumTitle)
+      .setSubtitle(song.artist)
+      .setIsPlayable(true)
+      .setIsBrowsable(false)
+      .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
       .apply {
         if (resolvedArtworkUri != null) {
           setArtworkUri(resolvedArtworkUri)
@@ -4748,8 +4761,9 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
   fun toggleFavorite(song: Song) {
     viewModelScope.launch {
       val existing = dao.getFavoriteById(song.id)
-      if (existing != null) {
+      val nowFavorite = if (existing != null) {
         dao.deleteFavorite(song.id)
+        false
       } else {
         dao.insertFavorite(
           FavoriteSongEntity(
@@ -4762,7 +4776,11 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
             source = song.source
           )
         )
+        true
       }
+      val appCtx = getApplication<Application>()
+      AurixWidgetController.syncFavoriteState(appCtx, song.id, nowFavorite)
+      PlaybackService.notifyFavoriteStateChanged(appCtx, song.id, nowFavorite)
     }
   }
 
@@ -4783,6 +4801,9 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
       } else {
         dao.deleteFavorite(song.id)
       }
+      val appCtx = getApplication<Application>()
+      AurixWidgetController.syncFavoriteState(appCtx, song.id, isFavorite)
+      PlaybackService.notifyFavoriteStateChanged(appCtx, song.id, isFavorite)
     }
   }
 

@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.media.MediaCodec
+import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.annotation.OptIn
@@ -11,6 +12,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -65,6 +67,7 @@ class PlaybackService : MediaSessionService() {
   private var recoveryJob: Job? = null
   private var isCrossfadingNow = false
   private var reclaimRecoveryCount = 0
+  private var currentTrackIsFavorite = false
 
   private val playbackAudioAttributes: AudioAttributes by lazy {
     AudioAttributes.Builder()
@@ -140,28 +143,60 @@ class PlaybackService : MediaSessionService() {
         return super.getAvailableCommands()
           .buildUpon()
           .add(Player.COMMAND_PLAY_PAUSE)
+          .add(Player.COMMAND_PREPARE)
+          .add(Player.COMMAND_STOP)
+          .add(Player.COMMAND_SEEK_TO_DEFAULT_POSITION)
+          .add(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
           .add(Player.COMMAND_SEEK_TO_PREVIOUS)
           .add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
           .add(Player.COMMAND_SEEK_TO_NEXT)
           .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
-          .add(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
+          .add(Player.COMMAND_SEEK_TO_MEDIA_ITEM)
+          .add(Player.COMMAND_SET_REPEAT_MODE)
+          .add(Player.COMMAND_SET_SHUFFLE_MODE)
+          .add(Player.COMMAND_GET_CURRENT_MEDIA_ITEM)
+          .add(Player.COMMAND_GET_TIMELINE)
+          .add(Player.COMMAND_GET_METADATA)
           .build()
       }
 
       override fun isCommandAvailable(command: Int): Boolean {
         return when (command) {
           Player.COMMAND_PLAY_PAUSE,
+          Player.COMMAND_PREPARE,
+          Player.COMMAND_SEEK_TO_DEFAULT_POSITION,
           Player.COMMAND_SEEK_TO_PREVIOUS,
           Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
           Player.COMMAND_SEEK_TO_NEXT,
           Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
-          Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM -> true
+          Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM,
+          Player.COMMAND_SET_REPEAT_MODE,
+          Player.COMMAND_SET_SHUFFLE_MODE -> true
           else -> super.isCommandAvailable(command)
+        }
+      }
+
+      override fun play() {
+        runCatching {
+          if (delegate.mediaItemCount == 0) {
+            restoreLastSnapshotItemAndPlay(delegate)
+            return
+          }
+          if (delegate.playbackState == Player.STATE_IDLE) {
+            delegate.prepare()
+          } else if (delegate.playbackState == Player.STATE_ENDED) {
+            delegate.seekToDefaultPosition()
+          }
+          delegate.play()
         }
       }
 
       override fun seekToNext() {
         runCatching {
+          if (delegate.mediaItemCount == 0) {
+            restoreLastSnapshotItemAndPlay(delegate)
+            return
+          }
           if (delegate.hasNextMediaItem()) {
             delegate.seekToNextMediaItem()
           } else if (delegate.mediaItemCount > 0) {
@@ -180,6 +215,10 @@ class PlaybackService : MediaSessionService() {
 
       override fun seekToPrevious() {
         runCatching {
+          if (delegate.mediaItemCount == 0) {
+            restoreLastSnapshotItemAndPlay(delegate)
+            return
+          }
           if (delegate.currentPosition > 3000L) {
             delegate.seekTo(0L)
           } else if (delegate.hasPreviousMediaItem()) {
@@ -197,6 +236,46 @@ class PlaybackService : MediaSessionService() {
       override fun seekToPreviousMediaItem() {
         seekToPrevious()
       }
+    }
+  }
+
+  private fun buildRestoredMediaItemFromSnapshot(): Pair<MediaItem, Long>? {
+    val snap = AurixWidgetController.readSnapshot(this)
+    if (snap.songId.isBlank() || snap.streamUrl.isBlank()) return null
+    val pkg = packageName
+    val artUri = if (snap.artworkUrl.isNotBlank()) {
+      runCatching { Uri.parse(snap.artworkUrl) }.getOrNull()
+    } else {
+      runCatching { Uri.parse("android.resource://$pkg/${R.drawable.aurix_clean_logo_1794625921343}") }.getOrNull()
+    }
+    val meta = MediaMetadata.Builder()
+      .setTitle(snap.title.ifBlank { "AURIX Music" })
+      .setDisplayTitle(snap.title.ifBlank { "AURIX Music" })
+      .setArtist(snap.artist.ifBlank { "AURIX" })
+      .setAlbumArtist(snap.artist.ifBlank { "AURIX" })
+      .setAlbumTitle("AURIX Music")
+      .setSubtitle(snap.artist.ifBlank { "AURIX" })
+      .setIsPlayable(true)
+      .setIsBrowsable(false)
+      .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
+      .apply {
+        if (artUri != null) setArtworkUri(artUri)
+      }
+      .build()
+    val item = MediaItem.Builder()
+      .setMediaId(snap.songId)
+      .setUri(Uri.parse(snap.streamUrl))
+      .setMediaMetadata(meta)
+      .build()
+    return item to snap.positionMs.coerceAtLeast(0L)
+  }
+
+  private fun restoreLastSnapshotItemAndPlay(player: ExoPlayer) {
+    val restored = buildRestoredMediaItemFromSnapshot() ?: return
+    runCatching {
+      player.setMediaItem(restored.first, restored.second)
+      player.prepare()
+      player.play()
     }
   }
 
@@ -300,6 +379,10 @@ class PlaybackService : MediaSessionService() {
         }
       }
 
+      override fun onRepeatModeChanged(repeatMode: Int) {
+        refreshSessionCustomLayout()
+      }
+
       override fun onPlayerError(error: PlaybackException) {
         runCatching {
           if (isRecoverableCodecError(error) && reclaimRecoveryCount < MAX_CODEC_RECOVERY_ATTEMPTS) {
@@ -364,17 +447,19 @@ class PlaybackService : MediaSessionService() {
         }
       setMediaNotificationProvider(notificationProvider)
 
+      val toggleFavCmd = SessionCommand(CUSTOM_COMMAND_TOGGLE_FAVORITE, Bundle.EMPTY)
+      val cycleRepeatCmd = SessionCommand(CUSTOM_COMMAND_CYCLE_REPEAT, Bundle.EMPTY)
       val openOutputCmd = SessionCommand(CUSTOM_COMMAND_MEDIA_OUTPUT, Bundle.EMPTY)
-      val mediaOutputButton = CommandButton.Builder()
-        .setDisplayName(getString(R.string.audio_pro_title))
-        .setIconResId(R.drawable.ic_stat_aurix)
-        .setSessionCommand(openOutputCmd)
-        .build()
+      val initialCustomLayout = buildLockScreenCustomLayout(
+        isFavorite = currentTrackIsFavorite,
+        repeatMode = player.repeatMode
+      )
 
       val sessionPlayer = buildSessionForwardingPlayer(player)
       mediaSession = MediaSession.Builder(this, sessionPlayer)
         .setSessionActivity(sessionActivityPendingIntent)
-        .setCustomLayout(listOf(mediaOutputButton))
+        .setBitmapLoader(AurixSessionBitmapLoader(this))
+        .setCustomLayout(initialCustomLayout)
         .setCallback(object : MediaSession.Callback {
           override fun onConnect(
             session: MediaSession,
@@ -382,22 +467,47 @@ class PlaybackService : MediaSessionService() {
           ): MediaSession.ConnectionResult {
             val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
               .buildUpon()
+              .add(toggleFavCmd)
+              .add(cycleRepeatCmd)
               .add(openOutputCmd)
               .build()
             val playerCommands = MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS
               .buildUpon()
               .add(Player.COMMAND_PLAY_PAUSE)
+              .add(Player.COMMAND_PREPARE)
+              .add(Player.COMMAND_STOP)
+              .add(Player.COMMAND_SEEK_TO_DEFAULT_POSITION)
               .add(Player.COMMAND_SEEK_TO_PREVIOUS)
               .add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
               .add(Player.COMMAND_SEEK_TO_NEXT)
               .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
               .add(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
+              .add(Player.COMMAND_SET_REPEAT_MODE)
+              .add(Player.COMMAND_SET_SHUFFLE_MODE)
               .build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
               .setAvailableSessionCommands(sessionCommands)
               .setAvailablePlayerCommands(playerCommands)
-              .setCustomLayout(listOf(mediaOutputButton))
+              .setCustomLayout(
+                buildLockScreenCustomLayout(
+                  isFavorite = currentTrackIsFavorite,
+                  repeatMode = mainPlayer?.repeatMode ?: Player.REPEAT_MODE_ALL
+                )
+              )
               .build()
+          }
+
+          override fun onPlaybackResumption(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo
+          ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            val restored = buildRestoredMediaItemFromSnapshot()
+            if (restored != null) {
+              return Futures.immediateFuture(
+                MediaSession.MediaItemsWithStartPosition(listOf(restored.first), 0, restored.second)
+              )
+            }
+            return super.onPlaybackResumption(mediaSession, controller)
           }
 
           override fun onCustomCommand(
@@ -406,17 +516,74 @@ class PlaybackService : MediaSessionService() {
             customCommand: SessionCommand,
             args: Bundle
           ): ListenableFuture<SessionResult> {
-            if (customCommand.customAction == CUSTOM_COMMAND_MEDIA_OUTPUT) {
-              AudioOutputRouter.launchSystemMediaOutputSwitcher(this@PlaybackService)
-              return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            return when (customCommand.customAction) {
+              CUSTOM_COMMAND_TOGGLE_FAVORITE -> {
+                handleWidgetAction(AurixWidgetController.ACTION_WIDGET_LIKE)
+                Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+              }
+              CUSTOM_COMMAND_CYCLE_REPEAT -> {
+                val active = mainPlayer
+                if (active != null) {
+                  active.repeatMode = if (active.repeatMode == Player.REPEAT_MODE_ONE) {
+                    Player.REPEAT_MODE_ALL
+                  } else {
+                    Player.REPEAT_MODE_ONE
+                  }
+                  refreshSessionCustomLayout()
+                }
+                Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+              }
+              CUSTOM_COMMAND_MEDIA_OUTPUT -> {
+                AudioOutputRouter.launchSystemMediaOutputSwitcher(this@PlaybackService)
+                Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+              }
+              else -> super.onCustomCommand(session, controller, customCommand, args)
             }
-            return super.onCustomCommand(session, controller, customCommand, args)
           }
         })
         .build()
     }
 
     startCrossfadeMonitor()
+  }
+
+  private fun buildLockScreenCustomLayout(
+    isFavorite: Boolean,
+    repeatMode: Int
+  ): List<CommandButton> {
+    val favButton = CommandButton.Builder()
+      .setDisplayName(getString(if (isFavorite) R.string.album_track_unfavorite else R.string.album_track_favorite))
+      .setIconResId(if (isFavorite) R.drawable.ic_notif_heart_filled else R.drawable.ic_notif_heart_outline)
+      .setSessionCommand(SessionCommand(CUSTOM_COMMAND_TOGGLE_FAVORITE, Bundle.EMPTY))
+      .build()
+
+    val repeatOne = repeatMode == Player.REPEAT_MODE_ONE
+    val repeatButton = CommandButton.Builder()
+      .setDisplayName(if (repeatOne) "Repeat One" else "Repeat All")
+      .setIconResId(if (repeatOne) R.drawable.ic_notif_repeat_one else R.drawable.ic_notif_repeat_all)
+      .setSessionCommand(SessionCommand(CUSTOM_COMMAND_CYCLE_REPEAT, Bundle.EMPTY))
+      .build()
+
+    val mediaOutputButton = CommandButton.Builder()
+      .setDisplayName(getString(R.string.audio_pro_title))
+      .setIconResId(R.drawable.ic_notif_media_output)
+      .setSessionCommand(SessionCommand(CUSTOM_COMMAND_MEDIA_OUTPUT, Bundle.EMPTY))
+      .build()
+
+    return listOf(favButton, repeatButton, mediaOutputButton)
+  }
+
+  private fun refreshSessionCustomLayout() {
+    val session = mediaSession ?: return
+    val repeatMode = mainPlayer?.repeatMode ?: Player.REPEAT_MODE_ALL
+    runCatching {
+      session.setCustomLayout(
+        buildLockScreenCustomLayout(
+          isFavorite = currentTrackIsFavorite,
+          repeatMode = repeatMode
+        )
+      )
+    }
   }
 
   @OptIn(UnstableApi::class)
@@ -764,6 +931,9 @@ class PlaybackService : MediaSessionService() {
         }.getOrDefault(Triple(false, null, 0L))
       }
 
+      currentTrackIsFavorite = isFav
+      refreshSessionCustomLayout()
+
       val song = Song(
         id = songId,
         title = title,
@@ -790,7 +960,15 @@ class PlaybackService : MediaSessionService() {
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     val action = intent?.action
-    if (!action.isNullOrBlank()) {
+    if (action == ACTION_SYNC_FAVORITE_STATE) {
+      val targetSongId = intent.getStringExtra(EXTRA_SONG_ID).orEmpty()
+      val isFav = intent.getBooleanExtra(EXTRA_IS_FAVORITE, false)
+      val activeId = mainPlayer?.currentMediaItem?.mediaId.orEmpty()
+      if (targetSongId.isBlank() || activeId.isBlank() || targetSongId == activeId) {
+        currentTrackIsFavorite = isFav
+        refreshSessionCustomLayout()
+      }
+    } else if (!action.isNullOrBlank()) {
       handleWidgetAction(action)
     }
     return super.onStartCommand(intent, flags, startId)
@@ -872,6 +1050,8 @@ class PlaybackService : MediaSessionService() {
               }
             }.getOrDefault(!snap.isFavorite)
           }
+          currentTrackIsFavorite = nowFav
+          refreshSessionCustomLayout()
           AurixWidgetController.syncFavoriteState(this@PlaybackService, songId, nowFav)
         }
       }
@@ -914,8 +1094,24 @@ class PlaybackService : MediaSessionService() {
 
   companion object {
     const val CHANNEL_MEDIA_PLAYBACK = "aurix_media_playback"
+    const val CUSTOM_COMMAND_TOGGLE_FAVORITE = "com.example.aurix.COMMAND_TOGGLE_FAVORITE"
+    const val CUSTOM_COMMAND_CYCLE_REPEAT = "com.example.aurix.COMMAND_CYCLE_REPEAT"
     const val CUSTOM_COMMAND_MEDIA_OUTPUT = "com.example.aurix.COMMAND_MEDIA_OUTPUT"
+    const val ACTION_SYNC_FAVORITE_STATE = "com.example.aurix.ACTION_SYNC_FAVORITE_STATE"
+    const val EXTRA_SONG_ID = "extra_song_id"
+    const val EXTRA_IS_FAVORITE = "extra_is_favorite"
     private const val MAX_CODEC_RECOVERY_ATTEMPTS = 2
     private const val CODEC_RECOVERY_DELAY_MS = 200L
+
+    fun notifyFavoriteStateChanged(context: Context, songId: String, isFavorite: Boolean) {
+      runCatching {
+        val intent = Intent(context.applicationContext, PlaybackService::class.java).apply {
+          action = ACTION_SYNC_FAVORITE_STATE
+          putExtra(EXTRA_SONG_ID, songId)
+          putExtra(EXTRA_IS_FAVORITE, isFavorite)
+        }
+        context.applicationContext.startService(intent)
+      }
+    }
   }
 }
