@@ -2,9 +2,9 @@
   "versionName": "2.5.4",
   "versionCode": 20504,
   "releaseDate": "2026-12-03",
-  "releaseTimestampMs": 1796365000000,
+  "releaseTimestampMs": 1796340634000,
   "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.5.4/AURIX-v2.5.4.apk",
-  "sha256": "787df4bf880c7124ec02f11e0a942e8e0c9fbe67a483de56877c36658bd9becc",
+  "sha256": "38c41a8c4cf8c146637d7420f3fec7ce1019a059d6645d1378326000b6914c1e",
   "mandatory": false,
   "notes": [
     "Zero-Allocation GPU Lens Layer & Unified 120Hz Click/Drag Engine (v2.5.4): Moved the Liquid-Glass lens into its own hardware-accelerated graphicsLayer (translationX, scaleX, scaleY) with zero per-frame Shader/Brush/clipPath allocations, unified touch-down and release settling into a single continuous withFrameNanos spring loop (zero Animatable handoff or coroutine restart stutter), and streamlined top-level tab crossfades so clicking or dragging (\u1791\u17b6\u1789) on the navigation bar is 100% stutter-free",
