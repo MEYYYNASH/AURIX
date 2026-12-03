@@ -2,9 +2,9 @@
   "versionName": "2.5.3",
   "versionCode": 20503,
   "releaseDate": "2026-12-03",
-  "releaseTimestampMs": 1796360000000,
+  "releaseTimestampMs": 1796339539000,
   "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.5.3/AURIX-v2.5.3.apk",
-  "sha256": "787df4bf880c7124ec02f11e0a942e8e0c9fbe67a483de56877c36658bd9becc",
+  "sha256": "82ed8f51e5bbcc9beb379da2d200f78b0832912f6f8586c80cc17b6f9a92b198",
   "mandatory": false,
   "notes": [
     "1:1 Finger-Locked Drag (\u1791\u17b6\u1789), Instant First-Frame Hold & Zero-Jank Click Settle (v2.5.3): Upgraded Liquid-Glass and Liquid-Blur navigation bars to direct 1:1 pointer-locked drag tracking (zero spring lag behind finger), eliminated the 1-frame initial hold delay, moved tab label color tinting strictly to the GPU draw phase (zero text layout or font-weight recomposition), and gave the lens settle spring a 2-frame head-start before mounting heavy destination screens for 100% butter-smooth click, hold, and drag (\u1791\u17b6\u1789)",
