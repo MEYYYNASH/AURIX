@@ -2,9 +2,9 @@
   "versionName": "2.5.1",
   "versionCode": 20501,
   "releaseDate": "2026-12-03",
-  "releaseTimestampMs": 1796352000000,
+  "releaseTimestampMs": 1796313262000,
   "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.5.1/AURIX-v2.5.1.apk",
-  "sha256": "d07b954af783182fdb4b7fd113292eed0c5422a0974e06d0c53139c5c5b394a7",
+  "sha256": "17a63f31eba93671de95c892eb022922b2ab812e6737723ca7866a28b6082026",
   "mandatory": false,
   "notes": [
     "Locked 120FPS Optical Liquid-Glass Navigation Bar & System/App Theme Harmonization (v2.5.1): Rebuilt the Liquid-Glass bottom navigation bar on a single frame-locked withFrameNanos spring physics loop with zero per-frame Compose recompositions and zero self-blurring RenderEffect lag; replaced muddy self-blurring gradients with true optical glass (Haze backdrop refraction, convex top specular arc, 1dp diagonal rim, and crisp RGB lens meniscus dispersion); and added automatic App Theme (System) color & light/dark/AMOLED harmonization across the navigation bar, glass cards, and manual accent palettes",
