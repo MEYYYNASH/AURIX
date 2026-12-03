@@ -4,11 +4,9 @@ import android.os.Build
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.focusable
@@ -25,13 +23,10 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
@@ -58,7 +53,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -183,10 +177,10 @@ enum class LiquidGlassNavTheme(
 private const val THEME_TRANSITION_MS = 800 // 0.8s (within 0.7s to 0.9s spec)
 
 /**
- * Non-recomposition mutable physics holder for locked 120Hz zero-jank lens tracking.
- * All per-frame values are stepped inside a single `withFrameNanos` loop or direct
- * pointer tracking and written to `MutableFloatState`s that are read ONLY inside
- * `drawBehind` and `graphicsLayer`.
+ * Unified, non-recomposition mutable physics holder for locked 120Hz zero-jank lens tracking.
+ * Both active touch dragging and release settling are driven by a single continuous
+ * `withFrameNanos` physics engine (zero `Animatable` handoff, zero coroutine cancellation
+ * stutter, and zero per-frame allocations).
  */
 private class LiquidNavPhysicsState {
   var isPointerDown: Boolean = false
@@ -199,9 +193,8 @@ private class LiquidNavPhysicsState {
   var pressTarget: Float = 0f
   var pressCurrent: Float = 0f
   var pressVel: Float = 0f
+  var holdReleaseUntilMs: Long = 0L
   var frameLoopJob: Job? = null
-  var settleJob: Job? = null
-  var commitNavJob: Job? = null
 }
 
 private fun stepNavSpring(
@@ -326,8 +319,6 @@ fun LiquidGlassTabBar(
     else -> lerp(Color(0xFF141D30), scheme.surfaceContainerHigh, 0.68f)
   }
 
-  // Active icon & label color follows Dynamic Color (scheme.primary) so changing song artwork or accent color
-  // immediately updates the active tab icon and label!
   val targetActiveIconColor = when {
     navTheme == LiquidGlassNavTheme.SAKURA -> lerp(navTheme.activeIconColor, dynamicPrimary, 0.25f)
     isSystemTheme && effectiveIsLightGlass -> lerp(dynamicPrimary, Color(0xFF0F172A), 0.10f)
@@ -355,7 +346,6 @@ fun LiquidGlassTabBar(
   val activeIconColor by animateColorAsState(targetActiveIconColor, themeSpecColor, label = "nav_active_icon")
   val dimmedIconColor by animateColorAsState(targetDimmedIconColor, themeSpecColor, label = "nav_dimmed_icon")
 
-  // Glass Frost / Refraction intensity from the 0..40 slider (pure GPU optical shaders — zero RenderEffect blur lag)
   val clampedBlurPx = glassBlurPx.coerceIn(0f, 40f)
   val frostStrength = (clampedBlurPx / 22f).coerceIn(0f, 1.65f)
 
@@ -377,8 +367,6 @@ fun LiquidGlassTabBar(
   // Non-recomposition frame-locked physics states:
   // Read ONLY inside graphicsLayer and drawBehind / Canvas DrawScope for locked 120FPS motion.
   val physics = remember { LiquidNavPhysicsState() }
-  val lensAnimX = remember { Animatable(0f) }
-  val pressAnim = remember { Animatable(0f) }
 
   val renderLensXState = remember { mutableFloatStateOf(0f) }
   val renderPressState = remember { mutableFloatStateOf(0f) }
@@ -408,116 +396,153 @@ fun LiquidGlassTabBar(
   }
 
   /**
-   * Launches the lens settle animation and coordinates `onSelect(clampedIdx)`:
-   * - If `notifyOnSelect == true` and animations are active, we give the GPU lens spring a
-   *   2-frame (22ms) head start so the touch release feels 100% instant and never shares
-   *   its very first frame with a heavy destination screen mount (Home / Search / Library / Settings).
-   * - If `skipAnimations == true`, `onSelect` is invoked synchronously so tests and
-   *   reduced-motion users observe immediate navigation.
+   * Starts or continues the single unified `withFrameNanos` physics engine.
+   * No `Animatable` handoff, no coroutine restarts, and zero per-frame object allocations.
    */
-  fun launchSettleToTab(
+  fun ensurePhysicsLoopRunning() {
+    if (physics.frameLoopJob?.isActive == true) return
+    physics.frameLoopJob = scope.launch {
+      var lastFrameNanos = 0L
+      while (isActive) {
+        var shouldStop = false
+        withFrameNanos { frameNanos ->
+          val dt = if (lastFrameNanos == 0L) {
+            1f / 120f
+          } else {
+            ((frameNanos - lastFrameNanos) / 1_000_000_000f)
+              .coerceIn(1f / 240f, 1f / 30f)
+          }
+          lastFrameNanos = frameNanos
+
+          if (currentSkipAnimations) {
+            physics.currentX = physics.targetX
+            physics.velX = 0f
+            physics.smoothedVelX = 0f
+            physics.overscrollPx = 0f
+            physics.pressCurrent = if (physics.isPointerDown) physics.pressTarget else 0f
+            physics.pressVel = 0f
+            renderLensXState.floatValue = physics.currentX
+            renderPressState.floatValue = physics.pressCurrent
+            renderVelXState.floatValue = 0f
+            renderOverscrollState.floatValue = 0f
+            if (!physics.isPointerDown) {
+              shouldStop = true
+            }
+            return@withFrameNanos
+          }
+
+          val nowMs = System.currentTimeMillis()
+          val effectivePressTarget = if (physics.isPointerDown || nowMs < physics.holdReleaseUntilMs) {
+            physics.pressTarget
+          } else {
+            0f
+          }
+
+          val xStiffness = when {
+            physics.isActivelyDragging -> 2600f
+            physics.isPointerDown -> 960f
+            else -> 620f
+          }
+          val xDamping = when {
+            physics.isActivelyDragging -> 0.98f
+            physics.isPointerDown -> 0.88f
+            else -> 0.84f
+          }
+
+          val (nextX, nextVx) = stepNavSpring(
+            value = physics.currentX,
+            velocity = physics.velX,
+            target = physics.targetX,
+            dtSeconds = dt,
+            stiffness = xStiffness,
+            dampingRatio = xDamping,
+            subSteps = 4
+          )
+
+          val pStiffness = if (effectivePressTarget > 0.5f) 840f else 620f
+          val pDamping = if (effectivePressTarget > 0.5f) 0.86f else 0.88f
+          val (nextP, nextVp) = stepNavSpring(
+            value = physics.pressCurrent,
+            velocity = physics.pressVel,
+            target = effectivePressTarget,
+            dtSeconds = dt,
+            stiffness = pStiffness,
+            dampingRatio = pDamping,
+            subSteps = 4
+          )
+
+          physics.currentX = nextX
+          physics.velX = nextVx
+          physics.pressCurrent = nextP
+          physics.pressVel = nextVp
+
+          if (!physics.isPointerDown) {
+            physics.overscrollPx *= 0.65f
+            if (abs(physics.overscrollPx) < 0.25f) physics.overscrollPx = 0f
+          }
+
+          val smoothFactor = 1f - exp(-28f * dt)
+          physics.smoothedVelX += (nextVx - physics.smoothedVelX) * smoothFactor
+
+          val xDone = abs(physics.currentX - physics.targetX) < 0.35f && abs(physics.velX) < 3.5f
+          val pDone = abs(physics.pressCurrent - effectivePressTarget) < 0.008f && abs(physics.pressVel) < 0.08f
+          if (!physics.isPointerDown && effectivePressTarget == 0f && xDone && pDone) {
+            physics.currentX = physics.targetX
+            physics.velX = 0f
+            physics.smoothedVelX = 0f
+            physics.overscrollPx = 0f
+            physics.pressCurrent = 0f
+            physics.pressVel = 0f
+            shouldStop = true
+          }
+
+          renderLensXState.floatValue = physics.currentX
+          renderPressState.floatValue = physics.pressCurrent
+          renderVelXState.floatValue = physics.smoothedVelX
+          renderOverscrollState.floatValue = physics.overscrollPx
+        }
+        if (shouldStop) break
+      }
+    }
+  }
+
+  fun targetTabAndSettle(
     targetIdx: Int,
-    releaseVelX: Float,
-    holdDelayMs: Long = 0L,
+    releaseVelX: Float = 0f,
+    holdRemainMs: Long = 0L,
     notifyOnSelect: Boolean = false
   ) {
     val clampedIdx = targetIdx.coerceIn(0, tabCount - 1)
     lastTargetTabIndex = clampedIdx
-
-    if (tabWidthPx <= 0f) {
-      if (notifyOnSelect && clampedIdx != currentSelected) {
-        currentOnSelect(clampedIdx)
-      }
-      return
-    }
-    val targetX = clampedIdx * tabWidthPx
-
-    physics.frameLoopJob?.cancel()
-    physics.frameLoopJob = null
-    physics.settleJob?.cancel()
-    physics.commitNavJob?.cancel()
-
-    if (currentSkipAnimations) {
-      physics.currentX = targetX
+    if (tabWidthPx > 0f) {
+      val targetX = clampedIdx * tabWidthPx
       physics.targetX = targetX
-      physics.velX = 0f
-      physics.smoothedVelX = 0f
-      physics.overscrollPx = 0f
-      physics.pressCurrent = 0f
-      physics.pressVel = 0f
-      renderLensXState.floatValue = targetX
-      renderPressState.floatValue = 0f
-      renderVelXState.floatValue = 0f
-      renderOverscrollState.floatValue = 0f
-      scope.launch {
-        lensAnimX.snapTo(targetX)
-        pressAnim.snapTo(0f)
+      if (abs(releaseVelX) > abs(physics.velX)) {
+        physics.velX = releaseVelX
       }
-      if (notifyOnSelect && clampedIdx != currentSelected) {
-        currentOnSelect(clampedIdx)
+      if (holdRemainMs > 0L) {
+        physics.holdReleaseUntilMs = System.currentTimeMillis() + holdRemainMs
+        physics.pressTarget = 1f
+      } else if (!physics.isPointerDown) {
+        physics.pressTarget = 0f
       }
-      return
-    }
-
-    if (notifyOnSelect && clampedIdx != currentSelected) {
-      val distanceRatio = (abs(targetX - physics.currentX) / tabWidthPx.coerceAtLeast(1f)).coerceIn(0f, 3f)
-      // Give the lens settle animation a 18..28ms head-start before mounting the new destination screen
-      val deferMs = if (distanceRatio > 0.25f) 24L else 14L
-      physics.commitNavJob = scope.launch {
-        delay(deferMs)
-        if (lastTargetTabIndex == clampedIdx) {
-          currentOnSelect(clampedIdx)
-        }
-      }
-    }
-
-    physics.settleJob = scope.launch {
-      lensAnimX.snapTo(physics.currentX)
-      pressAnim.snapTo(physics.pressCurrent)
-      renderOverscrollState.floatValue = 0f
-      physics.overscrollPx = 0f
-
-      // Fast, critically-damped liquid settle spring
-      val settleSpring = spring<Float>(dampingRatio = 0.82f, stiffness = 520f)
-      val pressReleaseSpring = spring<Float>(dampingRatio = 0.86f, stiffness = 540f)
-
-      val xJob = launch {
-        lensAnimX.animateTo(
-          targetValue = targetX,
-          initialVelocity = releaseVelX,
-          animationSpec = settleSpring
-        ) {
-          physics.currentX = value
-          physics.velX = velocity
-          physics.smoothedVelX = physics.smoothedVelX * 0.55f + velocity * 0.45f
-          renderLensXState.floatValue = value
-          renderVelXState.floatValue = physics.smoothedVelX
-        }
+      if (currentSkipAnimations) {
         physics.currentX = targetX
         physics.velX = 0f
         physics.smoothedVelX = 0f
-        renderLensXState.floatValue = targetX
-        renderVelXState.floatValue = 0f
-      }
-
-      val pJob = launch {
-        if (holdDelayMs > 0L) delay(holdDelayMs)
-        pressAnim.animateTo(
-          targetValue = 0f,
-          initialVelocity = physics.pressVel,
-          animationSpec = pressReleaseSpring
-        ) {
-          physics.pressCurrent = value
-          physics.pressVel = velocity
-          renderPressState.floatValue = value
-        }
+        physics.overscrollPx = 0f
         physics.pressCurrent = 0f
         physics.pressVel = 0f
+        renderLensXState.floatValue = targetX
         renderPressState.floatValue = 0f
+        renderVelXState.floatValue = 0f
+        renderOverscrollState.floatValue = 0f
+      } else {
+        ensurePhysicsLoopRunning()
       }
-
-      xJob.join()
-      pJob.join()
+    }
+    if (notifyOnSelect && clampedIdx != currentSelected) {
+      currentOnSelect(clampedIdx)
     }
   }
 
@@ -528,10 +553,6 @@ fun LiquidGlassTabBar(
 
     if (!hasInitializedPosition || skipAnimations) {
       physics.frameLoopJob?.cancel()
-      physics.settleJob?.cancel()
-      physics.commitNavJob?.cancel()
-      lensAnimX.snapTo(targetX)
-      pressAnim.snapTo(0f)
       physics.currentX = targetX
       physics.targetX = targetX
       physics.velX = 0f
@@ -548,17 +569,14 @@ fun LiquidGlassTabBar(
       return@LaunchedEffect
     }
 
-    // Only trigger an external settle if selectedIndex changed from outside (e.g. Back button / shortcut),
-    // never cancelling an already-running tap or drag-release settle animation!
     if (!physics.isPointerDown && clampedIdx != lastTargetTabIndex) {
-      launchSettleToTab(targetIdx = clampedIdx, releaseVelX = physics.velX, notifyOnSelect = false)
-    } else if (!physics.isPointerDown && physics.settleJob?.isActive != true && abs(physics.currentX - targetX) > 1f) {
-      launchSettleToTab(targetIdx = clampedIdx, releaseVelX = 0f, notifyOnSelect = false)
+      targetTabAndSettle(targetIdx = clampedIdx, releaseVelX = physics.velX, notifyOnSelect = false)
+    } else if (!physics.isPointerDown && physics.frameLoopJob?.isActive != true && abs(physics.currentX - targetX) > 1f) {
+      targetTabAndSettle(targetIdx = clampedIdx, releaseVelX = 0f, notifyOnSelect = false)
     }
   }
 
   val barShape = remember { RoundedCornerShape(barCornerDp) }
-  val reusableLensPath = remember { Path() }
 
   Box(
     modifier = modifier
@@ -573,7 +591,7 @@ fun LiquidGlassTabBar(
               val prev = (lastTargetTabIndex - 1).coerceAtLeast(0)
               if (prev != lastTargetTabIndex) {
                 performTickHaptic()
-                launchSettleToTab(targetIdx = prev, releaseVelX = 0f, notifyOnSelect = true)
+                targetTabAndSettle(targetIdx = prev, notifyOnSelect = true)
               }
               true
             }
@@ -581,7 +599,7 @@ fun LiquidGlassTabBar(
               val next = (lastTargetTabIndex + 1).coerceAtMost(tabCount - 1)
               if (next != lastTargetTabIndex) {
                 performTickHaptic()
-                launchSettleToTab(targetIdx = next, releaseVelX = 0f, notifyOnSelect = true)
+                targetTabAndSettle(targetIdx = next, notifyOnSelect = true)
               }
               true
             }
@@ -594,8 +612,8 @@ fun LiquidGlassTabBar(
       .graphicsLayer {
         // Subtle, responsive bar scale while held (read strictly in GPU layer phase)
         val p = if (skipAnimations) 0f else renderPressState.floatValue.coerceIn(0f, 1.2f)
-        scaleX = 1f + 0.016f * p
-        scaleY = 1f + 0.024f * p
+        scaleX = 1f + 0.015f * p
+        scaleY = 1f + 0.022f * p
       },
     contentAlignment = Alignment.Center
   ) {
@@ -738,19 +756,14 @@ fun LiquidGlassTabBar(
                 val velocityTracker = VelocityTracker()
                 velocityTracker.addPosition(down.uptimeMillis, down.position)
 
-                // Cancel any active settle animation and start a single frame-locked 120Hz physics loop
-                physics.settleJob?.cancel()
-                physics.settleJob = null
-                physics.commitNavJob?.cancel()
-                physics.commitNavJob = null
                 physics.isPointerDown = true
                 physics.isActivelyDragging = false
                 physics.pressTarget = 1f
 
-                // Immediately kick off tactile pickup so the very first frame shows instant feedback
-                if (!currentSkipAnimations && physics.pressCurrent < 0.22f) {
-                  physics.pressCurrent = 0.22f
-                  renderPressState.floatValue = 0.22f
+                // Immediate first-frame tactile pickup
+                if (!currentSkipAnimations && physics.pressCurrent < 0.26f) {
+                  physics.pressCurrent = 0.26f
+                  renderPressState.floatValue = 0.26f
                 }
 
                 // If user grabs inside the current lens pill, preserve grab offset so dragging (ទាញ) starts with zero jump!
@@ -768,7 +781,7 @@ fun LiquidGlassTabBar(
                   physics.targetX = startLensLeft
                   physics.overscrollPx = 0f
                 } else {
-                  // Pressed on another tab: target the tapped tab center cleanly so clicking/holding never wiggles off-center
+                  // Pressed on another tab: immediately target the tapped tab center so the lens starts gliding on TOUCH DOWN!
                   physics.targetX = (pressedTabIdx * tabWidthPx).coerceIn(0f, maxLensX)
                   physics.overscrollPx = 0f
                 }
@@ -782,64 +795,7 @@ fun LiquidGlassTabBar(
                   }
                 }
 
-                physics.frameLoopJob?.cancel()
-                physics.frameLoopJob = scope.launch {
-                  var lastFrameNanos = 0L
-                  while (isActive && physics.isPointerDown) {
-                    withFrameNanos { frameNanos ->
-                      if (!physics.isPointerDown) return@withFrameNanos
-                      val dt = if (lastFrameNanos == 0L) {
-                        1f / 120f
-                      } else {
-                        ((frameNanos - lastFrameNanos) / 1_000_000_000f)
-                          .coerceIn(1f / 240f, 1f / 30f)
-                      }
-                      lastFrameNanos = frameNanos
-
-                      if (currentSkipAnimations) {
-                        physics.currentX = physics.targetX
-                        physics.velX = 0f
-                        physics.smoothedVelX = 0f
-                        physics.pressCurrent = physics.pressTarget
-                        physics.pressVel = 0f
-                      } else {
-                        // When actively dragging (ទាញ), pointer move events drive currentX directly (1:1 zero latency),
-                        // and this loop only smoothly converges any remaining gap or press pickup scale.
-                        val xStiffness = if (physics.isActivelyDragging) 2400f else 820f
-                        val xDamping = if (physics.isActivelyDragging) 0.98f else 0.88f
-                        val (nextX, nextVx) = stepNavSpring(
-                          value = physics.currentX,
-                          velocity = physics.velX,
-                          target = physics.targetX,
-                          dtSeconds = dt,
-                          stiffness = xStiffness,
-                          dampingRatio = xDamping,
-                          subSteps = 4
-                        )
-                        val (nextP, nextVp) = stepNavSpring(
-                          value = physics.pressCurrent,
-                          velocity = physics.pressVel,
-                          target = physics.pressTarget,
-                          dtSeconds = dt,
-                          stiffness = 680f,
-                          dampingRatio = 0.84f,
-                          subSteps = 4
-                        )
-                        physics.currentX = nextX
-                        physics.velX = nextVx
-                        physics.pressCurrent = nextP
-                        physics.pressVel = nextVp
-                        val smoothFactor = 1f - exp(-28f * dt)
-                        physics.smoothedVelX += (nextVx - physics.smoothedVelX) * smoothFactor
-                      }
-
-                      renderLensXState.floatValue = physics.currentX
-                      renderPressState.floatValue = physics.pressCurrent
-                      renderVelXState.floatValue = physics.smoothedVelX
-                      renderOverscrollState.floatValue = physics.overscrollPx
-                    }
-                  }
-                }
+                ensurePhysicsLoopRunning()
 
                 while (true) {
                   val event = awaitPointerEvent()
@@ -850,7 +806,6 @@ fun LiquidGlassTabBar(
                     }
                     physics.isPointerDown = false
                     physics.isActivelyDragging = false
-                    physics.pressTarget = 0f
 
                     val vX = runCatching { velocityTracker.calculateVelocity().x }.getOrDefault(0f)
                       .takeIf { it.isFinite() }?.coerceIn(-4800f, 4800f) ?: 0f
@@ -862,7 +817,6 @@ fun LiquidGlassTabBar(
                       (physics.currentX / tabWidthPx).roundToInt().coerceIn(0, tabCount - 1)
                     }
 
-                    // A quick flick carries the lens to the next tab
                     val flickCarry = if (didDrag && abs(vX) > 420f) {
                       vX.sign.toInt()
                     } else {
@@ -879,13 +833,12 @@ fun LiquidGlassTabBar(
                     } else {
                       physics.velX * 0.65f + vX * 0.35f
                     }
-                    val holdRemain = if (!didDrag) (45L - elapsed).coerceAtLeast(0L) else 0L
+                    val holdRemain = if (!didDrag) (38L - elapsed).coerceAtLeast(0L) else 0L
 
-                    // Settle lens with a 2-frame head-start before mounting the destination screen so release is 100% butter-smooth
-                    launchSettleToTab(
+                    targetTabAndSettle(
                       targetIdx = finalIdx,
                       releaseVelX = releaseVel,
-                      holdDelayMs = holdRemain,
+                      holdRemainMs = holdRemain,
                       notifyOnSelect = true
                     )
                     break
@@ -905,7 +858,6 @@ fun LiquidGlassTabBar(
                   }
 
                   if (didDrag) {
-                    // Smoothly decay grabOffsetFromCenter as user drags across the bar
                     grabOffsetFromCenter *= 0.88f
                     val rawX = (change.position.x - grabOffsetFromCenter) - tabWidthPx * 0.5f
                     val (rubberX, overPx) = applyRubberBandOverscroll(
@@ -917,14 +869,12 @@ fun LiquidGlassTabBar(
                     physics.targetX = rubberX
                     physics.overscrollPx = overPx
 
-                    // Direct 1:1 finger tracking during active drag (ទាញ):
-                    // If the lens is already under the finger, lock 1:1 with zero spring lag;
-                    // if catching up from another tab, blend rapidly toward the finger within a couple of frames.
+                    // Direct 1:1 finger tracking during active drag (ទាញ)
                     val gap = rubberX - physics.currentX
-                    val directStep = if (abs(gap) < tabWidthPx * 0.35f) {
+                    val directStep = if (abs(gap) < tabWidthPx * 0.42f) {
                       rubberX
                     } else {
-                      physics.currentX + gap * 0.52f
+                      physics.currentX + gap * 0.56f
                     }
                     val instantVx = ((directStep - physics.currentX) / dtMoveSec).coerceIn(-4800f, 4800f)
                     physics.currentX = directStep
@@ -951,20 +901,21 @@ fun LiquidGlassTabBar(
           }
         }
     ) {
-      // A. Liquid-Glass Lens (Hardware-accelerated DrawScope only — 0 recompositions per frame!)
+      // A. Liquid-Glass Lens:
+      // ZERO per-frame Shader/Brush/List allocations and ZERO clipPath!
+      // All position, velocity stretch, rubber-band squash, and hold scale transforms happen in hardware `graphicsLayer`,
+      // while `drawBehind` only issues fast `drawRoundRect` calls on a fixed `tabWidthPx x 56.dp` box.
+      val lensWidthDp = with(density) { tabWidthPx.toDp() }
       Box(
         modifier = Modifier
-          .matchParentSize()
-          .graphicsLayer { clip = false }
-          .drawBehind {
-            if (tabWidthPx <= 0f || size.width <= 0f || size.height <= 0f) return@drawBehind
-
+          .width(lensWidthDp)
+          .fillMaxHeight()
+          .graphicsLayer {
             val p = if (skipAnimations) 0f else renderPressState.floatValue.coerceIn(0f, 1.2f)
             val safeVx = if (skipAnimations) 0f else renderVelXState.floatValue
             val safeOverscroll = if (skipAnimations) 0f else renderOverscrollState.floatValue
             val safeLensX = renderLensXState.floatValue
 
-            // Balanced lens pickup scale (+8% width, +6% height) + velocity stretch & perpendicular squash
             val holdScaleW = 1f + 0.08f * p
             val holdScaleH = 1f + 0.06f * p
             val speedRatio = min(abs(safeVx) / 3600f, 0.14f)
@@ -972,163 +923,85 @@ fun LiquidGlassTabBar(
             val stretchX = 1f + speedRatio + rubberRatio * 0.75f
             val squashY = (1f - speedRatio * 0.34f - rubberRatio * 0.28f).coerceAtLeast(0.86f)
 
-            val lensW = (tabWidthPx * holdScaleW * stretchX).coerceAtLeast(1f)
-            val lensH = (lensBaseHeightPx * holdScaleH * squashY).coerceAtLeast(1f)
-            val centerX = safeLensX + tabWidthPx * 0.5f + safeOverscroll * 0.12f
-            val centerY = size.height * 0.5f
-
-            val left = centerX - lensW * 0.5f
-            val top = centerY - lensH * 0.5f
-            val r = min(lensCornerRadiusPx * (1f + 0.06f * p), lensH * 0.5f)
+            translationX = safeLensX + safeOverscroll * 0.12f
+            scaleX = holdScaleW * stretchX
+            scaleY = holdScaleH * squashY
+            clip = false
+          }
+          .drawBehind {
+            if (size.width <= 0f || size.height <= 0f) return@drawBehind
+            val p = if (skipAnimations) 0f else renderPressState.floatValue.coerceIn(0f, 1.2f)
+            val r = min(lensCornerRadiusPx, size.height * 0.5f)
             val corner = CornerRadius(r, r)
-            val topLeft = Offset(left, top)
-            val lensSize = Size(lensW, lensH)
-            val rr = RoundRect(
-              rect = Rect(left, top, left + lensW, top + lensH),
-              cornerRadius = corner
-            )
 
             // 1. Subtle floating shadow under the glass lens pill
-            val shadowY = (2f + 2f * p).dp.toPx()
-            val shadowAlpha = if (effectiveIsLightGlass) (0.07f + 0.04f * p) else (0.18f + 0.08f * p)
+            val shadowY = (2f + 1.5f * p).dp.toPx()
+            val shadowAlpha = if (effectiveIsLightGlass) (0.07f + 0.04f * p) else (0.18f + 0.07f * p)
             drawRoundRect(
               color = Color.Black.copy(alpha = shadowAlpha),
-              topLeft = Offset(left, top + shadowY),
-              size = lensSize,
+              topLeft = Offset(0f, shadowY),
+              size = size,
               cornerRadius = corner
             )
 
-            // 2. Chromatic edge refraction (RGB dispersion split at lens meniscus edges, stronger while held)
+            // 2. Chromatic edge refraction (RGB dispersion split at lens meniscus edges — zero Brush allocation!)
             val supportsRefraction = !skipAnimations && clampedBlurPx >= 2f
             if (supportsRefraction) {
-              val chromaStrength = ((0.18f + 0.48f * p) * (0.65f + 0.35f * (clampedBlurPx / 40f))).coerceIn(0f, 0.80f)
-              val shiftPx = (1.2f + 1.8f * p).dp.toPx()
-              val chromaStroke = (1.3f + 0.6f * p).dp.toPx()
+              val chromaStrength = ((0.16f + 0.44f * p) * (0.65f + 0.35f * (clampedBlurPx / 40f))).coerceIn(0f, 0.78f)
+              val shiftPx = (1.1f + 1.5f * p).dp.toPx()
+              val chromaStroke = Stroke(width = (1.2f + 0.5f * p).dp.toPx())
 
               // Red channel edge refraction (shifted left/up)
               drawRoundRect(
-                brush = Brush.horizontalGradient(
-                  colors = listOf(
-                    Color(0xFFFF3B5C).copy(alpha = 0.32f * chromaStrength),
-                    Color.Transparent,
-                    Color(0xFFFF3B5C).copy(alpha = 0.12f * chromaStrength)
-                  ),
-                  startX = rr.left - shiftPx,
-                  endX = rr.right
-                ),
-                topLeft = Offset(rr.left - shiftPx * 0.5f, rr.top - shiftPx * 0.22f),
-                size = lensSize,
+                color = Color(0xFFFF3B5C).copy(alpha = 0.24f * chromaStrength),
+                topLeft = Offset(-shiftPx * 0.5f, -shiftPx * 0.20f),
+                size = size,
                 cornerRadius = corner,
-                style = Stroke(width = chromaStroke)
+                style = chromaStroke
               )
 
-              // Green channel harmonic mid-refraction
+              // Cyan/Blue channel edge refraction (shifted right/down)
               drawRoundRect(
-                brush = Brush.verticalGradient(
-                  colors = listOf(
-                    Color(0xFF2EE59D).copy(alpha = 0.22f * chromaStrength),
-                    Color.Transparent,
-                    Color(0xFF2EE59D).copy(alpha = 0.18f * chromaStrength)
-                  ),
-                  startY = rr.top,
-                  endY = rr.bottom
-                ),
-                topLeft = topLeft,
-                size = lensSize,
+                color = Color(0xFF38BDF8).copy(alpha = 0.26f * chromaStrength),
+                topLeft = Offset(shiftPx * 0.5f, shiftPx * 0.20f),
+                size = size,
                 cornerRadius = corner,
-                style = Stroke(width = chromaStroke * 0.88f)
-              )
-
-              // Blue channel edge refraction (shifted right/down)
-              drawRoundRect(
-                brush = Brush.horizontalGradient(
-                  colors = listOf(
-                    Color(0xFF38BDF8).copy(alpha = 0.12f * chromaStrength),
-                    Color.Transparent,
-                    Color(0xFF38BDF8).copy(alpha = 0.36f * chromaStrength)
-                  ),
-                  startX = rr.left,
-                  endX = rr.right + shiftPx
-                ),
-                topLeft = Offset(rr.left + shiftPx * 0.5f, rr.top + shiftPx * 0.22f),
-                size = lensSize,
-                cornerRadius = corner,
-                style = Stroke(width = chromaStroke)
+                style = chromaStroke
               )
             }
 
-            // 3. Optical Glass Lens Fill + Dynamic Color Caustic Glow + Convex Top Specular Sheen
-            reusableLensPath.rewind()
-            reusableLensPath.addRoundRect(rr)
-            clipPath(reusableLensPath) {
-              // 28% white fill at 40% strength + brightness boost while held
-              val topFillAlpha = if (effectiveIsLightGlass) (0.72f + 0.14f * p) else (0.20f + 0.12f * p)
-              val bottomFillAlpha = if (effectiveIsLightGlass) (0.50f + 0.12f * p) else (0.10f + 0.08f * p)
-              drawRect(
-                brush = Brush.verticalGradient(
-                  colors = listOf(
-                    Color.White.copy(alpha = topFillAlpha.coerceIn(0.10f, 0.90f)),
-                    Color.White.copy(alpha = bottomFillAlpha.coerceIn(0.08f, 0.75f))
-                  ),
-                  startY = rr.top,
-                  endY = rr.bottom
-                ),
-                topLeft = topLeft,
-                size = lensSize
-              )
-
-              // Dynamic Color caustic highlight inside the lens
-              drawRect(
-                brush = Brush.radialGradient(
-                  colors = listOf(
-                    gradStart.copy(alpha = if (effectiveIsLightGlass) (0.22f + 0.10f * p) else (0.30f + 0.14f * p)),
-                    gradEnd.copy(alpha = if (effectiveIsLightGlass) (0.10f + 0.06f * p) else (0.14f + 0.08f * p)),
-                    Color.Transparent
-                  ),
-                  center = Offset(rr.left + rr.width * 0.5f, rr.top + rr.height * 0.26f),
-                  radius = (rr.width * 0.90f).coerceAtLeast(1f)
-                ),
-                topLeft = topLeft,
-                size = lensSize
-              )
-
-              // Soft inner radial glass glow
-              drawRect(
-                brush = Brush.radialGradient(
-                  colors = listOf(
-                    Color.White.copy(alpha = (0.26f + 0.16f * p) * rimStrength),
-                    Color.White.copy(alpha = 0.06f * rimStrength),
-                    Color.Transparent
-                  ),
-                  center = Offset(rr.left + rr.width * 0.5f, rr.top + rr.height * 0.34f),
-                  radius = (maxOf(rr.width, rr.height) * 0.72f).coerceAtLeast(1f)
-                ),
-                topLeft = topLeft,
-                size = lensSize
-              )
-            }
-
-            // 4. Diagonal specular rim gradient on the lens tinted by Dynamic Color
-            val lensRimStroke = (1.2f + 0.35f * p).dp.toPx()
-            val lensRimBright = (0.78f * rimStrength + 0.14f * p).coerceIn(0.32f, 0.96f)
-            val lensRimMid = (0.20f * rimStrength).coerceIn(0.08f, 0.40f)
-            val lensRimAccent = lerp(Color.White, gradStart, 0.32f)
+            // 3. Optical Glass Lens Fill + Dynamic Color Tint + Top Specular Highlight (zero clipPath!)
+            val baseWhiteAlpha = if (effectiveIsLightGlass) (0.62f + 0.14f * p) else (0.16f + 0.10f * p)
             drawRoundRect(
-              brush = Brush.linearGradient(
-                colorStops = arrayOf(
-                  0.00f to Color.White.copy(alpha = lensRimBright),
-                  0.32f to lensRimAccent.copy(alpha = lensRimBright * 0.62f),
-                  0.50f to Color.White.copy(alpha = lensRimMid),
-                  0.68f to lensRimAccent.copy(alpha = lensRimBright * 0.62f),
-                  1.00f to Color.White.copy(alpha = lensRimBright)
-                ),
-                start = topLeft,
-                end = Offset(rr.right, rr.bottom)
-              ),
-              topLeft = topLeft,
-              size = lensSize,
+              color = Color.White.copy(alpha = baseWhiteAlpha.coerceIn(0.08f, 0.88f)),
+              cornerRadius = corner
+            )
+
+            // Dynamic Color caustic tint inside the lens
+            val dynamicTintAlpha = if (effectiveIsLightGlass) (0.16f + 0.08f * p) else (0.22f + 0.12f * p)
+            drawRoundRect(
+              color = gradStart.copy(alpha = dynamicTintAlpha.coerceIn(0.08f, 0.42f)),
+              cornerRadius = corner
+            )
+
+            // Top inner convex sheen
+            val sheenHeight = size.height * 0.48f
+            val sheenCorner = CornerRadius(r, r * 0.75f)
+            drawRoundRect(
+              color = Color.White.copy(alpha = (0.12f + 0.08f * p) * rimStrength),
+              topLeft = Offset(1.dp.toPx(), 1.dp.toPx()),
+              size = Size((size.width - 2.dp.toPx()).coerceAtLeast(1f), sheenHeight),
+              cornerRadius = sheenCorner
+            )
+
+            // 4. Crisp specular rim on the lens tinted by Dynamic Color
+            val lensRimStroke = Stroke(width = (1.2f + 0.3f * p).dp.toPx())
+            val lensRimAlpha = (0.58f * rimStrength + 0.16f * p).coerceIn(0.28f, 0.92f)
+            val lensRimColor = lerp(Color.White, gradStart, 0.26f).copy(alpha = lensRimAlpha)
+            drawRoundRect(
+              color = lensRimColor,
               cornerRadius = corner,
-              style = Stroke(width = lensRimStroke)
+              style = lensRimStroke
             )
           }
       )
