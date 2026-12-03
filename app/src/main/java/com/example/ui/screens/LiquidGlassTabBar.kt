@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -183,8 +184,9 @@ private const val THEME_TRANSITION_MS = 800 // 0.8s (within 0.7s to 0.9s spec)
 
 /**
  * Non-recomposition mutable physics holder for locked 120Hz zero-jank lens tracking.
- * All per-frame values are stepped inside a single `withFrameNanos` loop and written
- * to `MutableFloatState`s that are read ONLY inside `drawBehind` and `graphicsLayer`.
+ * All per-frame values are stepped inside a single `withFrameNanos` loop or direct
+ * pointer tracking and written to `MutableFloatState`s that are read ONLY inside
+ * `drawBehind` and `graphicsLayer`.
  */
 private class LiquidNavPhysicsState {
   var isPointerDown: Boolean = false
@@ -199,6 +201,7 @@ private class LiquidNavPhysicsState {
   var pressVel: Float = 0f
   var frameLoopJob: Job? = null
   var settleJob: Job? = null
+  var commitNavJob: Job? = null
 }
 
 private fun stepNavSpring(
@@ -404,77 +407,117 @@ fun LiquidGlassTabBar(
     }
   }
 
-  fun launchSettleToTab(targetIdx: Int, releaseVelX: Float, holdDelayMs: Long = 0L) {
-    if (tabWidthPx <= 0f) return
+  /**
+   * Launches the lens settle animation and coordinates `onSelect(clampedIdx)`:
+   * - If `notifyOnSelect == true` and animations are active, we give the GPU lens spring a
+   *   2-frame (22ms) head start so the touch release feels 100% instant and never shares
+   *   its very first frame with a heavy destination screen mount (Home / Search / Library / Settings).
+   * - If `skipAnimations == true`, `onSelect` is invoked synchronously so tests and
+   *   reduced-motion users observe immediate navigation.
+   */
+  fun launchSettleToTab(
+    targetIdx: Int,
+    releaseVelX: Float,
+    holdDelayMs: Long = 0L,
+    notifyOnSelect: Boolean = false
+  ) {
     val clampedIdx = targetIdx.coerceIn(0, tabCount - 1)
-    val targetX = clampedIdx * tabWidthPx
     lastTargetTabIndex = clampedIdx
+
+    if (tabWidthPx <= 0f) {
+      if (notifyOnSelect && clampedIdx != currentSelected) {
+        currentOnSelect(clampedIdx)
+      }
+      return
+    }
+    val targetX = clampedIdx * tabWidthPx
 
     physics.frameLoopJob?.cancel()
     physics.frameLoopJob = null
     physics.settleJob?.cancel()
+    physics.commitNavJob?.cancel()
 
-    physics.settleJob = scope.launch {
-      if (currentSkipAnimations) {
+    if (currentSkipAnimations) {
+      physics.currentX = targetX
+      physics.targetX = targetX
+      physics.velX = 0f
+      physics.smoothedVelX = 0f
+      physics.overscrollPx = 0f
+      physics.pressCurrent = 0f
+      physics.pressVel = 0f
+      renderLensXState.floatValue = targetX
+      renderPressState.floatValue = 0f
+      renderVelXState.floatValue = 0f
+      renderOverscrollState.floatValue = 0f
+      scope.launch {
         lensAnimX.snapTo(targetX)
         pressAnim.snapTo(0f)
+      }
+      if (notifyOnSelect && clampedIdx != currentSelected) {
+        currentOnSelect(clampedIdx)
+      }
+      return
+    }
+
+    if (notifyOnSelect && clampedIdx != currentSelected) {
+      val distanceRatio = (abs(targetX - physics.currentX) / tabWidthPx.coerceAtLeast(1f)).coerceIn(0f, 3f)
+      // Give the lens settle animation a 18..28ms head-start before mounting the new destination screen
+      val deferMs = if (distanceRatio > 0.25f) 24L else 14L
+      physics.commitNavJob = scope.launch {
+        delay(deferMs)
+        if (lastTargetTabIndex == clampedIdx) {
+          currentOnSelect(clampedIdx)
+        }
+      }
+    }
+
+    physics.settleJob = scope.launch {
+      lensAnimX.snapTo(physics.currentX)
+      pressAnim.snapTo(physics.pressCurrent)
+      renderOverscrollState.floatValue = 0f
+      physics.overscrollPx = 0f
+
+      // Fast, critically-damped liquid settle spring
+      val settleSpring = spring<Float>(dampingRatio = 0.82f, stiffness = 520f)
+      val pressReleaseSpring = spring<Float>(dampingRatio = 0.86f, stiffness = 540f)
+
+      val xJob = launch {
+        lensAnimX.animateTo(
+          targetValue = targetX,
+          initialVelocity = releaseVelX,
+          animationSpec = settleSpring
+        ) {
+          physics.currentX = value
+          physics.velX = velocity
+          physics.smoothedVelX = physics.smoothedVelX * 0.55f + velocity * 0.45f
+          renderLensXState.floatValue = value
+          renderVelXState.floatValue = physics.smoothedVelX
+        }
         physics.currentX = targetX
-        physics.targetX = targetX
         physics.velX = 0f
         physics.smoothedVelX = 0f
-        physics.overscrollPx = 0f
+        renderLensXState.floatValue = targetX
+        renderVelXState.floatValue = 0f
+      }
+
+      val pJob = launch {
+        if (holdDelayMs > 0L) delay(holdDelayMs)
+        pressAnim.animateTo(
+          targetValue = 0f,
+          initialVelocity = physics.pressVel,
+          animationSpec = pressReleaseSpring
+        ) {
+          physics.pressCurrent = value
+          physics.pressVel = velocity
+          renderPressState.floatValue = value
+        }
         physics.pressCurrent = 0f
         physics.pressVel = 0f
-        renderLensXState.floatValue = targetX
         renderPressState.floatValue = 0f
-        renderVelXState.floatValue = 0f
-        renderOverscrollState.floatValue = 0f
-      } else {
-        lensAnimX.snapTo(physics.currentX)
-        pressAnim.snapTo(physics.pressCurrent)
-        renderOverscrollState.floatValue = 0f
-        physics.overscrollPx = 0f
-
-        // Responsive, silky spring settle with one gentle micro-overshoot
-        val settleSpring = spring<Float>(dampingRatio = 0.74f, stiffness = 340f)
-        val pressReleaseSpring = spring<Float>(dampingRatio = 0.80f, stiffness = 380f)
-
-        val xJob = launch {
-          lensAnimX.animateTo(
-            targetValue = targetX,
-            initialVelocity = releaseVelX,
-            animationSpec = settleSpring
-          ) {
-            physics.currentX = value
-            physics.velX = velocity
-            physics.smoothedVelX = physics.smoothedVelX * 0.55f + velocity * 0.45f
-            renderLensXState.floatValue = value
-            renderVelXState.floatValue = physics.smoothedVelX
-          }
-          physics.velX = 0f
-          physics.smoothedVelX = 0f
-          renderVelXState.floatValue = 0f
-        }
-
-        val pJob = launch {
-          if (holdDelayMs > 0L) delay(holdDelayMs)
-          pressAnim.animateTo(
-            targetValue = 0f,
-            initialVelocity = physics.pressVel,
-            animationSpec = pressReleaseSpring
-          ) {
-            physics.pressCurrent = value
-            physics.pressVel = velocity
-            renderPressState.floatValue = value
-          }
-          physics.pressCurrent = 0f
-          physics.pressVel = 0f
-          renderPressState.floatValue = 0f
-        }
-
-        xJob.join()
-        pJob.join()
       }
+
+      xJob.join()
+      pJob.join()
     }
   }
 
@@ -486,6 +529,7 @@ fun LiquidGlassTabBar(
     if (!hasInitializedPosition || skipAnimations) {
       physics.frameLoopJob?.cancel()
       physics.settleJob?.cancel()
+      physics.commitNavJob?.cancel()
       lensAnimX.snapTo(targetX)
       pressAnim.snapTo(0f)
       physics.currentX = targetX
@@ -507,9 +551,9 @@ fun LiquidGlassTabBar(
     // Only trigger an external settle if selectedIndex changed from outside (e.g. Back button / shortcut),
     // never cancelling an already-running tap or drag-release settle animation!
     if (!physics.isPointerDown && clampedIdx != lastTargetTabIndex) {
-      launchSettleToTab(clampedIdx, physics.velX)
+      launchSettleToTab(targetIdx = clampedIdx, releaseVelX = physics.velX, notifyOnSelect = false)
     } else if (!physics.isPointerDown && physics.settleJob?.isActive != true && abs(physics.currentX - targetX) > 1f) {
-      launchSettleToTab(clampedIdx, 0f)
+      launchSettleToTab(targetIdx = clampedIdx, releaseVelX = 0f, notifyOnSelect = false)
     }
   }
 
@@ -526,20 +570,18 @@ fun LiquidGlassTabBar(
         if (event.type == KeyEventType.KeyDown) {
           when (event.key) {
             Key.DirectionLeft -> {
-              val prev = (currentSelected - 1).coerceAtLeast(0)
-              if (prev != currentSelected) {
+              val prev = (lastTargetTabIndex - 1).coerceAtLeast(0)
+              if (prev != lastTargetTabIndex) {
                 performTickHaptic()
-                launchSettleToTab(prev, 0f)
-                currentOnSelect(prev)
+                launchSettleToTab(targetIdx = prev, releaseVelX = 0f, notifyOnSelect = true)
               }
               true
             }
             Key.DirectionRight -> {
-              val next = (currentSelected + 1).coerceAtMost(tabCount - 1)
-              if (next != currentSelected) {
+              val next = (lastTargetTabIndex + 1).coerceAtMost(tabCount - 1)
+              if (next != lastTargetTabIndex) {
                 performTickHaptic()
-                launchSettleToTab(next, 0f)
-                currentOnSelect(next)
+                launchSettleToTab(targetIdx = next, releaseVelX = 0f, notifyOnSelect = true)
               }
               true
             }
@@ -552,8 +594,8 @@ fun LiquidGlassTabBar(
       .graphicsLayer {
         // Subtle, responsive bar scale while held (read strictly in GPU layer phase)
         val p = if (skipAnimations) 0f else renderPressState.floatValue.coerceIn(0f, 1.2f)
-        scaleX = 1f + 0.018f * p
-        scaleY = 1f + 0.028f * p
+        scaleX = 1f + 0.016f * p
+        scaleY = 1f + 0.024f * p
       },
     contentAlignment = Alignment.Center
   ) {
@@ -678,7 +720,7 @@ fun LiquidGlassTabBar(
         .pointerInput(tabCount, tabWidthPx, skipAnimations) {
           if (tabWidthPx <= 0f) return@pointerInput
           val maxLensX = (tabCount - 1) * tabWidthPx
-          val dragSlopPx = 3.dp.toPx()
+          val dragSlopPx = 2.dp.toPx()
 
           coroutineScope {
             while (true) {
@@ -689,6 +731,7 @@ fun LiquidGlassTabBar(
                 val pressStartMs = System.currentTimeMillis()
                 val startPos = down.position
                 var lastPos = down.position
+                var lastUptimeMillis = down.uptimeMillis
                 var didDrag = false
                 val pointerId = down.id
 
@@ -698,37 +741,40 @@ fun LiquidGlassTabBar(
                 // Cancel any active settle animation and start a single frame-locked 120Hz physics loop
                 physics.settleJob?.cancel()
                 physics.settleJob = null
+                physics.commitNavJob?.cancel()
+                physics.commitNavJob = null
                 physics.isPointerDown = true
                 physics.isActivelyDragging = false
                 physics.pressTarget = 1f
 
+                // Immediately kick off tactile pickup so the very first frame shows instant feedback
+                if (!currentSkipAnimations && physics.pressCurrent < 0.22f) {
+                  physics.pressCurrent = 0.22f
+                  renderPressState.floatValue = 0.22f
+                }
+
                 // If user grabs inside the current lens pill, preserve grab offset so dragging (ទាញ) starts with zero jump!
                 val startLensLeft = physics.currentX
                 val startLensRight = startLensLeft + tabWidthPx
-                val startedInLens = down.position.x in (startLensLeft - 8f)..(startLensRight + 8f)
+                val startedInLens = down.position.x in (startLensLeft - 12f)..(startLensRight + 12f)
                 var grabOffsetFromCenter = if (startedInLens) {
                   down.position.x - (startLensLeft + tabWidthPx * 0.5f)
                 } else {
                   0f
                 }
 
+                val pressedTabIdx = (down.position.x / tabWidthPx).toInt().coerceIn(0, tabCount - 1)
                 if (startedInLens) {
                   physics.targetX = startLensLeft
                   physics.overscrollPx = 0f
                 } else {
-                  val initialRawX = down.position.x - tabWidthPx * 0.5f
-                  val (initialRubberX, initialOverscroll) = applyRubberBandOverscroll(
-                    rawX = initialRawX,
-                    minX = 0f,
-                    maxX = maxLensX,
-                    maxStretchPx = maxRubberStretchPx
-                  )
-                  physics.targetX = initialRubberX
-                  physics.overscrollPx = initialOverscroll
+                  // Pressed on another tab: target the tapped tab center cleanly so clicking/holding never wiggles off-center
+                  physics.targetX = (pressedTabIdx * tabWidthPx).coerceIn(0f, maxLensX)
+                  physics.overscrollPx = 0f
                 }
 
-                var activeHoverTab = (down.position.x / tabWidthPx).toInt().coerceIn(0, tabCount - 1)
-                if (activeHoverTab != currentSelected) {
+                var activeHoverTab = pressedTabIdx
+                if (activeHoverTab != lastTargetTabIndex) {
                   performTickHaptic()
                   if (currentCommitOnDrag) {
                     lastTargetTabIndex = activeHoverTab
@@ -742,12 +788,12 @@ fun LiquidGlassTabBar(
                   while (isActive && physics.isPointerDown) {
                     withFrameNanos { frameNanos ->
                       if (!physics.isPointerDown) return@withFrameNanos
-                      if (lastFrameNanos == 0L) {
-                        lastFrameNanos = frameNanos
-                        return@withFrameNanos
+                      val dt = if (lastFrameNanos == 0L) {
+                        1f / 120f
+                      } else {
+                        ((frameNanos - lastFrameNanos) / 1_000_000_000f)
+                          .coerceIn(1f / 240f, 1f / 30f)
                       }
-                      val dt = ((frameNanos - lastFrameNanos) / 1_000_000_000f)
-                        .coerceIn(1f / 240f, 1f / 30f)
                       lastFrameNanos = frameNanos
 
                       if (currentSkipAnimations) {
@@ -757,9 +803,10 @@ fun LiquidGlassTabBar(
                         physics.pressCurrent = physics.pressTarget
                         physics.pressVel = 0f
                       } else {
-                        // Ultra-responsive tracking while dragging (ទាញ) (stiffness 1400f), smooth glide on press (stiffness 640f)
-                        val xStiffness = if (physics.isActivelyDragging) 1400f else 640f
-                        val xDamping = if (physics.isActivelyDragging) 0.92f else 0.86f
+                        // When actively dragging (ទាញ), pointer move events drive currentX directly (1:1 zero latency),
+                        // and this loop only smoothly converges any remaining gap or press pickup scale.
+                        val xStiffness = if (physics.isActivelyDragging) 2400f else 820f
+                        val xDamping = if (physics.isActivelyDragging) 0.98f else 0.88f
                         val (nextX, nextVx) = stepNavSpring(
                           value = physics.currentX,
                           velocity = physics.velX,
@@ -774,15 +821,15 @@ fun LiquidGlassTabBar(
                           velocity = physics.pressVel,
                           target = physics.pressTarget,
                           dtSeconds = dt,
-                          stiffness = 460f,
-                          dampingRatio = 0.80f,
+                          stiffness = 680f,
+                          dampingRatio = 0.84f,
                           subSteps = 4
                         )
                         physics.currentX = nextX
                         physics.velX = nextVx
                         physics.pressCurrent = nextP
                         physics.pressVel = nextVp
-                        val smoothFactor = 1f - exp(-26f * dt)
+                        val smoothFactor = 1f - exp(-28f * dt)
                         physics.smoothedVelX += (nextVx - physics.smoothedVelX) * smoothFactor
                       }
 
@@ -816,7 +863,7 @@ fun LiquidGlassTabBar(
                     }
 
                     // A quick flick carries the lens to the next tab
-                    val flickCarry = if (didDrag && abs(vX) > 480f) {
+                    val flickCarry = if (didDrag && abs(vX) > 420f) {
                       vX.sign.toInt()
                     } else {
                       0
@@ -832,21 +879,21 @@ fun LiquidGlassTabBar(
                     } else {
                       physics.velX * 0.65f + vX * 0.35f
                     }
-                    val holdRemain = if (!didDrag) (75L - elapsed).coerceAtLeast(0L) else 0L
+                    val holdRemain = if (!didDrag) (45L - elapsed).coerceAtLeast(0L) else 0L
 
-                    // Settle lens first and record lastTargetTabIndex so LaunchedEffect(selectedIndex) never double-cancels
+                    // Settle lens with a 2-frame head-start before mounting the destination screen so release is 100% butter-smooth
                     launchSettleToTab(
                       targetIdx = finalIdx,
                       releaseVelX = releaseVel,
-                      holdDelayMs = holdRemain
+                      holdDelayMs = holdRemain,
+                      notifyOnSelect = true
                     )
-                    if (finalIdx != currentSelected) {
-                      currentOnSelect(finalIdx)
-                    }
                     break
                   }
 
                   change.consume()
+                  val dtMoveSec = ((change.uptimeMillis - lastUptimeMillis).coerceIn(1L, 64L)) / 1000f
+                  lastUptimeMillis = change.uptimeMillis
                   lastPos = change.position
                   velocityTracker.addPosition(change.uptimeMillis, change.position)
 
@@ -859,7 +906,7 @@ fun LiquidGlassTabBar(
 
                   if (didDrag) {
                     // Smoothly decay grabOffsetFromCenter as user drags across the bar
-                    grabOffsetFromCenter *= 0.85f
+                    grabOffsetFromCenter *= 0.88f
                     val rawX = (change.position.x - grabOffsetFromCenter) - tabWidthPx * 0.5f
                     val (rubberX, overPx) = applyRubberBandOverscroll(
                       rawX = rawX,
@@ -869,6 +916,24 @@ fun LiquidGlassTabBar(
                     )
                     physics.targetX = rubberX
                     physics.overscrollPx = overPx
+
+                    // Direct 1:1 finger tracking during active drag (ទាញ):
+                    // If the lens is already under the finger, lock 1:1 with zero spring lag;
+                    // if catching up from another tab, blend rapidly toward the finger within a couple of frames.
+                    val gap = rubberX - physics.currentX
+                    val directStep = if (abs(gap) < tabWidthPx * 0.35f) {
+                      rubberX
+                    } else {
+                      physics.currentX + gap * 0.52f
+                    }
+                    val instantVx = ((directStep - physics.currentX) / dtMoveSec).coerceIn(-4800f, 4800f)
+                    physics.currentX = directStep
+                    physics.velX = instantVx
+                    physics.smoothedVelX = physics.smoothedVelX * 0.55f + instantVx * 0.45f
+
+                    renderLensXState.floatValue = physics.currentX
+                    renderVelXState.floatValue = physics.smoothedVelX
+                    renderOverscrollState.floatValue = physics.overscrollPx
 
                     val liveIdx = ((rubberX + tabWidthPx * 0.5f) / tabWidthPx).toInt().coerceIn(0, tabCount - 1)
                     if (liveIdx != activeHoverTab) {
@@ -1124,12 +1189,6 @@ private fun LiquidGlassNavTabSlot(
     return (1f - abs(lensTabPos - index)).coerceIn(0f, 1f)
   }
 
-  val labelColor by animateColorAsState(
-    targetValue = if (isSelected) activeIconColor else dimmedIconColor,
-    animationSpec = if (skipAnimations) snap() else tween(200, easing = FastOutSlowInEasing),
-    label = "nav_tab_label_color_$index"
-  )
-
   Box(
     modifier = modifier
       .semantics {
@@ -1144,7 +1203,7 @@ private fun LiquidGlassNavTabSlot(
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.Center
     ) {
-      // Outline Icon (24.dp, 1.8.dp stroke, round caps)
+      // Outline Icon (22.dp, 1.8.dp stroke, round caps)
       // Refined scale (+12% active, +4% extra when held) & 2.dp lift so it never looks overly large on click,
       // and interpolates Dynamic Color smoothly in the Draw phase!
       Canvas(
@@ -1179,20 +1238,31 @@ private fun LiquidGlassNavTabSlot(
 
       Spacer(modifier = Modifier.height(3.dp))
 
-      // 11.sp Label below icon: follows Dynamic Color when active, dimmed neutral when inactive
+      // 11.sp Label below icon:
+      // Uses constant FontWeight.SemiBold (zero text layout pass on tab change) and tints dynamically
+      // by lens proximity in the Draw phase so label color tracks the sliding lens in real time!
       Text(
         text = tab.displayLabel,
         fontSize = 11.sp,
         lineHeight = 13.sp,
-        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-        color = labelColor,
+        fontWeight = FontWeight.SemiBold,
+        color = Color.White,
         maxLines = 1,
         softWrap = false,
         overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.graphicsLayer {
-          val proximity = computeProximity()
-          alpha = (0.72f + 0.28f * proximity).coerceIn(0.65f, 1f)
-        }
+        modifier = Modifier
+          .graphicsLayer {
+            compositingStrategy = CompositingStrategy.Offscreen
+          }
+          .drawWithContent {
+            val proximity = computeProximity()
+            val reactiveLabelColor = lerp(dimmedIconColor, activeIconColor, proximity)
+            drawContent()
+            drawRect(
+              color = reactiveLabelColor,
+              blendMode = BlendMode.SrcIn
+            )
+          }
       )
     }
   }

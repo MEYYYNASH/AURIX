@@ -271,7 +271,7 @@ fun LiquidBlurSplitTabBar(
           .pointerInput(pillIndices, slotWidthPx, skipAnimations) {
             if (slotWidthPx <= 0f) return@pointerInput
             val maxOrbX = (pillTabCount - 1) * slotWidthPx
-            val touchSlopSq = viewConfiguration.touchSlop * viewConfiguration.touchSlop
+            val dragSlopPx = 2.dp.toPx()
 
             coroutineScope {
               while (true) {
@@ -282,10 +282,24 @@ fun LiquidBlurSplitTabBar(
                   val startPos = down.position
                   var lastPos = down.position
                   var didDrag = false
-                  var activeSlot = pillIndices.indexOf(currentSelected).takeIf { it >= 0 } ?: -1
+                  var activeSlot = (down.position.x / slotWidthPx).toInt().coerceIn(0, pillTabCount - 1)
+
+                  val startOrbLeft = orbX.value
+                  val startedInOrb = down.position.x in (startOrbLeft - 12f)..(startOrbLeft + slotWidthPx + 12f)
+                  var grabOffset = if (startedInOrb) {
+                    down.position.x - (startOrbLeft + slotWidthPx * 0.5f)
+                  } else {
+                    0f
+                  }
 
                   launch {
-                    if (!skipAnimations) pressScale.animateTo(1.06f, dragSpring)
+                    if (!skipAnimations) {
+                      pressScale.animateTo(1.04f, dragSpring)
+                    }
+                    if (!startedInOrb) {
+                      val pressedX = (activeSlot * slotWidthPx).coerceIn(0f, maxOrbX)
+                      if (skipAnimations) orbX.snapTo(pressedX) else orbX.animateTo(pressedX, dragSpring)
+                    }
                   }
 
                   while (true) {
@@ -299,13 +313,13 @@ fun LiquidBlurSplitTabBar(
                         (safeOrb / slotWidthPx).roundToInt().coerceIn(0, pillTabCount - 1)
                       }
                       val targetOrigIndex = pillIndices[chosenSlot]
+                      isDragging = false
+                      launch { orbX.animateTo(chosenSlot * slotWidthPx, orbSpring) }
+                      launch { pressScale.animateTo(1f, orbSpring) }
                       if (targetOrigIndex != currentSelected) {
                         runCatching { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
                         currentOnSelect(targetOrigIndex)
                       }
-                      isDragging = false
-                      launch { orbX.animateTo(chosenSlot * slotWidthPx, orbSpring) }
-                      launch { pressScale.animateTo(1f, orbSpring) }
                       break
                     }
 
@@ -313,26 +327,23 @@ fun LiquidBlurSplitTabBar(
                     lastPos = change.position
                     val dx = change.position.x - startPos.x
                     val dy = change.position.y - startPos.y
-                    if (!didDrag && (dx * dx + dy * dy) > touchSlopSq) {
+                    if (!didDrag && (abs(dx) > dragSlopPx || (dx * dx + dy * dy) > dragSlopPx * dragSlopPx * 2f)) {
                       didDrag = true
                     }
 
-                    if (didDrag || change.positionChange() != Offset.Zero) {
-                      val rawX = change.position.x - slotWidthPx * 0.5f
+                    if (didDrag) {
+                      grabOffset *= 0.88f
+                      val rawX = (change.position.x - grabOffset) - slotWidthPx * 0.5f
                       val clampedX = when {
                         rawX < 0f -> rawX * 0.22f
                         rawX > maxOrbX -> maxOrbX + (rawX - maxOrbX) * 0.22f
                         else -> rawX
                       }
-                      launch { orbX.animateTo(clampedX, dragSpring) }
-                      val liveSlot = (clampedX / slotWidthPx).roundToInt().coerceIn(0, pillTabCount - 1)
+                      launch { orbX.snapTo(clampedX) }
+                      val liveSlot = ((clampedX + slotWidthPx * 0.5f) / slotWidthPx).toInt().coerceIn(0, pillTabCount - 1)
                       if (liveSlot != activeSlot) {
                         activeSlot = liveSlot
-                        val liveOrig = pillIndices[liveSlot]
-                        if (liveOrig != currentSelected) {
-                          runCatching { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
-                          currentOnSelect(liveOrig)
-                        }
+                        runCatching { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
                       }
                     }
                   }

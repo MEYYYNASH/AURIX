@@ -845,10 +845,10 @@ private fun AurixMainShell(
                 }
                 initialTabIdx >= 0 && targetTabIdx >= 0 && initialTabIdx != targetTabIdx -> {
                   val forward = targetTabIdx > initialTabIdx
-                  (fadeIn(tween(300, easing = AurixEase)) +
-                    slideInHorizontally(tween(340, easing = AurixEase)) { if (forward) it / 14 else -it / 14 }) togetherWith
-                    (fadeOut(tween(200, easing = AurixEase)) +
-                      slideOutHorizontally(tween(260, easing = AurixEase)) { if (forward) -it / 18 else it / 18 })
+                  (fadeIn(tween(210, easing = AurixEase)) +
+                    slideInHorizontally(tween(240, easing = AurixEase)) { if (forward) it / 20 else -it / 20 }) togetherWith
+                    (fadeOut(tween(150, easing = AurixEase)) +
+                      slideOutHorizontally(tween(200, easing = AurixEase)) { if (forward) -it / 24 else it / 24 })
                 }
                 else -> {
                   (fadeIn(tween(260, easing = AurixEase)) +
