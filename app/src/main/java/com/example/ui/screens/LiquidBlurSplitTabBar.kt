@@ -214,7 +214,6 @@ fun LiquidBlurSplitTabBar(
         Box(
           modifier = Modifier
             .matchParentSize()
-            .then(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(26.dp) else Modifier)
             .background(
               Brush.horizontalGradient(
                 colors = if (darkTheme) {
@@ -498,11 +497,10 @@ fun LiquidBlurSplitTabBar(
           .testTag("nav_tab_${searchTab.label.lowercase()}"),
         contentAlignment = Alignment.Center
       ) {
-        // Blurred orb backing
+        // Translucent optical glass orb backing
         Box(
           modifier = Modifier
             .matchParentSize()
-            .then(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(26.dp) else Modifier)
             .drawBehind {
               if (size.minDimension <= 0f) return@drawBehind
               drawCircle(

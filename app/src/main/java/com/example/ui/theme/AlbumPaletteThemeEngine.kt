@@ -455,79 +455,10 @@ object AlbumPaletteThemeEngine {
     val palette = fallbackPalette(accentColor)
     val tonal = buildMaterialYouColorScheme(palette, darkTheme = darkTheme, amoledTheme = amoledTheme)
     val onPrimary = pickContrastInk(accentColor)
-    return when {
-      amoledTheme -> darkColorScheme(
-        primary = accentColor,
-        onPrimary = onPrimary,
-        primaryContainer = tonal.primaryContainer,
-        onPrimaryContainer = tonal.onPrimaryContainer,
-        inversePrimary = tonal.inversePrimary,
-        secondary = tonal.secondary,
-        onSecondary = tonal.onSecondary,
-        secondaryContainer = tonal.secondaryContainer,
-        onSecondaryContainer = tonal.onSecondaryContainer,
-        tertiary = tonal.tertiary,
-        onTertiary = tonal.onTertiary,
-        tertiaryContainer = tonal.tertiaryContainer,
-        onTertiaryContainer = tonal.onTertiaryContainer,
-        background = Color.Black,
-        onBackground = DarkText,
-        surface = AurixCardDark,
-        onSurface = DarkText,
-        surfaceVariant = AurixBorderDark,
-        onSurfaceVariant = DarkMuted,
-        outline = AurixBorderDark,
-        error = HeartRed,
-        onError = DefaultLightInk
-      )
-      darkTheme -> darkColorScheme(
-        primary = accentColor,
-        onPrimary = onPrimary,
-        primaryContainer = tonal.primaryContainer,
-        onPrimaryContainer = tonal.onPrimaryContainer,
-        inversePrimary = tonal.inversePrimary,
-        secondary = tonal.secondary,
-        onSecondary = tonal.onSecondary,
-        secondaryContainer = tonal.secondaryContainer,
-        onSecondaryContainer = tonal.onSecondaryContainer,
-        tertiary = tonal.tertiary,
-        onTertiary = tonal.onTertiary,
-        tertiaryContainer = tonal.tertiaryContainer,
-        onTertiaryContainer = tonal.onTertiaryContainer,
-        background = DarkBackground,
-        onBackground = DarkText,
-        surface = DarkSurface,
-        onSurface = DarkText,
-        surfaceVariant = DarkSurfaceVariant,
-        onSurfaceVariant = DarkMuted,
-        outline = AurixBorderDark,
-        error = HeartRed,
-        onError = DefaultLightInk
-      )
-      else -> lightColorScheme(
-        primary = accentColor,
-        onPrimary = onPrimary,
-        primaryContainer = tonal.primaryContainer,
-        onPrimaryContainer = tonal.onPrimaryContainer,
-        inversePrimary = tonal.inversePrimary,
-        secondary = tonal.secondary,
-        onSecondary = tonal.onSecondary,
-        secondaryContainer = tonal.secondaryContainer,
-        onSecondaryContainer = tonal.onSecondaryContainer,
-        tertiary = tonal.tertiary,
-        onTertiary = tonal.onTertiary,
-        tertiaryContainer = tonal.tertiaryContainer,
-        onTertiaryContainer = tonal.onTertiaryContainer,
-        background = LightBackground,
-        onBackground = LightText,
-        surface = LightSurface,
-        onSurface = LightText,
-        surfaceVariant = LightSurfaceVariant,
-        onSurfaceVariant = LightMuted,
-        error = HeartRed,
-        onError = DefaultLightInk
-      )
-    }
+    return tonal.copy(
+      primary = accentColor,
+      onPrimary = onPrimary
+    )
   }
 
   fun pickContrastInk(

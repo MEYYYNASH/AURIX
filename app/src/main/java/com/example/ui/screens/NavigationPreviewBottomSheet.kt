@@ -91,22 +91,41 @@ fun NavigationPreviewBottomSheet(
     )
   )
 
+  val scheme = MaterialTheme.colorScheme
+  val isStageLight = when (selectedGlassTheme) {
+    LiquidGlassNavTheme.SYSTEM -> !darkTheme
+    LiquidGlassNavTheme.SAKURA -> true
+    else -> false
+  }
+
   // 0.8s (700-900ms) theme transitions for the live preview stage
   val themeColorSpec = remember(reducedMotion) {
     if (reducedMotion) snap<Color>() else tween<Color>(durationMillis = 800, easing = FastOutSlowInEasing)
   }
   val stageStart by animateColorAsState(
-    targetValue = selectedGlassTheme.gradientStart,
+    targetValue = if (selectedGlassTheme == LiquidGlassNavTheme.SYSTEM) {
+      if (darkTheme) scheme.surfaceContainerHigh else scheme.primaryContainer
+    } else {
+      selectedGlassTheme.gradientStart
+    },
     animationSpec = themeColorSpec,
     label = "stage_grad_start"
   )
   val stageMid by animateColorAsState(
-    targetValue = selectedGlassTheme.gradientMid,
+    targetValue = if (selectedGlassTheme == LiquidGlassNavTheme.SYSTEM) {
+      scheme.primary.copy(alpha = if (darkTheme) 0.55f else 0.42f)
+    } else {
+      selectedGlassTheme.gradientMid
+    },
     animationSpec = themeColorSpec,
     label = "stage_grad_mid"
   )
   val stageEnd by animateColorAsState(
-    targetValue = selectedGlassTheme.gradientEnd,
+    targetValue = if (selectedGlassTheme == LiquidGlassNavTheme.SYSTEM) {
+      scheme.tertiary.copy(alpha = if (darkTheme) 0.65f else 0.48f)
+    } else {
+      selectedGlassTheme.gradientEnd
+    },
     animationSpec = themeColorSpec,
     label = "stage_grad_end"
   )
@@ -205,7 +224,7 @@ fun NavigationPreviewBottomSheet(
         )
       }
 
-      // 5 Liquid-Glass Themes: Ocean, Sunset, Aurora, Midnight, Sakura
+      // Liquid-Glass Themes: App Theme (System), Ocean, Sunset, Aurora, Midnight, Sakura
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
           text = "Liquid Glass Theme (0.8s Morph)",
@@ -220,12 +239,15 @@ fun NavigationPreviewBottomSheet(
         ) {
           LiquidGlassNavTheme.entries.forEach { theme ->
             val isSelected = selectedGlassTheme == theme
+            val swatchStart = if (theme == LiquidGlassNavTheme.SYSTEM) scheme.primary else theme.gradientStart
+            val swatchMid = if (theme == LiquidGlassNavTheme.SYSTEM) scheme.secondary else theme.gradientMid
+            val swatchEnd = if (theme == LiquidGlassNavTheme.SYSTEM) scheme.tertiary else theme.gradientEnd
             Surface(
               shape = CircleShape,
-              color = if (isSelected) theme.gradientMid.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+              color = if (isSelected) swatchMid.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
               border = BorderStroke(
                 width = if (isSelected) 1.5.dp else 1.dp,
-                color = if (isSelected) theme.gradientMid else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
+                color = if (isSelected) swatchMid else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
               ),
               modifier = Modifier
                 .heightIn(min = 38.dp)
@@ -247,7 +269,7 @@ fun NavigationPreviewBottomSheet(
                     .clip(CircleShape)
                     .background(
                       Brush.linearGradient(
-                        colors = listOf(theme.gradientStart, theme.gradientMid, theme.gradientEnd)
+                        colors = listOf(swatchStart, swatchMid, swatchEnd)
                       )
                     )
                 )
@@ -265,7 +287,7 @@ fun NavigationPreviewBottomSheet(
         }
       }
 
-      // Glass Blur Slider from 0 to 40
+      // Glass Frost & Refraction Slider from 0 to 40
       Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(
           modifier = Modifier.fillMaxWidth(),
@@ -273,7 +295,7 @@ fun NavigationPreviewBottomSheet(
           verticalAlignment = Alignment.CenterVertically
         ) {
           Text(
-            text = "Glass Blur",
+            text = "Glass Frost & Refraction",
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
             color = MaterialTheme.colorScheme.onSurface
           )
@@ -297,7 +319,7 @@ fun NavigationPreviewBottomSheet(
         )
       }
 
-      // Live Interactive Preview Stage with Directional 420ms Blur-Fade Page Title
+      // Live Interactive Preview Stage with Directional 420ms Page Title
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
           text = stringResource(id = R.string.nav_preview_stage_label),
@@ -317,7 +339,7 @@ fun NavigationPreviewBottomSheet(
             )
             .testTag("nav_preview_stage")
         ) {
-          // Animated Theme Gradient Stage Backdrop (0.8s smooth transition)
+          // Animated Theme Gradient Stage Backdrop (0.8s smooth transition, pure GPU radial glow without RenderEffect blur lag)
           Box(
             modifier = Modifier
               .matchParentSize()
@@ -328,29 +350,23 @@ fun NavigationPreviewBottomSheet(
                   end = Offset(900f, 520f)
                 )
               )
-          )
-          // Ambient refractive orbs inside the preview stage
-          Box(
-            modifier = Modifier
-              .matchParentSize()
-              .then(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(26.dp) else Modifier)
               .background(
                 Brush.radialGradient(
-                  colors = listOf(stageEnd.copy(alpha = 0.65f), Color.Transparent),
+                  colors = listOf(stageEnd.copy(alpha = 0.55f), Color.Transparent),
                   center = Offset(720f, 340f),
-                  radius = 520f
+                  radius = 540f
                 )
               )
               .background(
                 Brush.radialGradient(
-                  colors = listOf(Color.White.copy(alpha = if (selectedGlassTheme.isLight) 0.45f else 0.18f), Color.Transparent),
+                  colors = listOf(Color.White.copy(alpha = if (isStageLight) 0.45f else 0.16f), Color.Transparent),
                   center = Offset(200f, 160f),
-                  radius = 380f
+                  radius = 400f
                 )
               )
           )
 
-          // Page Title sliding in from the direction of travel with a short blur-fade (420ms)
+          // Page Title sliding in from the direction of travel (420ms)
           Box(
             modifier = Modifier
               .align(Alignment.TopCenter)
@@ -373,9 +389,13 @@ fun NavigationPreviewBottomSheet(
               label = "nav_preview_page_title_slide"
             ) { idx ->
               val activeTab = previewTabs[idx]
-              val titleColor = if (selectedGlassTheme.isLight) Color(0xFF3D1032) else Color.White
-              val pillFill = if (selectedGlassTheme.isLight) {
-                Color.White.copy(alpha = 0.62f)
+              val titleColor = when {
+                selectedGlassTheme == LiquidGlassNavTheme.SAKURA -> Color(0xFF3D1032)
+                isStageLight -> Color(0xFF0F172A)
+                else -> Color.White
+              }
+              val pillFill = if (isStageLight) {
+                Color.White.copy(alpha = 0.68f)
               } else {
                 Color.Black.copy(alpha = 0.28f)
               }
@@ -398,7 +418,7 @@ fun NavigationPreviewBottomSheet(
                   border = BorderStroke(1.dp, titleColor.copy(alpha = 0.18f))
                 ) {
                   Text(
-                    text = "${selectedGlassTheme.displayName} · ${glassBlurValue.roundToInt()}px blur",
+                    text = "${selectedGlassTheme.displayName} · ${glassBlurValue.roundToInt()}px glass",
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = titleColor.copy(alpha = 0.85f),
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
@@ -432,7 +452,7 @@ fun NavigationPreviewBottomSheet(
                   onSelect = { previewTabIndex = it },
                   reducedMotion = reducedMotion,
                   ambientColors = previewAmbient,
-                  darkThemeOverride = !selectedGlassTheme.isLight
+                  darkThemeOverride = !isStageLight
                 )
               } else {
                 LiquidGlassTabBar(
@@ -441,9 +461,10 @@ fun NavigationPreviewBottomSheet(
                   onSelect = { previewTabIndex = it },
                   reducedMotion = reducedMotion,
                   ambientColors = previewAmbient,
-                  darkThemeOverride = !selectedGlassTheme.isLight,
+                  darkThemeOverride = !isStageLight,
                   glassThemeId = selectedGlassTheme.id,
-                  glassBlurPx = glassBlurValue
+                  glassBlurPx = glassBlurValue,
+                  commitOnDrag = true
                 )
               }
             }

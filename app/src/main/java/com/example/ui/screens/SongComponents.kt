@@ -383,20 +383,25 @@ fun GlassCard(
   val glassScale = (custom.glassLevel / com.example.data.PreferencesManager.DEFAULT_DYNAMIC_BG_GLASS)
     .coerceIn(0.28f, 1.32f)
   val shape = RoundedCornerShape(cornerRadius)
+  val scheme = MaterialTheme.colorScheme
   val glassBrush = if (darkTheme) {
+    val topTint = androidx.compose.ui.graphics.lerp(Color(0xFF1F2B42), scheme.surfaceContainerHigh, 0.58f)
+    val midTint = androidx.compose.ui.graphics.lerp(Color(0xFF141C2E), scheme.surfaceContainer, 0.62f)
+    val botTint = androidx.compose.ui.graphics.lerp(Color(0xFF0F1625), scheme.surfaceContainerLow, 0.65f)
     Brush.linearGradient(
       colors = listOf(
-        Color(0xFF212D46).copy(alpha = (0.78f * glassScale).coerceIn(0.18f, 0.96f)),
-        Color(0xFF151E32).copy(alpha = (0.68f * glassScale).coerceIn(0.15f, 0.92f)),
-        Color(0xFF101728).copy(alpha = (0.76f * glassScale).coerceIn(0.18f, 0.95f))
+        topTint.copy(alpha = (0.78f * glassScale).coerceIn(0.18f, 0.96f)),
+        midTint.copy(alpha = (0.68f * glassScale).coerceIn(0.15f, 0.92f)),
+        botTint.copy(alpha = (0.76f * glassScale).coerceIn(0.18f, 0.95f))
       )
     )
   } else {
+    val midLightTint = androidx.compose.ui.graphics.lerp(Color(0xFFF3F6FF), scheme.surfaceContainerLow, 0.55f)
     Brush.linearGradient(
       colors = listOf(
         Color.White.copy(alpha = (0.90f * glassScale).coerceIn(0.24f, 0.98f)),
-        Color(0xFFF3F6FF).copy(alpha = (0.76f * glassScale).coerceIn(0.20f, 0.94f)),
-        Color.White.copy(alpha = (0.84f * glassScale).coerceIn(0.22f, 0.96f))
+        midLightTint.copy(alpha = (0.78f * glassScale).coerceIn(0.20f, 0.94f)),
+        Color.White.copy(alpha = (0.85f * glassScale).coerceIn(0.22f, 0.96f))
       )
     )
   }

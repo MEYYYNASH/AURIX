@@ -211,7 +211,7 @@ class PreferencesManager(private val context: Context) {
   val updateDownloadMeta: Flow<String> = safeDataFlow.map { prefs -> prefs[UPDATE_DOWNLOAD_META] ?: "" }
   val moodFlowEnabled: Flow<Boolean> = safeDataFlow.map { prefs -> prefs[MOOD_FLOW_ENABLED] ?: true }
   val navStyle: Flow<String> = safeDataFlow.map { prefs -> prefs[NAV_STYLE] ?: "classic" }
-  val navGlassTheme: Flow<String> = safeDataFlow.map { prefs -> prefs[NAV_GLASS_THEME] ?: "ocean" }
+  val navGlassTheme: Flow<String> = safeDataFlow.map { prefs -> prefs[NAV_GLASS_THEME] ?: "system" }
   val navGlassBlur: Flow<Float> = safeDataFlow.map { prefs -> (prefs[NAV_GLASS_BLUR] ?: 22f).coerceIn(0f, 40f) }
   val autoCleanYoutubeTitles: Flow<Boolean> = safeDataFlow.map { prefs -> prefs[AUTO_CLEAN_YOUTUBE_TITLES] ?: true }
   val nowPlayingVisualizerEnabled: Flow<Boolean> = safeDataFlow.map { prefs -> prefs[NOW_PLAYING_VISUALIZER_ENABLED] ?: true }

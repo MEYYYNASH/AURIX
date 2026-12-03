@@ -90,10 +90,10 @@ fun AurixApp(viewModel: AurixViewModel) {
   val currentLanguage by viewModel.language.collectAsStateWithLifecycle()
   val baseContext = LocalContext.current
   val baseConfig = LocalConfiguration.current
-  val localizedConfig = remember(baseConfig, currentLanguage) {
+  val localizedConfig = remember(baseConfig, baseConfig.uiMode, currentLanguage) {
     LocaleHelper.localizedConfiguration(baseConfig, currentLanguage)
   }
-  val localizedContext = remember(baseContext, localizedConfig, currentLanguage) {
+  val localizedContext = remember(baseContext, localizedConfig, baseConfig.uiMode, currentLanguage) {
     LocaleHelper.wrapActivityContext(baseContext, localizedConfig, currentLanguage)
   }
 
@@ -845,12 +845,10 @@ private fun AurixMainShell(
                 }
                 initialTabIdx >= 0 && targetTabIdx >= 0 && initialTabIdx != targetTabIdx -> {
                   val forward = targetTabIdx > initialTabIdx
-                  (fadeIn(tween(420, easing = AurixEase)) +
-                    slideInHorizontally(tween(420, easing = AurixEase)) { if (forward) it / 8 else -it / 8 } +
-                    scaleIn(tween(420, easing = AurixEase), initialScale = 0.965f)) togetherWith
-                    (fadeOut(tween(260, easing = AurixEase)) +
-                      slideOutHorizontally(tween(340, easing = AurixEase)) { if (forward) -it / 12 else it / 12 } +
-                      scaleOut(tween(320, easing = AurixEase), targetScale = 0.97f))
+                  (fadeIn(tween(300, easing = AurixEase)) +
+                    slideInHorizontally(tween(340, easing = AurixEase)) { if (forward) it / 14 else -it / 14 }) togetherWith
+                    (fadeOut(tween(200, easing = AurixEase)) +
+                      slideOutHorizontally(tween(260, easing = AurixEase)) { if (forward) -it / 18 else it / 18 })
                 }
                 else -> {
                   (fadeIn(tween(260, easing = AurixEase)) +
@@ -1727,7 +1725,8 @@ private fun AurixMainShell(
                 selectedIndex = selectedIndex,
                 onSelect = { index -> currentScreen = screens[index] },
                 reducedMotion = reducedMotion,
-                ambientColors = tabBarAmbient
+                ambientColors = tabBarAmbient,
+                darkThemeOverride = darkTheme
               )
             } else {
               LiquidGlassTabBar(
@@ -1736,6 +1735,7 @@ private fun AurixMainShell(
                 onSelect = { index -> currentScreen = screens[index] },
                 reducedMotion = reducedMotion,
                 ambientColors = tabBarAmbient,
+                darkThemeOverride = darkTheme,
                 glassThemeId = navGlassTheme,
                 glassBlurPx = navGlassBlur
               )

@@ -271,7 +271,7 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
   val navStyle: StateFlow<String> = prefsManager.navStyle
     .stateIn(viewModelScope, SharingStarted.Eagerly, "classic")
   val navGlassTheme: StateFlow<String> = prefsManager.navGlassTheme
-    .stateIn(viewModelScope, SharingStarted.Eagerly, "ocean")
+    .stateIn(viewModelScope, SharingStarted.Eagerly, "system")
   val navGlassBlur: StateFlow<Float> = prefsManager.navGlassBlur
     .stateIn(viewModelScope, SharingStarted.Eagerly, 22f)
   val autoCleanYoutubeTitles: StateFlow<Boolean> = prefsManager.autoCleanYoutubeTitles
