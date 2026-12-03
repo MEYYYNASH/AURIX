@@ -78,7 +78,7 @@ class PreferencesManager(private val context: Context) {
     val UPDATE_DOWNLOAD_META = stringPreferencesKey("update_download_meta")
     val MOOD_FLOW_ENABLED = booleanPreferencesKey("mood_flow_enabled")
     val NAV_STYLE = stringPreferencesKey("nav_style")
-    val NAV_GLASS_THEME = stringPreferencesKey("nav_glass_theme")
+    val NAV_GLASS_THEME = stringPreferencesKey("nav_glass_theme_v2")
     val NAV_GLASS_BLUR = floatPreferencesKey("nav_glass_blur")
     val AUTO_CLEAN_YOUTUBE_TITLES = booleanPreferencesKey("auto_clean_youtube_titles")
     val NOW_PLAYING_VISUALIZER_ENABLED = booleanPreferencesKey("now_playing_visualizer_enabled")

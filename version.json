@@ -1,12 +1,13 @@
 {
-  "versionName": "2.5.1",
-  "versionCode": 20501,
+  "versionName": "2.5.2",
+  "versionCode": 20502,
   "releaseDate": "2026-12-03",
-  "releaseTimestampMs": 1796313262000,
-  "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.5.1/AURIX-v2.5.1.apk",
-  "sha256": "17a63f31eba93671de95c892eb022922b2ab812e6737723ca7866a28b6082026",
+  "releaseTimestampMs": 1796355600000,
+  "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.5.2/AURIX-v2.5.2.apk",
+  "sha256": "d07b954af783182fdb4b7fd113292eed0c5422a0974e06d0c53139c5c5b394a7",
   "mandatory": false,
   "notes": [
+    "Dynamic Color Navigation Icons, Proportional Click/Hold Scale & Instant 120FPS Drag (\u1791\u17b6\u1789) (v2.5.2): Bound active bottom navigation icons, labels, lens rim, and glow directly to the app's live Dynamic Color (MaterialTheme.colorScheme.primary across Album Art Material You & Accent Color palettes); calibrated active icon scale (+12% active, +4% hold on 22dp base) and subtle capsule pickup so icons never appear oversized on click or hold; and eliminated click/hold/drag (\u1791\u17b6\u1789) lag with 1400-stiffness finger-locked drag tracking, center-relative lens grab, and zero settle-job restarts",
     "Locked 120FPS Optical Liquid-Glass Navigation Bar & System/App Theme Harmonization (v2.5.1): Rebuilt the Liquid-Glass bottom navigation bar on a single frame-locked withFrameNanos spring physics loop with zero per-frame Compose recompositions and zero self-blurring RenderEffect lag; replaced muddy self-blurring gradients with true optical glass (Haze backdrop refraction, convex top specular arc, 1dp diagonal rim, and crisp RGB lens meniscus dispersion); and added automatic App Theme (System) color & light/dark/AMOLED harmonization across the navigation bar, glass cards, and manual accent palettes",
     "Liquid-Glass Lens Bottom Navigation Bar (5 Glass Themes, Chromatic Refraction, 0\u201340px Blur Slider & Spring Physics) (v2.5.0): Redesigned the floating pill bottom navigation bar (92% width up to 380dp, 68dp height, 40dp radius, 6dp inner padding, 18dp above safe area) with a reactive 34dp-radius glass lens that grows to 1.2x while held, scales the whole bar (1.035x wide, 1.06x tall), stretches with velocity and rubber-bands at the ends, carries across tabs on flick, bends edge light with RGB chromatic dispersion, lifts 24dp 1.8dp-stroke outline icons by 3dp (+25% scale) based on lens proximity, supports left/right keyboard arrows, and includes 5 0.8s-morphing themes (Ocean, Sunset, Aurora, Midnight, and Sakura with dark plum icons) plus a 0\u201340px glass blur slider",
     "Samsung Galaxy Lock Screen Media3 Integration, 1:1 Lock-Screen Album Art Loader, Live Lock-Screen Favorite & Repeat Actions, Redesigned Trending Music & Lyrics Tag Polish (v2.4.9): Upgraded MediaSessionService with AurixSessionBitmapLoader (center-cropped 512x512 square album art, embedded local ID3 cover extraction, and zero-blank fallback for Samsung One UI Lock Screen, AOD & notifications), live Lock Screen Favorite (Heart), Repeat, and Media Output buttons, cold-start lock-screen & Bluetooth headset playback resumption, a redesigned frosted-glass Trending Music section with directional category transitions, and glare-free Lyrics tags",
@@ -22,5 +23,5 @@
     "Proportional Widget Lyrics & Reliable Release Verification (v2.1.6): Calibrated Home Screen Lyrics widget text sizes and launcher column widths for balanced 1:1 proportions across Small, Wide, and Large widgets (plus live preview); fixed OTA release APK SHA-256 verification against GitHub Release checksum assets",
     "Bundled Full-Unicode Khmer Fonts & Redesigned Glass Widgets (v2.1.5): Real full-Unicode Khmer & Latin .ttf fonts (Dangrek, Kantumruy Pro, Koulen, Noto Sans Khmer, Outfit, Inter) across app & widgets, fixed Khmer line-height clipping, and redesigned AURIX cosmic glass widgets"
   ],
-  "releasePageUrl": "https://github.com/MEYYYNASH/AURIX/releases/tag/v2.5.1"
+  "releasePageUrl": "https://github.com/MEYYYNASH/AURIX/releases/tag/v2.5.2"
 }
