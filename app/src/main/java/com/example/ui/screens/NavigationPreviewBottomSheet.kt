@@ -2,10 +2,14 @@ package com.example.ui.screens
 
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -28,53 +32,85 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.example.R
 import com.example.model.Song
-
-private enum class NavPreviewBackdrop {
-  WARM,
-  ART,
-  DARK
-}
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NavigationPreviewBottomSheet(
   currentNavStyle: String,
+  currentGlassThemeId: String = LiquidGlassNavTheme.DEFAULT_ID,
+  currentGlassBlurPx: Float = 22f,
   currentSong: Song?,
   darkTheme: Boolean,
   reducedMotion: Boolean,
   onApplyNavStyle: (String) -> Unit,
+  onApplyGlassTheme: (String) -> Unit = {},
+  onApplyGlassBlur: (Float) -> Unit = {},
   onDismiss: () -> Unit
 ) {
   var previewStyle by remember(currentNavStyle) {
-    // When opening preview, default to showing Liquid Blur Split if user hasn't switched yet,
-    // or show currently active style if already on blur so they can inspect it immediately.
-    mutableStateOf(
-      if (currentNavStyle == AurixNavStyle.CLASSIC.id) AurixNavStyle.BLUR.id else currentNavStyle
-    )
+    mutableStateOf(currentNavStyle.ifBlank { AurixNavStyle.CLASSIC.id })
+  }
+  var selectedGlassTheme by remember(currentGlassThemeId) {
+    mutableStateOf(LiquidGlassNavTheme.fromId(currentGlassThemeId))
+  }
+  var glassBlurValue by remember(currentGlassBlurPx) {
+    mutableFloatStateOf(currentGlassBlurPx.coerceIn(0f, 40f))
   }
   var previewTabIndex by remember { mutableIntStateOf(0) }
-  var backdropMode by remember(currentSong?.id) {
-    mutableStateOf(if (currentSong?.artworkUrl?.isNotBlank() == true) NavPreviewBackdrop.ART else NavPreviewBackdrop.WARM)
-  }
 
+  // 4 equal tabs: Home, Search, Library, Profile
   val previewTabs = listOf(
-    TabItem(stringResource(id = R.string.nav_home), Icons.Rounded.Home),
-    TabItem(stringResource(id = R.string.nav_search), Icons.Rounded.Search),
-    TabItem(stringResource(id = R.string.nav_library), Icons.Rounded.Folder),
-    TabItem(stringResource(id = R.string.nav_settings), Icons.Rounded.Settings)
+    TabItem(
+      label = stringResource(id = R.string.nav_home),
+      icon = Icons.Rounded.Home,
+      displayLabel = "Home"
+    ),
+    TabItem(
+      label = stringResource(id = R.string.nav_search),
+      icon = Icons.Rounded.Search,
+      displayLabel = "Search"
+    ),
+    TabItem(
+      label = stringResource(id = R.string.nav_library),
+      icon = Icons.Rounded.Folder,
+      displayLabel = "Library"
+    ),
+    TabItem(
+      label = stringResource(id = R.string.nav_settings),
+      icon = Icons.Rounded.Person,
+      displayLabel = "Profile"
+    )
   )
 
-  val songColors = currentSong?.let { rememberArtworkColors(it.artworkUrl, it.title) }
+  // 0.8s (700-900ms) theme transitions for the live preview stage
+  val themeColorSpec = remember(reducedMotion) {
+    if (reducedMotion) snap<Color>() else tween<Color>(durationMillis = 800, easing = FastOutSlowInEasing)
+  }
+  val stageStart by animateColorAsState(
+    targetValue = selectedGlassTheme.gradientStart,
+    animationSpec = themeColorSpec,
+    label = "stage_grad_start"
+  )
+  val stageMid by animateColorAsState(
+    targetValue = selectedGlassTheme.gradientMid,
+    animationSpec = themeColorSpec,
+    label = "stage_grad_mid"
+  )
+  val stageEnd by animateColorAsState(
+    targetValue = selectedGlassTheme.gradientEnd,
+    animationSpec = themeColorSpec,
+    label = "stage_grad_end"
+  )
+
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
   ModalBottomSheet(
@@ -140,22 +176,11 @@ fun NavigationPreviewBottomSheet(
         }
       }
 
-      // Navigation Style Option Cards (Liquid Blur vs Classic Glass)
+      // Navigation Style Option Cards (Liquid Glass Lens vs Split Blur)
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(10.dp)
       ) {
-        NavStyleOptionCard(
-          title = stringResource(id = R.string.nav_style_blur),
-          description = stringResource(id = R.string.nav_blur_desc),
-          icon = Icons.Rounded.BlurCircular,
-          isSelected = previewStyle == AurixNavStyle.BLUR.id,
-          isActiveApplied = currentNavStyle == AurixNavStyle.BLUR.id,
-          modifier = Modifier
-            .weight(1f)
-            .testTag("nav_preview_option_blur"),
-          onClick = { previewStyle = AurixNavStyle.BLUR.id }
-        )
         NavStyleOptionCard(
           title = stringResource(id = R.string.nav_style_classic),
           description = stringResource(id = R.string.nav_classic_desc),
@@ -167,56 +192,123 @@ fun NavigationPreviewBottomSheet(
             .testTag("nav_preview_option_classic"),
           onClick = { previewStyle = AurixNavStyle.CLASSIC.id }
         )
+        NavStyleOptionCard(
+          title = stringResource(id = R.string.nav_style_blur),
+          description = stringResource(id = R.string.nav_blur_desc),
+          icon = Icons.Rounded.BlurCircular,
+          isSelected = previewStyle == AurixNavStyle.BLUR.id,
+          isActiveApplied = currentNavStyle == AurixNavStyle.BLUR.id,
+          modifier = Modifier
+            .weight(1f)
+            .testTag("nav_preview_option_blur"),
+          onClick = { previewStyle = AurixNavStyle.BLUR.id }
+        )
       }
 
-      // Live Interactive Preview Stage
-      val stageDark = when (backdropMode) {
-        NavPreviewBackdrop.WARM -> false
-        NavPreviewBackdrop.DARK -> true
-        NavPreviewBackdrop.ART -> true
-      }
-      val previewAmbient = when (backdropMode) {
-        NavPreviewBackdrop.WARM -> Color(0xFFF59E0B) to Color(0xFFFDE68A)
-        NavPreviewBackdrop.ART -> songColors ?: (Color(0xFF007AFF) to Color(0xFF8B5CF6))
-        NavPreviewBackdrop.DARK -> Color(0xFF38BDF8) to Color(0xFFA855F7)
-      }
-
+      // 5 Liquid-Glass Themes: Ocean, Sunset, Aurora, Midnight, Sakura
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-          text = stringResource(id = R.string.nav_preview_stage_label),
+          text = "Liquid Glass Theme (0.8s Morph)",
           style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
           color = MaterialTheme.colorScheme.onSurface
         )
-        // Backdrop mode switcher chips (scrollable for Khmer & narrow screens)
         Row(
           modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState()),
           horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-          if (currentSong?.artworkUrl?.isNotBlank() == true) {
-            BackdropModeChip(
-              label = stringResource(id = R.string.nav_preview_backdrop_art),
-              selected = backdropMode == NavPreviewBackdrop.ART,
-              onClick = { backdropMode = NavPreviewBackdrop.ART }
-            )
+          LiquidGlassNavTheme.entries.forEach { theme ->
+            val isSelected = selectedGlassTheme == theme
+            Surface(
+              shape = CircleShape,
+              color = if (isSelected) theme.gradientMid.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+              border = BorderStroke(
+                width = if (isSelected) 1.5.dp else 1.dp,
+                color = if (isSelected) theme.gradientMid else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
+              ),
+              modifier = Modifier
+                .heightIn(min = 38.dp)
+                .clip(CircleShape)
+                .clickable {
+                  selectedGlassTheme = theme
+                  onApplyGlassTheme(theme.id)
+                }
+                .testTag("nav_glass_theme_${theme.id}")
+            ) {
+              Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+              ) {
+                Box(
+                  modifier = Modifier
+                    .size(12.dp)
+                    .clip(CircleShape)
+                    .background(
+                      Brush.linearGradient(
+                        colors = listOf(theme.gradientStart, theme.gradientMid, theme.gradientEnd)
+                      )
+                    )
+                )
+                Text(
+                  text = theme.displayName,
+                  style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold
+                  ),
+                  color = MaterialTheme.colorScheme.onSurface,
+                  maxLines = 1
+                )
+              }
+            }
           }
-          BackdropModeChip(
-            label = stringResource(id = R.string.nav_preview_backdrop_warm),
-            selected = backdropMode == NavPreviewBackdrop.WARM,
-            onClick = { backdropMode = NavPreviewBackdrop.WARM }
+        }
+      }
+
+      // Glass Blur Slider from 0 to 40
+      Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Text(
+            text = "Glass Blur",
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onSurface
           )
-          BackdropModeChip(
-            label = stringResource(id = R.string.nav_preview_backdrop_dark),
-            selected = backdropMode == NavPreviewBackdrop.DARK,
-            onClick = { backdropMode = NavPreviewBackdrop.DARK }
+          Text(
+            text = "${glassBlurValue.roundToInt()} px",
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.primary
           )
         }
+        Slider(
+          value = glassBlurValue,
+          onValueChange = { next ->
+            val clamped = next.coerceIn(0f, 40f)
+            glassBlurValue = clamped
+            onApplyGlassBlur(clamped)
+          },
+          valueRange = 0f..40f,
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("nav_glass_blur_slider")
+        )
+      }
+
+      // Live Interactive Preview Stage with Directional 420ms Blur-Fade Page Title
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+          text = stringResource(id = R.string.nav_preview_stage_label),
+          style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+          color = MaterialTheme.colorScheme.onSurface
+        )
 
         Box(
           modifier = Modifier
             .fillMaxWidth()
-            .height(210.dp)
+            .height(225.dp)
             .clip(RoundedCornerShape(26.dp))
             .border(
               1.dp,
@@ -225,95 +317,103 @@ fun NavigationPreviewBottomSheet(
             )
             .testTag("nav_preview_stage")
         ) {
-          // Organic blurred background behind the preview navigation bar
-          when (backdropMode) {
-            NavPreviewBackdrop.ART -> {
-              if (currentSong?.artworkUrl?.isNotBlank() == true) {
-                val navPreviewReq = com.example.ui.image.rememberCrispArtworkRequest(model = currentSong.artworkUrl)
-                AsyncImage(
-                  model = navPreviewReq,
-                  contentDescription = null,
-                  contentScale = ContentScale.Crop,
-                  filterQuality = com.example.ui.image.AurixImagePipeline.ARTWORK_FILTER_QUALITY,
-                  modifier = Modifier
-                    .matchParentSize()
-                    .then(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(32.dp) else Modifier)
+          // Animated Theme Gradient Stage Backdrop (0.8s smooth transition)
+          Box(
+            modifier = Modifier
+              .matchParentSize()
+              .background(
+                Brush.linearGradient(
+                  colors = listOf(stageStart, stageMid, stageEnd),
+                  start = Offset(0f, 0f),
+                  end = Offset(900f, 520f)
                 )
-                Box(
-                  modifier = Modifier
-                    .matchParentSize()
-                    .background(
-                      Brush.verticalGradient(
-                        listOf(
-                          previewAmbient.first.copy(alpha = 0.25f),
-                          Color(0xFF0A0E1A).copy(alpha = 0.56f)
-                        )
-                      )
-                    )
-                )
-              } else {
-                PreviewOrbBackdrop(
-                  primary = previewAmbient.first,
-                  secondary = previewAmbient.second,
-                  baseColor = Color(0xFF0C1120)
-                )
-              }
-            }
-            NavPreviewBackdrop.WARM -> {
-              PreviewOrbBackdrop(
-                primary = Color(0xFFD97706),
-                secondary = Color(0xFFFCD34D),
-                baseColor = Color(0xFFF3ECE2)
               )
-            }
-            NavPreviewBackdrop.DARK -> {
-              PreviewOrbBackdrop(
-                primary = Color(0xFF1D4ED8),
-                secondary = Color(0xFF7E22CE),
-                baseColor = Color(0xFF0A0F1E)
+          )
+          // Ambient refractive orbs inside the preview stage
+          Box(
+            modifier = Modifier
+              .matchParentSize()
+              .then(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(26.dp) else Modifier)
+              .background(
+                Brush.radialGradient(
+                  colors = listOf(stageEnd.copy(alpha = 0.65f), Color.Transparent),
+                  center = Offset(720f, 340f),
+                  radius = 520f
+                )
               )
-            }
-          }
+              .background(
+                Brush.radialGradient(
+                  colors = listOf(Color.White.copy(alpha = if (selectedGlassTheme.isLight) 0.45f else 0.18f), Color.Transparent),
+                  center = Offset(200f, 160f),
+                  radius = 380f
+                )
+              )
+          )
 
-          // Top status indicator showing live tapped tab inside the preview
-          val activeTab = previewTabs[previewTabIndex.coerceIn(0, previewTabs.lastIndex)]
-          Surface(
-            shape = CircleShape,
-            color = if (stageDark) Color.Black.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.72f),
-            border = BorderStroke(
-              1.dp,
-              if (stageDark) Color.White.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.08f)
-            ),
+          // Page Title sliding in from the direction of travel with a short blur-fade (420ms)
+          Box(
             modifier = Modifier
               .align(Alignment.TopCenter)
-              .padding(top = 18.dp)
+              .padding(top = 24.dp),
+            contentAlignment = Alignment.Center
           ) {
-            Row(
-              modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-              Icon(
-                imageVector = activeTab.icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(16.dp)
-              )
-              Text(
-                text = stringResource(id = R.string.nav_preview_selected_tab, activeTab.label),
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = if (stageDark) Color.White else Color(0xFF1E293B),
-                maxLines = 1
-              )
+            AnimatedContent(
+              targetState = previewTabIndex.coerceIn(0, previewTabs.lastIndex),
+              transitionSpec = {
+                if (reducedMotion) {
+                  fadeIn(snap()) togetherWith fadeOut(snap())
+                } else {
+                  val direction = if (targetState >= initialState) 1 else -1
+                  (fadeIn(tween(420, easing = FastOutSlowInEasing)) +
+                    slideInHorizontally(tween(420, easing = FastOutSlowInEasing)) { fullW -> direction * (fullW / 3) }) togetherWith
+                    (fadeOut(tween(240, easing = FastOutSlowInEasing)) +
+                      slideOutHorizontally(tween(320, easing = FastOutSlowInEasing)) { fullW -> -direction * (fullW / 4) })
+                }
+              },
+              label = "nav_preview_page_title_slide"
+            ) { idx ->
+              val activeTab = previewTabs[idx]
+              val titleColor = if (selectedGlassTheme.isLight) Color(0xFF3D1032) else Color.White
+              val pillFill = if (selectedGlassTheme.isLight) {
+                Color.White.copy(alpha = 0.62f)
+              } else {
+                Color.Black.copy(alpha = 0.28f)
+              }
+              Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+              ) {
+                Text(
+                  text = activeTab.displayLabel,
+                  style = MaterialTheme.typography.headlineSmall.copy(
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 22.sp,
+                    letterSpacing = (-0.4).sp
+                  ),
+                  color = titleColor
+                )
+                Surface(
+                  shape = CircleShape,
+                  color = pillFill,
+                  border = BorderStroke(1.dp, titleColor.copy(alpha = 0.18f))
+                ) {
+                  Text(
+                    text = "${selectedGlassTheme.displayName} · ${glassBlurValue.roundToInt()}px blur",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = titleColor.copy(alpha = 0.85f),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                  )
+                }
+              }
             }
           }
 
-          // Live interactive Navigation Bar inside the preview stage
+          // Live interactive Navigation Bar floating 18.dp above bottom of stage
           Box(
             modifier = Modifier
               .align(Alignment.BottomCenter)
               .fillMaxWidth()
-              .padding(bottom = 20.dp),
+              .padding(bottom = 18.dp),
             contentAlignment = Alignment.Center
           ) {
             AnimatedContent(
@@ -324,6 +424,7 @@ fun NavigationPreviewBottomSheet(
               },
               label = "nav_preview_style_swap"
             ) { style ->
+              val previewAmbient = stageStart to stageEnd
               if (style == AurixNavStyle.BLUR.id) {
                 LiquidBlurSplitTabBar(
                   tabs = previewTabs,
@@ -331,7 +432,7 @@ fun NavigationPreviewBottomSheet(
                   onSelect = { previewTabIndex = it },
                   reducedMotion = reducedMotion,
                   ambientColors = previewAmbient,
-                  darkThemeOverride = stageDark
+                  darkThemeOverride = !selectedGlassTheme.isLight
                 )
               } else {
                 LiquidGlassTabBar(
@@ -340,7 +441,9 @@ fun NavigationPreviewBottomSheet(
                   onSelect = { previewTabIndex = it },
                   reducedMotion = reducedMotion,
                   ambientColors = previewAmbient,
-                  darkThemeOverride = stageDark
+                  darkThemeOverride = !selectedGlassTheme.isLight,
+                  glassThemeId = selectedGlassTheme.id,
+                  glassBlurPx = glassBlurValue
                 )
               }
             }
@@ -369,6 +472,8 @@ fun NavigationPreviewBottomSheet(
         Button(
           onClick = {
             onApplyNavStyle(previewStyle)
+            onApplyGlassTheme(selectedGlassTheme.id)
+            onApplyGlassBlur(glassBlurValue)
             onDismiss()
           },
           modifier = Modifier
@@ -464,64 +569,4 @@ private fun NavStyleOptionCard(
       )
     }
   }
-}
-
-@Composable
-private fun BackdropModeChip(
-  label: String,
-  selected: Boolean,
-  onClick: () -> Unit
-) {
-  Surface(
-    shape = CircleShape,
-    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-    modifier = Modifier
-      .heightIn(min = 38.dp)
-      .clip(CircleShape)
-      .clickable { onClick() }
-  ) {
-    Box(
-      modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-      contentAlignment = Alignment.Center
-    ) {
-      Text(
-        text = label,
-        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1
-      )
-    }
-  }
-}
-
-@Composable
-private fun BoxScope.PreviewOrbBackdrop(
-  primary: Color,
-  secondary: Color,
-  baseColor: Color
-) {
-  Box(
-    modifier = Modifier
-      .matchParentSize()
-      .background(baseColor)
-  )
-  Box(
-    modifier = Modifier
-      .matchParentSize()
-      .then(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(24.dp) else Modifier)
-      .background(
-        Brush.radialGradient(
-          colors = listOf(primary.copy(alpha = 0.65f), Color.Transparent),
-          center = Offset(720f, 380f),
-          radius = 650f
-        )
-      )
-      .background(
-        Brush.radialGradient(
-          colors = listOf(secondary.copy(alpha = 0.55f), Color.Transparent),
-          center = Offset(180f, 140f),
-          radius = 520f
-        )
-      )
-  )
 }

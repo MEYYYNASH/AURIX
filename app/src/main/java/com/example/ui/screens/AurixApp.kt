@@ -591,6 +591,8 @@ private fun AurixMainShell(
   val autoCleanYoutubeTitles by viewModel.autoCleanYoutubeTitles.collectAsStateWithLifecycle()
   val nowPlayingVisualizerEnabled by viewModel.nowPlayingVisualizerEnabled.collectAsStateWithLifecycle()
   val navStyle by viewModel.navStyle.collectAsStateWithLifecycle()
+  val navGlassTheme by viewModel.navGlassTheme.collectAsStateWithLifecycle()
+  val navGlassBlur by viewModel.navGlassBlur.collectAsStateWithLifecycle()
   val smartRecommendations by viewModel.smartRecommendations.collectAsStateWithLifecycle()
   val moodFlowEnabled by viewModel.moodFlowEnabled.collectAsStateWithLifecycle()
   val moodFlowCurrentPick by viewModel.moodFlowCurrentPick.collectAsStateWithLifecycle()
@@ -843,12 +845,12 @@ private fun AurixMainShell(
                 }
                 initialTabIdx >= 0 && targetTabIdx >= 0 && initialTabIdx != targetTabIdx -> {
                   val forward = targetTabIdx > initialTabIdx
-                  (fadeIn(tween(260, easing = AurixEase)) +
-                    slideInHorizontally(tween(280, easing = AurixEase)) { if (forward) it / 12 else -it / 12 } +
-                    scaleIn(tween(280, easing = AurixEase), initialScale = 0.97f)) togetherWith
-                    (fadeOut(tween(190, easing = AurixEase)) +
-                      slideOutHorizontally(tween(230, easing = AurixEase)) { if (forward) -it / 16 else it / 16 } +
-                      scaleOut(tween(220, easing = AurixEase), targetScale = 0.97f))
+                  (fadeIn(tween(420, easing = AurixEase)) +
+                    slideInHorizontally(tween(420, easing = AurixEase)) { if (forward) it / 8 else -it / 8 } +
+                    scaleIn(tween(420, easing = AurixEase), initialScale = 0.965f)) togetherWith
+                    (fadeOut(tween(260, easing = AurixEase)) +
+                      slideOutHorizontally(tween(340, easing = AurixEase)) { if (forward) -it / 12 else it / 12 } +
+                      scaleOut(tween(320, easing = AurixEase), targetScale = 0.97f))
                 }
                 else -> {
                   (fadeIn(tween(260, easing = AurixEase)) +
@@ -1651,7 +1653,7 @@ private fun AurixMainShell(
           Column(
             modifier = Modifier
               .navigationBarsPadding()
-              .padding(bottom = 14.dp),
+              .padding(bottom = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally
           ) {
             // Pure GPU-composited slide-up + scale-in (no expandVertically/shrinkVertically layout thrash at 120Hz)
@@ -1733,7 +1735,9 @@ private fun AurixMainShell(
                 selectedIndex = selectedIndex,
                 onSelect = { index -> currentScreen = screens[index] },
                 reducedMotion = reducedMotion,
-                ambientColors = tabBarAmbient
+                ambientColors = tabBarAmbient,
+                glassThemeId = navGlassTheme,
+                glassBlurPx = navGlassBlur
               )
             }
           }
@@ -2214,10 +2218,14 @@ private fun AurixMainShell(
       if (showNavPreviewSheet) {
         NavigationPreviewBottomSheet(
           currentNavStyle = navStyle,
+          currentGlassThemeId = navGlassTheme,
+          currentGlassBlurPx = navGlassBlur,
           currentSong = currentSong,
           darkTheme = darkTheme,
           reducedMotion = reducedMotion,
           onApplyNavStyle = { viewModel.setNavStyle(it) },
+          onApplyGlassTheme = { viewModel.setNavGlassTheme(it) },
+          onApplyGlassBlur = { viewModel.setNavGlassBlur(it) },
           onDismiss = { showNavPreviewSheet = false }
         )
       }

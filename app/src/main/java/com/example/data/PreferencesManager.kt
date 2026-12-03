@@ -78,6 +78,8 @@ class PreferencesManager(private val context: Context) {
     val UPDATE_DOWNLOAD_META = stringPreferencesKey("update_download_meta")
     val MOOD_FLOW_ENABLED = booleanPreferencesKey("mood_flow_enabled")
     val NAV_STYLE = stringPreferencesKey("nav_style")
+    val NAV_GLASS_THEME = stringPreferencesKey("nav_glass_theme")
+    val NAV_GLASS_BLUR = floatPreferencesKey("nav_glass_blur")
     val AUTO_CLEAN_YOUTUBE_TITLES = booleanPreferencesKey("auto_clean_youtube_titles")
     val NOW_PLAYING_VISUALIZER_ENABLED = booleanPreferencesKey("now_playing_visualizer_enabled")
     val LIBRARY_RECENT_SEARCHES = stringPreferencesKey("library_recent_searches")
@@ -209,6 +211,8 @@ class PreferencesManager(private val context: Context) {
   val updateDownloadMeta: Flow<String> = safeDataFlow.map { prefs -> prefs[UPDATE_DOWNLOAD_META] ?: "" }
   val moodFlowEnabled: Flow<Boolean> = safeDataFlow.map { prefs -> prefs[MOOD_FLOW_ENABLED] ?: true }
   val navStyle: Flow<String> = safeDataFlow.map { prefs -> prefs[NAV_STYLE] ?: "classic" }
+  val navGlassTheme: Flow<String> = safeDataFlow.map { prefs -> prefs[NAV_GLASS_THEME] ?: "ocean" }
+  val navGlassBlur: Flow<Float> = safeDataFlow.map { prefs -> (prefs[NAV_GLASS_BLUR] ?: 22f).coerceIn(0f, 40f) }
   val autoCleanYoutubeTitles: Flow<Boolean> = safeDataFlow.map { prefs -> prefs[AUTO_CLEAN_YOUTUBE_TITLES] ?: true }
   val nowPlayingVisualizerEnabled: Flow<Boolean> = safeDataFlow.map { prefs -> prefs[NOW_PLAYING_VISUALIZER_ENABLED] ?: true }
   val libraryRecentSearches: Flow<List<String>> = safeDataFlow.map { prefs ->
@@ -353,6 +357,8 @@ class PreferencesManager(private val context: Context) {
   suspend fun setGithubOwner(owner: String) { context.dataStore.edit { it[GITHUB_OWNER] = owner } }
   suspend fun setGithubRepo(repo: String) { context.dataStore.edit { it[GITHUB_REPO] = repo } }
   suspend fun setNavStyle(style: String) { context.dataStore.edit { it[NAV_STYLE] = style } }
+  suspend fun setNavGlassTheme(themeId: String) { context.dataStore.edit { it[NAV_GLASS_THEME] = themeId } }
+  suspend fun setNavGlassBlur(blurPx: Float) { context.dataStore.edit { it[NAV_GLASS_BLUR] = blurPx.coerceIn(0f, 40f) } }
 
   suspend fun addHiddenSongId(songId: String) {
     context.dataStore.edit { prefs ->

@@ -270,6 +270,10 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
     .stateIn(viewModelScope, SharingStarted.Eagerly, true)
   val navStyle: StateFlow<String> = prefsManager.navStyle
     .stateIn(viewModelScope, SharingStarted.Eagerly, "classic")
+  val navGlassTheme: StateFlow<String> = prefsManager.navGlassTheme
+    .stateIn(viewModelScope, SharingStarted.Eagerly, "ocean")
+  val navGlassBlur: StateFlow<Float> = prefsManager.navGlassBlur
+    .stateIn(viewModelScope, SharingStarted.Eagerly, 22f)
   val autoCleanYoutubeTitles: StateFlow<Boolean> = prefsManager.autoCleanYoutubeTitles
     .stateIn(viewModelScope, SharingStarted.Eagerly, true)
   val nowPlayingVisualizerEnabled: StateFlow<Boolean> = prefsManager.nowPlayingVisualizerEnabled
@@ -5824,6 +5828,8 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
     }
   }
   fun setNavStyle(style: String) { safeLaunch(notifyUser = false) { prefsManager.setNavStyle(style) } }
+  fun setNavGlassTheme(themeId: String) { safeLaunch(notifyUser = false) { prefsManager.setNavGlassTheme(themeId) } }
+  fun setNavGlassBlur(blurPx: Float) { safeLaunch(notifyUser = false) { prefsManager.setNavGlassBlur(blurPx) } }
   fun setAutoCleanYoutubeTitles(enabled: Boolean) { safeLaunch(notifyUser = false) { prefsManager.setAutoCleanYoutubeTitles(enabled) } }
   fun setNowPlayingVisualizerEnabled(enabled: Boolean) { safeLaunch(notifyUser = false) { prefsManager.setNowPlayingVisualizerEnabled(enabled) } }
   fun setOrbiCompanionTheme(themeId: String) { safeLaunch(notifyUser = false) { prefsManager.setOrbiCompanionTheme(themeId) } }
