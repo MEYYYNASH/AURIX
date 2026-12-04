@@ -1651,9 +1651,13 @@ private fun AurixMainShell(
               .padding(bottom = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally
           ) {
+            val activeNavStyleEnum = AurixNavStyle.fromId(navStyle)
+            // When the user selects the video-inspired Morph Mini-Player Dock, the Mini-Player is built directly into the morphing navigation bar!
+            val showTopFloatingMiniPlayer = currentSong != null && activeNavStyleEnum != AurixNavStyle.MORPH_PLAYER
+
             // Pure GPU-composited slide-up + scale-in (no expandVertically/shrinkVertically layout thrash at 120Hz)
             AnimatedVisibility(
-              visible = currentSong != null,
+              visible = showTopFloatingMiniPlayer,
               enter = if (reducedMotion) {
                 fadeIn(snap())
               } else {
@@ -1716,27 +1720,30 @@ private fun AurixMainShell(
             )
             val songArtColors = if (currentSong != null) sampledSongArtColors else null
             val tabBarAmbient = if (dynamicBg && !amoledTheme) songArtColors else null
-            if (AurixNavStyle.fromId(navStyle) == AurixNavStyle.BLUR) {
-              LiquidBlurSplitTabBar(
-                tabs = navTabs,
-                selectedIndex = selectedIndex,
-                onSelect = { index -> currentScreen = screens[index] },
-                reducedMotion = reducedMotion,
-                ambientColors = tabBarAmbient,
-                darkThemeOverride = darkTheme
-              )
-            } else {
-              LiquidGlassTabBar(
-                tabs = navTabs,
-                selectedIndex = selectedIndex,
-                onSelect = { index -> currentScreen = screens[index] },
-                reducedMotion = reducedMotion,
-                ambientColors = tabBarAmbient,
-                darkThemeOverride = darkTheme,
-                glassThemeId = navGlassTheme,
-                glassBlurPx = navGlassBlur
-              )
-            }
+
+            AurixCustomNavigationDock(
+              navStyleId = navStyle,
+              tabs = navTabs,
+              selectedIndex = selectedIndex,
+              onSelect = { index -> currentScreen = screens[index] },
+              currentSong = currentSong ?: retainedSheetSong,
+              isPlaying = isPlaying,
+              hasLyrics = (currentSong ?: retainedSheetSong)?.id?.let { it in verifiedLyricsIds } == true,
+              reducedMotion = reducedMotion,
+              ambientColors = tabBarAmbient,
+              darkThemeOverride = darkTheme,
+              glassThemeId = navGlassTheme,
+              glassBlurPx = navGlassBlur,
+              onPlayPauseClick = { viewModel.togglePlayPause() },
+              onNextTrackClick = { viewModel.nextTrack() },
+              onFavoriteClick = { (currentSong ?: retainedSheetSong)?.let { viewModel.toggleFavorite(it) } },
+              onOpenNowPlaying = {
+                if ((currentSong ?: retainedSheetSong) != null) {
+                  showNowPlaying = true
+                }
+              },
+              onOpenEqualizerOrStandby = { showAmbientStandby = true }
+            )
           }
         }
       }

@@ -1041,10 +1041,11 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium, lineHeight = 22.sp),
                 color = MaterialTheme.colorScheme.onSurface
               )
-              val activeStyleLabel = if (AurixNavStyle.fromId(navStyle) == AurixNavStyle.BLUR) {
-                stringResource(id = R.string.nav_style_blur)
+              val activeNavEnum = AurixNavStyle.fromId(navStyle)
+              val activeStyleLabel = if (currentLanguage == "km") {
+                activeNavEnum.displayNameKm
               } else {
-                stringResource(id = R.string.nav_style_classic)
+                activeNavEnum.displayNameEn
               }
               Text(
                 text = "$activeStyleLabel · ${stringResource(id = R.string.nav_style_subtitle)}",

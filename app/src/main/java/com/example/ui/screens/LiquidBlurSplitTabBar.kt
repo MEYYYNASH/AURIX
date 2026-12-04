@@ -48,9 +48,62 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-enum class AurixNavStyle(val id: String) {
-  CLASSIC("classic"),
-  BLUR("blur");
+enum class AurixNavStyle(
+  val id: String,
+  val displayNameEn: String,
+  val displayNameKm: String,
+  val descEn: String,
+  val descKm: String
+) {
+  CLASSIC(
+    id = "classic",
+    displayNameEn = "Liquid Glass Lens",
+    displayNameKm = "កញ្ចក់រាវ (Liquid Glass)",
+    descEn = "Floating glass pill with reactive lens, chromatic edge refraction & 120Hz spring physics",
+    descKm = "របារកញ្ចក់រាវអណ្តែត ជាមួយកែវពង្រីកតាមម្រាមដៃ និងចលនារលូន 120Hz"
+  ),
+  MORPH_PLAYER(
+    id = "morph_player",
+    displayNameEn = "Morph Mini-Player Dock",
+    displayNameKm = "របារបម្លែង Mini-Player (ដូចវីដេអូ)",
+    descEn = "Full 4-tab bar with vinyl badge that morphs into a floating Quick-Play / Mood sheet & inline Mini-Player pill",
+    descKm = "របារ ៤ ផ្ទាំងដែលអាចបម្លែងទៅជា Mini-Player និងផ្ទាំងប៊ូតុងមុខងាររហ័សដូចក្នុងវីដេអូ"
+  ),
+  EXPANDING_PILL(
+    id = "expanding_pill",
+    displayNameEn = "Color Expanding Pill",
+    displayNameKm = "គ្រាប់ថ្នាំពង្រីកពណ៌តាមផ្ទាំង",
+    descEn = "Active tab expands into a colorful horizontal pill with icon + label while inactive tabs stay minimal",
+    descKm = "ផ្ទាំងកំពុងជ្រើសរើសរីកចេញជាគ្រាប់ថ្នាំមានពណ៌ និងអក្សរ ចំណែកផ្ទាំងផ្សេងទៀតបង្ហាញតែរូបតំណាង"
+  ),
+  SPLIT_CAPSULE(
+    id = "split_capsule",
+    displayNameEn = "Mono Split Capsule",
+    displayNameKm = "កន្សោមបំបែកពណ៌ខ្មៅ/ស",
+    descEn = "High-contrast pill capsule with expanding active chip + detached circular quick-action orb",
+    descKm = "កន្សោមពណ៌ខ្មៅ/សដិតច្បាស់ ជាមួយប៊ូតុងមូលដាច់ដោយឡែកនៅខាងស្តាំ"
+  ),
+  CENTER_STUDIO(
+    id = "center_studio",
+    displayNameEn = "Center Studio Dock",
+    displayNameKm = "របារប៊ូតុងកណ្តាល Studio",
+    descEn = "5-item soft studio dock with an elevated center Now Playing / Quick Mix dark-glass capsule",
+    descKm = "របារ ៥ ប៊ូតុងបែប Studio ជាមួយប៊ូតុងចាក់ភ្លេងធំលេចធ្លោនៅចំកណ្តាល"
+  ),
+  BUBBLE_DOCK(
+    id = "bubble_dock",
+    displayNameEn = "Modular Bubble Dock",
+    displayNameKm = "របារពពុះមូលដាច់ៗ (Bubble)",
+    descEn = "Connected dark squircle bubbles for each tab with a warm gold accent bubble",
+    descKm = "ប៊ូតុងរាងមូលដាច់ៗតភ្ជាប់គ្នា ជាមួយប៊ូតុងពណ៌មាសដ៏ទាក់ទាញ"
+  ),
+  BLUR(
+    id = "blur",
+    displayNameEn = "Liquid Frosted Split",
+    displayNameKm = "កញ្ចក់ព្រិលបំបែក (Split Blur)",
+    descEn = "Frosted glass 3-tab capsule on the left + floating circular Search orb on the right",
+    descKm = "កន្សោមកញ្ចក់ព្រិលនៅខាងឆ្វេង និងប៊ូតុងស្វែងរករាងមូលនៅខាងស្តាំ"
+  );
 
   companion object {
     fun fromId(id: String?): AurixNavStyle =

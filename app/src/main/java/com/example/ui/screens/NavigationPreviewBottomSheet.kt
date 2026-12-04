@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -27,11 +26,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -66,30 +65,44 @@ fun NavigationPreviewBottomSheet(
     mutableFloatStateOf(currentGlassBlurPx.coerceIn(0f, 40f))
   }
   var previewTabIndex by remember { mutableIntStateOf(0) }
+  var previewIsPlaying by remember { mutableStateOf(true) }
+
+  val isKhmer = LocalConfiguration.current.locales[0]?.language == "km"
 
   // 4 equal tabs: Home, Search, Library, Profile
   val previewTabs = listOf(
     TabItem(
       label = stringResource(id = R.string.nav_home),
       icon = Icons.Rounded.Home,
-      displayLabel = "Home"
+      displayLabel = if (isKhmer) stringResource(id = R.string.nav_home) else "Home"
     ),
     TabItem(
       label = stringResource(id = R.string.nav_search),
       icon = Icons.Rounded.Search,
-      displayLabel = "Search"
+      displayLabel = if (isKhmer) stringResource(id = R.string.nav_search) else "Search"
     ),
     TabItem(
       label = stringResource(id = R.string.nav_library),
       icon = Icons.Rounded.Folder,
-      displayLabel = "Library"
+      displayLabel = if (isKhmer) stringResource(id = R.string.nav_library) else "Library"
     ),
     TabItem(
       label = stringResource(id = R.string.nav_settings),
       icon = Icons.Rounded.Person,
-      displayLabel = "Profile"
+      displayLabel = if (isKhmer) stringResource(id = R.string.nav_settings) else "Profile"
     )
   )
+
+  val previewDemoSong = remember(currentSong) {
+    currentSong ?: Song(
+      id = "preview_demo_song",
+      title = "AURIX Midnight Session",
+      artist = "Hi-Res Spatial Audio",
+      durationSeconds = 214,
+      artworkUrl = "",
+      streamUrl = ""
+    )
+  }
 
   val scheme = MaterialTheme.colorScheme
   val isStageLight = when (selectedGlassTheme) {
@@ -176,7 +189,11 @@ fun NavigationPreviewBottomSheet(
             color = MaterialTheme.colorScheme.onSurface
           )
           Text(
-            text = stringResource(id = R.string.nav_preview_sheet_subtitle),
+            text = if (isKhmer) {
+              "ជ្រើសរើសម៉ូដរបារ Navigation ទាំង ៧ (រួមទាំងម៉ូដបម្លែង Mini-Player ដូចវីដេអូ)"
+            } else {
+              "Choose from 7 customizable Navigation Docks (including the Morphing Mini-Player Dock)"
+            },
             style = MaterialTheme.typography.bodySmall.copy(lineHeight = 17.sp),
             color = MaterialTheme.colorScheme.onSurfaceVariant
           )
@@ -195,32 +212,123 @@ fun NavigationPreviewBottomSheet(
         }
       }
 
-      // Navigation Style Option Cards (Liquid Glass Lens vs Split Blur)
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-      ) {
-        NavStyleOptionCard(
-          title = stringResource(id = R.string.nav_style_classic),
-          description = stringResource(id = R.string.nav_classic_desc),
-          icon = Icons.Rounded.ViewAgenda,
-          isSelected = previewStyle == AurixNavStyle.CLASSIC.id,
-          isActiveApplied = currentNavStyle == AurixNavStyle.CLASSIC.id,
-          modifier = Modifier
-            .weight(1f)
-            .testTag("nav_preview_option_classic"),
-          onClick = { previewStyle = AurixNavStyle.CLASSIC.id }
+      // 7 Customizable Navigation Bar Style Cards (2-column grid + full-width featured Video Morph card)
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+          text = if (isKhmer) "ម៉ូដរបារខាងក្រោម (៧ ម៉ូដ)" else "Navigation Bar Styles (7 Styles)",
+          style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+          color = MaterialTheme.colorScheme.onSurface
         )
+
+        // Featured Row: Classic Liquid Glass & Morph Mini-Player Dock (Video style)
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+          val classic = AurixNavStyle.CLASSIC
+          NavStyleOptionCard(
+            title = if (isKhmer) classic.displayNameKm else classic.displayNameEn,
+            description = if (isKhmer) classic.descKm else classic.descEn,
+            icon = Icons.Rounded.ViewAgenda,
+            isSelected = previewStyle == classic.id,
+            isActiveApplied = currentNavStyle == classic.id,
+            modifier = Modifier
+              .weight(1f)
+              .testTag("nav_preview_option_classic"),
+            onClick = { previewStyle = classic.id }
+          )
+
+          val morph = AurixNavStyle.MORPH_PLAYER
+          NavStyleOptionCard(
+            title = if (isKhmer) morph.displayNameKm else morph.displayNameEn,
+            description = if (isKhmer) morph.descKm else morph.descEn,
+            icon = Icons.Rounded.Album,
+            isSelected = previewStyle == morph.id,
+            isActiveApplied = currentNavStyle == morph.id,
+            badgeText = "VIDEO",
+            modifier = Modifier
+              .weight(1f)
+              .testTag("nav_preview_option_morph_player"),
+            onClick = { previewStyle = morph.id }
+          )
+        }
+
+        // Row 2: Color Expanding Pill & Mono Split Capsule
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+          val expanding = AurixNavStyle.EXPANDING_PILL
+          NavStyleOptionCard(
+            title = if (isKhmer) expanding.displayNameKm else expanding.displayNameEn,
+            description = if (isKhmer) expanding.descKm else expanding.descEn,
+            icon = Icons.Rounded.Palette,
+            isSelected = previewStyle == expanding.id,
+            isActiveApplied = currentNavStyle == expanding.id,
+            modifier = Modifier
+              .weight(1f)
+              .testTag("nav_preview_option_expanding_pill"),
+            onClick = { previewStyle = expanding.id }
+          )
+
+          val splitCap = AurixNavStyle.SPLIT_CAPSULE
+          NavStyleOptionCard(
+            title = if (isKhmer) splitCap.displayNameKm else splitCap.displayNameEn,
+            description = if (isKhmer) splitCap.descKm else splitCap.descEn,
+            icon = Icons.Rounded.ToggleOn,
+            isSelected = previewStyle == splitCap.id,
+            isActiveApplied = currentNavStyle == splitCap.id,
+            modifier = Modifier
+              .weight(1f)
+              .testTag("nav_preview_option_split_capsule"),
+            onClick = { previewStyle = splitCap.id }
+          )
+        }
+
+        // Row 3: Center Studio Dock & Modular Bubble Dock
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+          val studio = AurixNavStyle.CENTER_STUDIO
+          NavStyleOptionCard(
+            title = if (isKhmer) studio.displayNameKm else studio.displayNameEn,
+            description = if (isKhmer) studio.descKm else studio.descEn,
+            icon = Icons.Rounded.AutoAwesome,
+            isSelected = previewStyle == studio.id,
+            isActiveApplied = currentNavStyle == studio.id,
+            modifier = Modifier
+              .weight(1f)
+              .testTag("nav_preview_option_center_studio"),
+            onClick = { previewStyle = studio.id }
+          )
+
+          val bubble = AurixNavStyle.BUBBLE_DOCK
+          NavStyleOptionCard(
+            title = if (isKhmer) bubble.displayNameKm else bubble.displayNameEn,
+            description = if (isKhmer) bubble.descKm else bubble.descEn,
+            icon = Icons.Rounded.Apps,
+            isSelected = previewStyle == bubble.id,
+            isActiveApplied = currentNavStyle == bubble.id,
+            modifier = Modifier
+              .weight(1f)
+              .testTag("nav_preview_option_bubble_dock"),
+            onClick = { previewStyle = bubble.id }
+          )
+        }
+
+        // Row 4: Liquid Frosted Split Blur
+        val blur = AurixNavStyle.BLUR
         NavStyleOptionCard(
-          title = stringResource(id = R.string.nav_style_blur),
-          description = stringResource(id = R.string.nav_blur_desc),
+          title = if (isKhmer) blur.displayNameKm else blur.displayNameEn,
+          description = if (isKhmer) blur.descKm else blur.descEn,
           icon = Icons.Rounded.BlurCircular,
-          isSelected = previewStyle == AurixNavStyle.BLUR.id,
-          isActiveApplied = currentNavStyle == AurixNavStyle.BLUR.id,
+          isSelected = previewStyle == blur.id,
+          isActiveApplied = currentNavStyle == blur.id,
           modifier = Modifier
-            .weight(1f)
+            .fillMaxWidth()
             .testTag("nav_preview_option_blur"),
-          onClick = { previewStyle = AurixNavStyle.BLUR.id }
+          onClick = { previewStyle = blur.id }
         )
       }
 
@@ -319,7 +427,7 @@ fun NavigationPreviewBottomSheet(
         )
       }
 
-      // Live Interactive Preview Stage with Directional 420ms Page Title
+      // Live Interactive Preview Stage (Tall enough for the Morphing Feature Card popup!)
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
           text = stringResource(id = R.string.nav_preview_stage_label),
@@ -327,10 +435,11 @@ fun NavigationPreviewBottomSheet(
           color = MaterialTheme.colorScheme.onSurface
         )
 
+        val stageHeight = if (previewStyle == AurixNavStyle.MORPH_PLAYER.id) 340.dp else 235.dp
         Box(
           modifier = Modifier
             .fillMaxWidth()
-            .height(225.dp)
+            .height(stageHeight)
             .clip(RoundedCornerShape(26.dp))
             .border(
               1.dp,
@@ -339,7 +448,7 @@ fun NavigationPreviewBottomSheet(
             )
             .testTag("nav_preview_stage")
         ) {
-          // Animated Theme Gradient Stage Backdrop (0.8s smooth transition, pure GPU radial glow without RenderEffect blur lag)
+          // Animated Theme Gradient Stage Backdrop
           Box(
             modifier = Modifier
               .matchParentSize()
@@ -370,7 +479,7 @@ fun NavigationPreviewBottomSheet(
           Box(
             modifier = Modifier
               .align(Alignment.TopCenter)
-              .padding(top = 24.dp),
+              .padding(top = 18.dp),
             contentAlignment = Alignment.Center
           ) {
             AnimatedContent(
@@ -399,6 +508,7 @@ fun NavigationPreviewBottomSheet(
               } else {
                 Color.Black.copy(alpha = 0.28f)
               }
+              val activeNavEnum = AurixNavStyle.fromId(previewStyle)
               Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -407,7 +517,7 @@ fun NavigationPreviewBottomSheet(
                   text = activeTab.displayLabel,
                   style = MaterialTheme.typography.headlineSmall.copy(
                     fontWeight = FontWeight.ExtraBold,
-                    fontSize = 22.sp,
+                    fontSize = 21.sp,
                     letterSpacing = (-0.4).sp
                   ),
                   color = titleColor
@@ -418,9 +528,14 @@ fun NavigationPreviewBottomSheet(
                   border = BorderStroke(1.dp, titleColor.copy(alpha = 0.18f))
                 ) {
                   Text(
-                    text = "${selectedGlassTheme.displayName} · ${glassBlurValue.roundToInt()}px glass",
+                    text = if (previewStyle == AurixNavStyle.MORPH_PLAYER.id) {
+                      if (isKhmer) "ចុចប៊ូតុងទី ៤ (AURIX) ខាងស្តាំដើម្បីបម្លែង Mini-Player ដូចវីដេអូ!"
+                      else "Tap the 4th tab (AURIX avatar) on the right to morph like the video!"
+                    } else {
+                      "${if (isKhmer) activeNavEnum.displayNameKm else activeNavEnum.displayNameEn} · ${selectedGlassTheme.displayName}"
+                    },
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = titleColor.copy(alpha = 0.85f),
+                    color = titleColor.copy(alpha = 0.88f),
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                   )
                 }
@@ -428,46 +543,35 @@ fun NavigationPreviewBottomSheet(
             }
           }
 
-          // Live interactive Navigation Bar floating 18.dp above bottom of stage
+          // Live interactive Navigation Bar floating 16.dp above bottom of stage
           Box(
             modifier = Modifier
               .align(Alignment.BottomCenter)
               .fillMaxWidth()
-              .padding(bottom = 18.dp),
+              .padding(bottom = 16.dp),
             contentAlignment = Alignment.Center
           ) {
-            AnimatedContent(
-              targetState = previewStyle,
-              transitionSpec = {
-                if (reducedMotion) fadeIn(snap()) togetherWith fadeOut(snap())
-                else fadeIn(tween(220)) togetherWith fadeOut(tween(180))
-              },
-              label = "nav_preview_style_swap"
-            ) { style ->
-              val previewAmbient = stageStart to stageEnd
-              if (style == AurixNavStyle.BLUR.id) {
-                LiquidBlurSplitTabBar(
-                  tabs = previewTabs,
-                  selectedIndex = previewTabIndex,
-                  onSelect = { previewTabIndex = it },
-                  reducedMotion = reducedMotion,
-                  ambientColors = previewAmbient,
-                  darkThemeOverride = !isStageLight
-                )
-              } else {
-                LiquidGlassTabBar(
-                  tabs = previewTabs,
-                  selectedIndex = previewTabIndex,
-                  onSelect = { previewTabIndex = it },
-                  reducedMotion = reducedMotion,
-                  ambientColors = previewAmbient,
-                  darkThemeOverride = !isStageLight,
-                  glassThemeId = selectedGlassTheme.id,
-                  glassBlurPx = glassBlurValue,
-                  commitOnDrag = true
-                )
-              }
-            }
+            val previewAmbient = stageStart to stageEnd
+            AurixCustomNavigationDock(
+              navStyleId = previewStyle,
+              tabs = previewTabs,
+              selectedIndex = previewTabIndex,
+              onSelect = { previewTabIndex = it },
+              currentSong = previewDemoSong,
+              isPlaying = previewIsPlaying,
+              hasLyrics = true,
+              reducedMotion = reducedMotion,
+              ambientColors = previewAmbient,
+              darkThemeOverride = !isStageLight,
+              glassThemeId = selectedGlassTheme.id,
+              glassBlurPx = glassBlurValue,
+              commitOnDrag = true,
+              onPlayPauseClick = { previewIsPlaying = !previewIsPlaying },
+              onNextTrackClick = {},
+              onFavoriteClick = {},
+              onOpenNowPlaying = {},
+              onOpenEqualizerOrStandby = {}
+            )
           }
         }
       }
@@ -531,6 +635,7 @@ private fun NavStyleOptionCard(
   isSelected: Boolean,
   isActiveApplied: Boolean,
   modifier: Modifier = Modifier,
+  badgeText: String? = null,
   onClick: () -> Unit
 ) {
   val primary = MaterialTheme.colorScheme.primary
@@ -546,8 +651,8 @@ private fun NavStyleOptionCard(
       .clickable { onClick() }
   ) {
     Column(
-      modifier = Modifier.padding(14.dp),
-      verticalArrangement = Arrangement.spacedBy(6.dp)
+      modifier = Modifier.padding(13.dp),
+      verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
       Row(
         modifier = Modifier.fillMaxWidth(),
@@ -560,30 +665,45 @@ private fun NavStyleOptionCard(
           tint = if (isSelected) primary else MaterialTheme.colorScheme.onSurfaceVariant,
           modifier = Modifier.size(20.dp)
         )
-        if (isActiveApplied) {
-          Surface(
-            shape = CircleShape,
-            color = primary.copy(alpha = 0.18f)
-          ) {
-            Text(
-              text = stringResource(id = R.string.nav_preview_applied_badge),
-              style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
-              color = primary,
-              modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-            )
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+          if (badgeText != null) {
+            Surface(
+              shape = CircleShape,
+              color = Color(0xFFF59E0B).copy(alpha = 0.22f)
+            ) {
+              Text(
+                text = badgeText,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Black),
+                color = Color(0xFFF59E0B),
+                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+              )
+            }
+          }
+          if (isActiveApplied) {
+            Surface(
+              shape = CircleShape,
+              color = primary.copy(alpha = 0.18f)
+            ) {
+              Text(
+                text = stringResource(id = R.string.nav_preview_applied_badge),
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                color = primary,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+              )
+            }
           }
         }
       }
       Text(
         text = title,
-        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, fontSize = 13.sp),
         color = MaterialTheme.colorScheme.onSurface,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis
       )
       Text(
         text = description,
-        style = MaterialTheme.typography.bodySmall.copy(lineHeight = 16.sp),
+        style = MaterialTheme.typography.bodySmall.copy(lineHeight = 15.sp, fontSize = 11.sp),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 2,
         overflow = TextOverflow.Ellipsis
