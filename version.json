@@ -2,9 +2,9 @@
   "versionName": "2.6.0",
   "versionCode": 20600,
   "releaseDate": "2026-12-03",
-  "releaseTimestampMs": 1796348413000,
+  "releaseTimestampMs": 1796350776000,
   "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.6.0/AURIX-v2.6.0.apk",
-  "sha256": "275b3d27ba9447f340d2a0c8126e5071593c31c17e740bb0b8d214aad738126f",
+  "sha256": "a4004504fbfebc5c535bc71202c49de05b1d32e64c2fb6065205120954c10109",
   "mandatory": false,
   "notes": [
     "7 Customizable Navigation Bar Styles & Morphing Mini-Player Dock (Video Edition) (v2.6.0): Added 5 new customizable Navigation Bar styles in Settings > Navigation Bar Style (Morph Mini-Player Dock, Color Expanding Pill, Mono Split Capsule, Center Studio Dock, and Modular Bubble Dock alongside Liquid Glass Lens and Liquid Frosted Split); introduced the video-inspired Morph Mini-Player Dock that smoothly splits and morphs the 4-tab bar into circular quick-tab orbs, an inline spinning-vinyl Mini-Player pill with live play/pause badge, and a spring-animated 4-mode Music Feature Card (Hi-Res Live Flow, Chill & Lo-Fi Pause, Pure Bass Focus, and Floating Lyrics & Standby)",
