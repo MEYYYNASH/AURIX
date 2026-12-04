@@ -1715,11 +1715,11 @@ private fun AurixMainShell(
             }
 
             val sampledSongArtColors = rememberArtworkColors(
-              artworkUrl = currentSong?.artworkUrl.orEmpty(),
-              fallbackTitle = currentSong?.title.orEmpty()
+              artworkUrl = (currentSong ?: retainedSheetSong)?.artworkUrl.orEmpty(),
+              fallbackTitle = (currentSong ?: retainedSheetSong)?.title.orEmpty()
             )
-            val songArtColors = if (currentSong != null) sampledSongArtColors else null
-            val tabBarAmbient = if (dynamicBg && !amoledTheme) songArtColors else null
+            val songArtColors = if ((currentSong ?: retainedSheetSong) != null) sampledSongArtColors else null
+            val tabBarAmbient = if ((dynamicBg || dynamicAlbumTheme) && !amoledTheme) songArtColors else null
 
             AurixCustomNavigationDock(
               navStyleId = navStyle,

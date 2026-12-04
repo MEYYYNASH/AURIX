@@ -128,7 +128,9 @@ fun LiquidBlurSplitTabBar(
   modifier: Modifier = Modifier,
   reducedMotion: Boolean = false,
   ambientColors: Pair<Color, Color>? = null,
-  darkThemeOverride: Boolean? = null
+  darkThemeOverride: Boolean? = null,
+  glassThemeId: String = LiquidGlassNavTheme.DEFAULT_ID,
+  glassBlurPx: Float = 22f
 ) {
   if (tabs.isEmpty()) return
 
@@ -153,35 +155,27 @@ fun LiquidBlurSplitTabBar(
   }
   val skipAnimations = reducedMotion || systemAnimScale == 0f
 
-  val darkTheme = darkThemeOverride ?: (
-    MaterialTheme.colorScheme.background.luminance() < 0.5f ||
-      (isSystemInDarkTheme() && MaterialTheme.colorScheme.surface.luminance() < 0.5f)
-    )
-  val accentColor = MaterialTheme.colorScheme.primary
+  val visuals = rememberDynamicNavGlassVisuals(
+    ambientColors = ambientColors,
+    darkThemeOverride = darkThemeOverride,
+    glassThemeId = glassThemeId,
+    glassBlurPx = glassBlurPx,
+    reducedMotion = skipAnimations
+  )
+  val darkTheme = !visuals.isLightGlass
+  val accentColor = visuals.activeContentColor
 
   val barHeight = 64.dp
   val orbButtonSize = 64.dp
-  val glowStart = ambientColors?.first ?: accentColor
-  val glowEnd = ambientColors?.second ?: if (darkTheme) Color(0xFF7C3AED) else Color(0xFFF59E0B)
+  val glowStart = visuals.gradStart
+  val glowEnd = visuals.gradEnd
 
-  val pillFill = if (darkTheme) Color(0xFF171E2E).copy(alpha = 0.72f) else Color(0xFFFFFBF4).copy(alpha = 0.76f)
+  val pillFill = visuals.surfaceBase.copy(alpha = if (darkTheme) 0.68f else 0.74f)
   val topSpecHighlight = Color.White.copy(alpha = if (darkTheme) 0.52f else 0.96f)
   val rimBaseColor = Color.White.copy(alpha = if (darkTheme) 0.24f else 0.85f)
-  val inactiveIconColor = if (darkTheme) Color(0xFFE7ECF8).copy(alpha = 0.88f) else Color(0xFF1F2937).copy(alpha = 0.86f)
+  val inactiveIconColor = visuals.inactiveContentColor
 
-  val borderBrush = remember(ambientColors, glowStart, glowEnd, rimBaseColor, darkTheme) {
-    if (ambientColors != null) {
-      Brush.horizontalGradient(
-        colors = listOf(
-          glowStart.copy(alpha = if (darkTheme) 0.44f else 0.36f),
-          rimBaseColor,
-          glowEnd.copy(alpha = if (darkTheme) 0.38f else 0.34f)
-        )
-      )
-    } else {
-      Brush.horizontalGradient(listOf(rimBaseColor, topSpecHighlight, rimBaseColor))
-    }
-  }
+  val borderBrush = visuals.rimBrush
 
   // Sliding orb state for main pill
   val pillTabCount = pillIndices.size.coerceAtLeast(1)
