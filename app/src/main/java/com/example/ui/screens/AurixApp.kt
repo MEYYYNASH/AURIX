@@ -844,8 +844,19 @@ private fun AurixMainShell(
                       scaleOut(tween(260, easing = AurixEase), targetScale = 0.93f))
                 }
                 initialTabIdx >= 0 && targetTabIdx >= 0 && initialTabIdx != targetTabIdx -> {
-                  fadeIn(tween(130, easing = AurixEase)) togetherWith
-                    fadeOut(tween(90, easing = AurixEase))
+                  val direction = if (targetTabIdx > initialTabIdx) 1 else -1
+                  (fadeIn(tween(180, easing = AurixEase)) +
+                    slideInHorizontally(
+                      animationSpec = spring(dampingRatio = 0.86f, stiffness = 460f)
+                    ) { fullW -> direction * (fullW / 26) } +
+                    scaleIn(
+                      initialScale = 0.985f,
+                      animationSpec = spring(dampingRatio = 0.86f, stiffness = 460f)
+                    )) togetherWith
+                    (fadeOut(tween(120, easing = AurixEase)) +
+                      slideOutHorizontally(
+                        animationSpec = tween(150, easing = AurixEase)
+                      ) { fullW -> -direction * (fullW / 34) })
                 }
                 else -> {
                   (fadeIn(tween(260, easing = AurixEase)) +
@@ -1729,6 +1740,8 @@ private fun AurixMainShell(
               currentSong = currentSong ?: retainedSheetSong,
               isPlaying = isPlaying,
               hasLyrics = (currentSong ?: retainedSheetSong)?.id?.let { it in verifiedLyricsIds } == true,
+              positionFlow = viewModel.currentPosition,
+              durationMs = durationMs,
               reducedMotion = reducedMotion,
               ambientColors = tabBarAmbient,
               darkThemeOverride = darkTheme,
@@ -1736,6 +1749,7 @@ private fun AurixMainShell(
               glassBlurPx = navGlassBlur,
               onPlayPauseClick = { viewModel.togglePlayPause() },
               onNextTrackClick = { viewModel.nextTrack() },
+              onPreviousTrackClick = { viewModel.previousTrack() },
               onFavoriteClick = { (currentSong ?: retainedSheetSong)?.let { viewModel.toggleFavorite(it) } },
               onOpenNowPlaying = {
                 if ((currentSong ?: retainedSheetSong) != null) {

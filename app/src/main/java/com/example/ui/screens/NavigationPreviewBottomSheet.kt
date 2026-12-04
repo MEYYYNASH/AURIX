@@ -529,8 +529,8 @@ fun NavigationPreviewBottomSheet(
                 ) {
                   Text(
                     text = if (previewStyle == AurixNavStyle.MORPH_PLAYER.id) {
-                      if (isKhmer) "ចុចប៊ូតុងទី ៤ (AURIX) ខាងស្តាំដើម្បីបម្លែង Mini-Player ដូចវីដេអូ!"
-                      else "Tap the 4th tab (AURIX avatar) on the right to morph like the video!"
+                      if (isKhmer) "ចុចប៊ូតុងឌីស AURIX ខាងស្តាំបង្អស់ ដើម្បីបម្លែង Mini-Player ដូចវីដេអូ!"
+                      else "Tap the rightmost AURIX Vinyl Pod to morph the Mini-Player Dock!"
                     } else {
                       "${if (isKhmer) activeNavEnum.displayNameKm else activeNavEnum.displayNameEn} · ${selectedGlassTheme.displayName}"
                     },

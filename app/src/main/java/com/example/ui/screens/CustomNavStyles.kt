@@ -8,7 +8,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -26,11 +25,14 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -49,6 +51,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -56,6 +59,10 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -69,12 +76,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.model.Song
 import com.example.ui.glass.LocalAurixHazeState
-import com.example.ui.glass.aurixGlassHazeStyle
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeChild
+import kotlinx.coroutines.flow.StateFlow
+import kotlin.math.abs
 
 private const val NAV_GLASS_THEME_TRANSITION_MS = 800
 
@@ -212,9 +221,9 @@ fun rememberDynamicNavGlassVisuals(
   )
 
   val lensChipFill = if (isLightGlass) {
-    gradStart.copy(alpha = 0.22f)
+    gradStart.copy(alpha = 0.24f)
   } else {
-    gradStart.copy(alpha = 0.30f)
+    gradStart.copy(alpha = 0.32f)
   }
   val lensChipContent = if (isLightGlass) {
     lerp(gradStart, Color(0xFF0F172A), 0.28f)
@@ -276,10 +285,6 @@ fun rememberDynamicNavGlassVisuals(
 /**
  * Reusable Liquid-Glass Container used by `MorphingMiniPlayerNavBar`, `ColorExpandingPillNavBar`,
  * `MonoSplitCapsuleNavBar`, `CenterStudioNavBar`, and `ModularBubbleNavBar`.
- * Renders:
- * 1. Real backdrop blur via `LocalAurixHazeState` (`hazeChild`) when available on Android 12+
- * 2. Translucent dynamic music-theme glass fill + top specular refraction sheen + chromatic edge rim
- * 3. Soft floating ambient drop shadow
  */
 @Composable
 fun DynamicLiquidGlassContainer(
@@ -384,6 +389,50 @@ fun DynamicLiquidGlassContainer(
 }
 
 /**
+ * Helper modifier enabling horizontal finger-drag scrubbing across any multi-tab navigation bar.
+ * Resolves the usability gap where tapping was supported in custom styles but dragging across tabs was not.
+ */
+private fun Modifier.horizontalTabScrub(
+  tabCount: Int,
+  selectedIndex: Int,
+  onSelect: (Int) -> Unit,
+  onTick: () -> Unit
+): Modifier = pointerInput(tabCount) {
+  if (tabCount <= 1) return@pointerInput
+  awaitEachGesture {
+    val down = awaitFirstDown(requireUnconsumed = false)
+    val startX = down.position.x
+    val startY = down.position.y
+    val slop = viewConfiguration.touchSlop
+    var dragging = false
+    var lastIdx = selectedIndex
+    while (true) {
+      val event = awaitPointerEvent()
+      val change = event.changes.firstOrNull { it.id == down.id } ?: break
+      if (!change.pressed) break
+      val dx = abs(change.position.x - startX)
+      val dy = abs(change.position.y - startY)
+      if (!dragging) {
+        if (dy > slop && dy > dx) break
+        if (dx > slop * 0.55f && dx >= dy) {
+          dragging = true
+        }
+      }
+      if (dragging && size.width > 0) {
+        change.consume()
+        val fraction = (change.position.x / size.width.toFloat()).coerceIn(0f, 0.9999f)
+        val idx = (fraction * tabCount).toInt().coerceIn(0, tabCount - 1)
+        if (idx != lastIdx) {
+          lastIdx = idx
+          onTick()
+          onSelect(idx)
+        }
+      }
+    }
+  }
+}
+
+/**
  * Music playback / vibe modes for the video-inspired Morphing Mini-Player Navigation Dock.
  * Mirrors the 4-row floating status card in the reference video (Online / Idle / Do Not Disturb / Invisible),
  * adapted specifically for an audiophile Music App!
@@ -426,12 +475,7 @@ enum class MusicDockFeatureMode(
 }
 
 /**
- * Unified entry point for all 7 AURIX Navigation Bar styles:
- * Every single navigation style is built with Dynamic Liquid-Glass that adapts live to:
- * - Current Song Album Art palette (`ambientColors` + `MaterialTheme.colorScheme.primary`)
- * - System / Light / Dark / AMOLED mode
- * - Selected `LiquidGlassNavTheme` (`App Theme`, `Ocean`, `Sunset`, `Aurora`, `Midnight`, `Sakura`)
- * - Selected `glassBlurPx` frost & refraction strength (0..40px)
+ * Unified entry point for all 7 AURIX Navigation Bar styles.
  */
 @Composable
 fun AurixCustomNavigationDock(
@@ -442,6 +486,8 @@ fun AurixCustomNavigationDock(
   modifier: Modifier = Modifier,
   currentSong: Song? = null,
   isPlaying: Boolean = false,
+  positionFlow: StateFlow<Long>? = null,
+  durationMs: Long = 0L,
   hasLyrics: Boolean = false,
   reducedMotion: Boolean = false,
   ambientColors: Pair<Color, Color>? = null,
@@ -451,6 +497,7 @@ fun AurixCustomNavigationDock(
   commitOnDrag: Boolean = false,
   onPlayPauseClick: () -> Unit = {},
   onNextTrackClick: () -> Unit = {},
+  onPreviousTrackClick: () -> Unit = {},
   onFavoriteClick: () -> Unit = {},
   onOpenNowPlaying: () -> Unit = {},
   onOpenEqualizerOrStandby: () -> Unit = {}
@@ -490,6 +537,8 @@ fun AurixCustomNavigationDock(
         onSelect = onSelect,
         currentSong = currentSong,
         isPlaying = isPlaying,
+        positionFlow = positionFlow,
+        durationMs = durationMs,
         hasLyrics = hasLyrics,
         reducedMotion = reducedMotion,
         ambientColors = ambientColors,
@@ -498,6 +547,7 @@ fun AurixCustomNavigationDock(
         glassBlurPx = glassBlurPx,
         onPlayPauseClick = onPlayPauseClick,
         onNextTrackClick = onNextTrackClick,
+        onPreviousTrackClick = onPreviousTrackClick,
         onFavoriteClick = onFavoriteClick,
         onOpenNowPlaying = onOpenNowPlaying,
         onOpenEqualizerOrStandby = onOpenEqualizerOrStandby,
@@ -580,11 +630,25 @@ fun AurixCustomNavigationDock(
 
 /**
  * ============================================================================
- * STYLE 1 (VIDEO REPLICA FOR MUSIC APP): MorphingMiniPlayerNavBar
+ * STYLE 1 (REDESIGNED ARCHITECTURAL MORPH DOCK): MorphingMiniPlayerNavBar
  * ============================================================================
- * Full 4-tab Liquid-Glass bar with vinyl badge that morphs into a floating Quick-Play /
- * Mood glass card & split inline Liquid-Glass Mini-Player dock!
- * - Synchronized with Dynamic Album Art Theme, System App Theme, and Liquid Glass Themes.
+ * Addresses the 4 critical UX flaws of a naive video-to-music translation:
+ * 1. **Decoupled Navigation & Mini-Player Morph Trigger**:
+ *    - In the Collapsed Bar, all 4 navigation destinations (`Home`, `Search`, `Library`, `Profile`)
+ *      are clean, dedicated tabs with horizontal drag-to-scrub AND 1-tap selection — tapping `Profile`
+ *      navigates to Profile without unexpectedly hijacking the screen or popping open a menu!
+ *    - A dedicated 5th **Vinyl Mini-Player Badge + Live Progress Ring + Colored Status Dot** sits on the right end
+ *      of the dock. Tapping the Vinyl Badge smoothly morphs the dock into the Split Mini-Player Mode!
+ * 2. **1-Tap Tab Switcher Pill in Morphed Mode (No Blind Cycling)**:
+ *    - Instead of forcing users to cycle sequentially through tabs (`1 -> 2 -> 3 -> 4`), tapping the
+ *      middle `AURIX` glass orb toggles a sleek **4-Icon Quick-Tab Strip** inside the floating card so
+ *      any tab is reachable in 1 tap even while the dock is morphed!
+ * 3. **Real Music Transport + Track Swipe + Live Progress Arc**:
+ *    - Swiping horizontally on the morphed Mini-Player pill skips to Next / Previous track.
+ *    - Tapping the Song Title / Vinyl opens the full Now Playing screen; tapping the Status Mode chip
+ *      toggles the 4-Mode Floating Music Feature Card (`Hi-Res Live Flow`, `Chill & Lo-Fi Mode`,
+ *      `Pure Bass Focus`, `Floating Lyrics & Standby`).
+ *    - A live circular progress ring around the spinning vinyl shows exact song progress.
  */
 @Composable
 fun MorphingMiniPlayerNavBar(
@@ -593,6 +657,8 @@ fun MorphingMiniPlayerNavBar(
   onSelect: (Int) -> Unit,
   currentSong: Song?,
   isPlaying: Boolean,
+  positionFlow: StateFlow<Long>?,
+  durationMs: Long,
   hasLyrics: Boolean,
   reducedMotion: Boolean,
   ambientColors: Pair<Color, Color>?,
@@ -601,6 +667,7 @@ fun MorphingMiniPlayerNavBar(
   glassBlurPx: Float,
   onPlayPauseClick: () -> Unit,
   onNextTrackClick: () -> Unit,
+  onPreviousTrackClick: () -> Unit,
   onFavoriteClick: () -> Unit,
   onOpenNowPlaying: () -> Unit,
   onOpenEqualizerOrStandby: () -> Unit,
@@ -609,6 +676,7 @@ fun MorphingMiniPlayerNavBar(
   if (tabs.isEmpty()) return
 
   val view = LocalView.current
+  val density = LocalDensity.current
   val haptic = LocalHapticFeedback.current
   val visuals = rememberDynamicNavGlassVisuals(
     ambientColors = ambientColors,
@@ -630,7 +698,7 @@ fun MorphingMiniPlayerNavBar(
     }
   }
 
-  // Track whether the dock is morphed into the Split Mini-Player + Feature Card state (like the video)
+  // Track whether the dock is morphed into the Split Mini-Player + Feature Card state
   var isMorphedSplit by remember { mutableStateOf(false) }
   var showFeatureCard by remember { mutableStateOf(false) }
   var selectedFeatureMode by remember(isPlaying) {
@@ -638,6 +706,53 @@ fun MorphingMiniPlayerNavBar(
       if (isPlaying) MusicDockFeatureMode.PLAYING_VIBE else MusicDockFeatureMode.CHILL_PAUSE
     )
   }
+
+  // Live playback progress fraction (0f..1f) read smoothly for the circular vinyl progress ring
+  val livePositionMs = positionFlow?.collectAsStateWithLifecycle()?.value ?: 0L
+  val effectiveDurationMs = remember(durationMs, currentSong?.durationSeconds) {
+    when {
+      durationMs > 0L -> durationMs
+      (currentSong?.durationSeconds ?: 0L) > 0L -> (currentSong?.durationSeconds ?: 0L) * 1000L
+      else -> 1L
+    }
+  }
+  val progressFraction = remember(livePositionMs, effectiveDurationMs, currentSong) {
+    if (currentSong == null || effectiveDurationMs <= 1L) 0.35f
+    else (livePositionMs.toFloat() / effectiveDurationMs.toFloat()).coerceIn(0.03f, 1f)
+  }
+
+  // Continuous 120Hz spring progress for the split morph (0f = 4-Tab Bar + Vinyl Pod, 1f = Split Orbs + Mini-Player Pill)
+  val morphProgress by animateFloatAsState(
+    targetValue = if (isMorphedSplit) 1f else 0f,
+    animationSpec = if (reducedMotion) {
+      snap()
+    } else {
+      spring(dampingRatio = 0.76f, stiffness = 360f)
+    },
+    label = "morph_dock_split_progress"
+  )
+
+  // Continuous 120Hz spring progress for the floating 4-row feature card popup
+  val cardOpenProgress by animateFloatAsState(
+    targetValue = if (isMorphedSplit && showFeatureCard) 1f else 0f,
+    animationSpec = if (reducedMotion) {
+      snap()
+    } else {
+      spring(dampingRatio = 0.74f, stiffness = 380f)
+    },
+    label = "morph_feature_card_progress"
+  )
+
+  // Continuous sliding glass lens across the 4 dedicated navigation tabs
+  val slidingTabFloat by animateFloatAsState(
+    targetValue = selectedIndex.coerceIn(0, tabs.lastIndex).toFloat(),
+    animationSpec = if (reducedMotion) {
+      snap()
+    } else {
+      spring(dampingRatio = 0.78f, stiffness = 420f)
+    },
+    label = "morph_collapsed_sliding_lens"
+  )
 
   // Continuous vinyl rotation when playing
   val infiniteTransition = rememberInfiniteTransition(label = "morph_vinyl_spin")
@@ -661,65 +776,190 @@ fun MorphingMiniPlayerNavBar(
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(10.dp)
   ) {
-    // 1. FLOATING LIQUID-GLASS FEATURE MODE POPUP CARD (Exact spring pop-up card from the video!)
+    // 1. FLOATING LIQUID-GLASS FEATURE MODE POPUP CARD + 1-TAP QUICK TAB STRIP + TRANSPORT HEADER
     AnimatedVisibility(
       visible = isMorphedSplit && showFeatureCard,
       enter = if (reducedMotion) {
         fadeIn(snap())
       } else {
         slideInVertically(
-          animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f)
-        ) { fullH -> (fullH * 0.45f).toInt() } +
+          animationSpec = spring(dampingRatio = 0.74f, stiffness = 390f)
+        ) { fullH -> (fullH * 0.42f).toInt() } +
           scaleIn(
-            initialScale = 0.88f,
+            initialScale = 0.86f,
             transformOrigin = TransformOrigin(0.75f, 1f),
-            animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f)
+            animationSpec = spring(dampingRatio = 0.74f, stiffness = 390f)
           ) +
-          fadeIn(tween(180))
+          fadeIn(tween(180, easing = FastOutSlowInEasing))
       },
       exit = if (reducedMotion) {
         fadeOut(snap())
       } else {
         slideOutVertically(
-          animationSpec = tween(190, easing = FastOutSlowInEasing)
-        ) { fullH -> (fullH * 0.35f).toInt() } +
+          animationSpec = spring(dampingRatio = 0.88f, stiffness = 480f)
+        ) { fullH -> (fullH * 0.32f).toInt() } +
           scaleOut(
-            targetScale = 0.90f,
+            targetScale = 0.88f,
             transformOrigin = TransformOrigin(0.75f, 1f),
-            animationSpec = tween(180, easing = FastOutSlowInEasing)
+            animationSpec = spring(dampingRatio = 0.88f, stiffness = 480f)
           ) +
-          fadeOut(tween(150))
+          fadeOut(tween(140))
       }
     ) {
       DynamicLiquidGlassContainer(
         visuals = visuals,
         shape = RoundedCornerShape(28.dp),
         cornerRadius = 28.dp,
-        accentGlowAlpha = 0.26f,
+        accentGlowAlpha = 0.28f,
         modifier = Modifier
           .fillMaxWidth()
           .testTag("morph_nav_feature_card")
       ) {
         Column(
           modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-          verticalArrangement = Arrangement.spacedBy(4.dp)
+          verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-          MusicDockFeatureMode.entries.forEach { mode ->
+          // Top Quick-Tab Switcher & Transport Bar (Solves the blind tab-cycling flaw!)
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .clip(RoundedCornerShape(16.dp))
+              .background(visuals.surfaceBase.copy(alpha = if (visuals.isLightGlass) 0.45f else 0.38f))
+              .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+          ) {
+            // 1-Tap Direct Destination Pills (Home, Search, Library, Profile)
+            Row(
+              modifier = Modifier.weight(1f),
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              tabs.forEachIndexed { idx, tab ->
+                val isSelected = idx == selectedIndex
+                val chipFill by animateColorAsState(
+                  targetValue = if (isSelected) visuals.lensChipFill else Color.Transparent,
+                  animationSpec = if (reducedMotion) snap() else tween(180),
+                  label = "quick_tray_tab_bg_$idx"
+                )
+                val chipTint by animateColorAsState(
+                  targetValue = if (isSelected) visuals.activeContentColor else visuals.inactiveContentColor,
+                  animationSpec = if (reducedMotion) snap() else tween(180),
+                  label = "quick_tray_tab_fg_$idx"
+                )
+                Box(
+                  modifier = Modifier
+                    .weight(1f)
+                    .height(34.dp)
+                    .clip(CircleShape)
+                    .background(chipFill)
+                    .clickable {
+                      performTick()
+                      onSelect(idx)
+                    },
+                  contentAlignment = Alignment.Center
+                ) {
+                  Icon(
+                    imageVector = tab.icon,
+                    contentDescription = tab.label,
+                    tint = chipTint,
+                    modifier = Modifier.size(18.dp)
+                  )
+                }
+              }
+            }
+
+            Spacer(modifier = Modifier.width(6.dp))
+
+            // Quick Transport Buttons: Previous / Next / Expand Full Player
+            Row(
+              horizontalArrangement = Arrangement.spacedBy(2.dp),
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              IconButton(
+                onClick = {
+                  performTick()
+                  onPreviousTrackClick()
+                },
+                modifier = Modifier.size(32.dp)
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.SkipPrevious,
+                  contentDescription = "Previous track",
+                  tint = visuals.primaryTextColor,
+                  modifier = Modifier.size(18.dp)
+                )
+              }
+              IconButton(
+                onClick = {
+                  performTick()
+                  onNextTrackClick()
+                },
+                modifier = Modifier.size(32.dp)
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.SkipNext,
+                  contentDescription = "Next track",
+                  tint = visuals.primaryTextColor,
+                  modifier = Modifier.size(18.dp)
+                )
+              }
+              IconButton(
+                onClick = {
+                  performTick()
+                  showFeatureCard = false
+                  onOpenNowPlaying()
+                },
+                modifier = Modifier.size(32.dp)
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.OpenInFull,
+                  contentDescription = "Open Now Playing",
+                  tint = visuals.activeContentColor,
+                  modifier = Modifier.size(16.dp)
+                )
+              }
+            }
+          }
+
+          // 4-Row Video-Inspired Audio Vibe / Feature Mode Selector
+          MusicDockFeatureMode.entries.forEachIndexed { modeIdx, mode ->
             val isModeSelected = selectedFeatureMode == mode
             val dynamicRowTint = lerp(mode.badgeColor, visuals.gradStart, 0.25f)
             val rowBg by animateColorAsState(
               targetValue = if (isModeSelected) {
-                dynamicRowTint.copy(alpha = if (visuals.isLightGlass) 0.18f else 0.24f)
+                dynamicRowTint.copy(alpha = if (visuals.isLightGlass) 0.18f else 0.26f)
               } else {
                 Color.Transparent
               },
-              animationSpec = if (reducedMotion) snap() else tween(180),
+              animationSpec = if (reducedMotion) snap() else tween(200),
               label = "feature_mode_row_bg_${mode.id}"
+            )
+            // Staggered spring cascade per row as the popup card opens
+            val rowStaggerProgress = remember(cardOpenProgress, modeIdx, reducedMotion) {
+              if (reducedMotion) 1f else {
+                val delayFrac = modeIdx * 0.08f
+                ((cardOpenProgress - delayFrac) / (1f - delayFrac).coerceAtLeast(0.2f)).coerceIn(0f, 1f)
+              }
+            }
+            val rowInteraction = remember { MutableInteractionSource() }
+            val isRowPressed by rowInteraction.collectIsPressedAsState()
+            val rowPressScale by animateFloatAsState(
+              targetValue = if (isRowPressed) 0.965f else 1f,
+              animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.72f, stiffness = 600f),
+              label = "feature_row_press_${mode.id}"
             )
 
             Row(
               modifier = Modifier
                 .fillMaxWidth()
+                .graphicsLayer {
+                  val s = (0.94f + 0.06f * rowStaggerProgress) * rowPressScale
+                  scaleX = s
+                  scaleY = s
+                  alpha = (0.25f + 0.75f * rowStaggerProgress).coerceIn(0f, 1f)
+                  translationY = (1f - rowStaggerProgress) * 18f
+                }
                 .clip(RoundedCornerShape(18.dp))
                 .background(rowBg)
                 .then(
@@ -733,7 +973,10 @@ fun MorphingMiniPlayerNavBar(
                     Modifier
                   }
                 )
-                .clickable {
+                .clickable(
+                  interactionSource = rowInteraction,
+                  indication = null
+                ) {
                   performTick()
                   selectedFeatureMode = mode
                   showFeatureCard = false
@@ -757,12 +1000,21 @@ fun MorphingMiniPlayerNavBar(
               horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
               // Colored circular status icon (Green / Amber Pause / Red / Silver) with glass rim
+              val badgeScale by animateFloatAsState(
+                targetValue = if (isModeSelected) 1.08f else 1f,
+                animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.65f, stiffness = 420f),
+                label = "feature_badge_scale_${mode.id}"
+              )
               Box(
                 modifier = Modifier
                   .size(34.dp)
+                  .graphicsLayer {
+                    scaleX = badgeScale
+                    scaleY = badgeScale
+                  }
                   .clip(CircleShape)
                   .background(mode.badgeColor)
-                  .border(1.dp, Color.White.copy(alpha = 0.38f), CircleShape),
+                  .border(1.dp, Color.White.copy(alpha = 0.42f), CircleShape),
                 contentAlignment = Alignment.Center
               ) {
                 Icon(
@@ -793,7 +1045,11 @@ fun MorphingMiniPlayerNavBar(
                 )
               }
 
-              if (isModeSelected) {
+              AnimatedVisibility(
+                visible = isModeSelected,
+                enter = if (reducedMotion) fadeIn(snap()) else scaleIn(spring(dampingRatio = 0.65f, stiffness = 450f)) + fadeIn(tween(150)),
+                exit = if (reducedMotion) fadeOut(snap()) else scaleOut(tween(120)) + fadeOut(tween(120))
+              ) {
                 Icon(
                   imageVector = Icons.Rounded.CheckCircle,
                   contentDescription = null,
@@ -807,33 +1063,293 @@ fun MorphingMiniPlayerNavBar(
       }
     }
 
-    // 2. MORPHING LIQUID-GLASS BOTTOM BAR:
-    // Smoothly transitions between:
-    // - Collapsed 4-Tab Liquid-Glass Bar (with active glass lens + vinyl status badge on the right)
-    // - Split Floating Liquid-Glass Mini-Player Dock:
-    //   [Circular Glass Tab Orb] [Circular Glass AURIX/Next Orb] [Wide Liquid-Glass Mini-Player Pill]
-    AnimatedContent(
-      targetState = isMorphedSplit,
-      transitionSpec = {
-        if (reducedMotion) {
-          fadeIn(snap()) togetherWith fadeOut(snap())
-        } else {
-          (fadeIn(tween(220, easing = FastOutSlowInEasing)) +
-            scaleIn(
-              initialScale = 0.94f,
-              animationSpec = spring(dampingRatio = 0.78f, stiffness = 460f)
-            )) togetherWith
-            (fadeOut(tween(150, easing = FastOutSlowInEasing)) +
-              scaleOut(targetScale = 0.95f, animationSpec = tween(150)))
+    // 2. CONTINUOUS SPRING-MORPHING LIQUID-GLASS BOTTOM BAR:
+    val slideOffsetPx = with(density) { 28.dp.toPx() }
+    Box(
+      modifier = Modifier
+        .fillMaxWidth()
+        .height(66.dp),
+      contentAlignment = Alignment.Center
+    ) {
+      // ====================================================================
+      // LAYER A: COLLAPSED 4-TAB LIQUID-GLASS BAR + DECOUPLED RIGHT VINYL PLAYER POD
+      // All 4 tabs (Home, Search, Library, Profile) work purely as navigation tabs (with drag-to-scrub!).
+      // The rightmost AURIX Vinyl Avatar Pod is a dedicated 5th trigger that morphs into the Split Mini-Player!
+      // ====================================================================
+      if (morphProgress < 0.995f) {
+        val collapsedAlpha = (1f - morphProgress * 1.18f).coerceIn(0f, 1f)
+        val collapsedScaleX = 1f - 0.05f * morphProgress
+        val collapsedScaleY = 1f - 0.08f * morphProgress
+
+        DynamicLiquidGlassContainer(
+          visuals = visuals,
+          shape = RoundedCornerShape(36.dp),
+          cornerRadius = 36.dp,
+          accentGlowAlpha = 0.24f * collapsedAlpha,
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(66.dp)
+            .graphicsLayer {
+              alpha = collapsedAlpha
+              scaleX = collapsedScaleX
+              scaleY = collapsedScaleY
+            }
+        ) {
+          Row(
+            modifier = Modifier
+              .fillMaxSize()
+              .padding(horizontal = 6.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+          ) {
+            // Left 4-Tab Navigation Area with continuous sliding glass lens & finger drag-scrubbing
+            BoxWithConstraints(
+              modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .horizontalTabScrub(
+                  tabCount = tabs.size,
+                  selectedIndex = selectedIndex,
+                  onSelect = onSelect,
+                  onTick = performTick
+                )
+            ) {
+              val totalTabsW = maxWidth
+              val slotW = if (tabs.isNotEmpty()) totalTabsW / tabs.size else totalTabsW
+
+              // Continuous Spring-Sliding Liquid Glass Lens behind the active tab
+              Box(
+                modifier = Modifier
+                  .width(slotW)
+                  .fillMaxHeight()
+                  .graphicsLayer {
+                    translationX = slidingTabFloat * slotW.toPx()
+                  }
+                  .clip(RoundedCornerShape(26.dp))
+                  .background(
+                    Brush.verticalGradient(
+                      colors = listOf(
+                        Color.White.copy(alpha = if (visuals.isLightGlass) 0.55f else 0.18f),
+                        visuals.lensChipFill
+                      )
+                    )
+                  )
+                  .border(
+                    width = 1.dp,
+                    brush = visuals.rimBrush,
+                    shape = RoundedCornerShape(26.dp)
+                  )
+              )
+
+              Row(
+                modifier = Modifier.fillMaxSize(),
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                tabs.forEachIndexed { index, tab ->
+                  val isSelected = index == selectedIndex
+                  val proximity = (1f - abs(slidingTabFloat - index)).coerceIn(0f, 1f)
+                  val tint = lerp(visuals.inactiveContentColor, visuals.activeContentColor, proximity)
+                  val tabScale by animateFloatAsState(
+                    targetValue = if (isSelected) 1.07f else 1f,
+                    animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.68f, stiffness = 420f),
+                    label = "morph_collapsed_tab_scale_$index"
+                  )
+                  val iconLiftPx = with(density) { (-1.6f * proximity).dp.toPx() }
+
+                  Box(
+                    modifier = Modifier
+                      .weight(1f)
+                      .fillMaxHeight()
+                      .clip(RoundedCornerShape(26.dp))
+                      .clickable(
+                        enabled = !isMorphedSplit,
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                      ) {
+                        if (index != selectedIndex) {
+                          performTick()
+                          onSelect(index)
+                        }
+                      }
+                      .semantics {
+                        role = Role.Tab
+                        selected = isSelected
+                        contentDescription = tab.label
+                      }
+                      .then(
+                        if (!isMorphedSplit) Modifier.testTag("nav_tab_${tab.label.lowercase()}") else Modifier
+                      ),
+                    contentAlignment = Alignment.Center
+                  ) {
+                    Column(
+                      modifier = Modifier.graphicsLayer {
+                        scaleX = tabScale
+                        scaleY = tabScale
+                        translationY = iconLiftPx
+                      },
+                      horizontalAlignment = Alignment.CenterHorizontally,
+                      verticalArrangement = Arrangement.Center
+                    ) {
+                      Icon(
+                        imageVector = tab.icon,
+                        contentDescription = null,
+                        tint = tint,
+                        modifier = Modifier.size(20.dp)
+                      )
+                      Spacer(modifier = Modifier.height(2.dp))
+                      Text(
+                        text = tab.displayLabel,
+                        fontSize = 10.sp,
+                        lineHeight = 12.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        color = tint,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                      )
+                    }
+                  }
+                }
+              }
+            }
+
+            // Dedicated Right Vinyl Mini-Player Trigger Pod ("AURIX + Spinning Vinyl + Progress Ring + Status Dot")
+            // Tapping this pod morphs the bar into the Split Mini-Player Dock (matching 00:05 -> 00:02 of the video!)
+            val statusDotColor by animateColorAsState(
+              targetValue = if (isPlaying) {
+                MusicDockFeatureMode.PLAYING_VIBE.badgeColor
+              } else {
+                selectedFeatureMode.badgeColor
+              },
+              animationSpec = if (reducedMotion) snap() else tween(220),
+              label = "morph_collapsed_status_dot_color"
+            )
+
+            Row(
+              modifier = Modifier
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(26.dp))
+                .background(visuals.gradStart.copy(alpha = if (visuals.isLightGlass) 0.14f else 0.20f))
+                .border(
+                  width = 1.dp,
+                  brush = visuals.rimBrush,
+                  shape = RoundedCornerShape(26.dp)
+                )
+                .clickable(enabled = !isMorphedSplit) {
+                  performTick()
+                  isMorphedSplit = true
+                  showFeatureCard = true
+                }
+                .padding(horizontal = 9.dp)
+                .testTag("morph_nav_vinyl_trigger_pod"),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+              Column(horizontalAlignment = Alignment.End) {
+                Text(
+                  text = "AURIX",
+                  style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.Black,
+                    fontSize = 9.sp,
+                    letterSpacing = 0.4.sp
+                  ),
+                  color = visuals.primaryTextColor
+                )
+                Text(
+                  text = if (isPlaying) "LIVE" else "PLAYER",
+                  style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 8.sp
+                  ),
+                  color = visuals.activeContentColor,
+                  maxLines = 1
+                )
+              }
+
+              Box(contentAlignment = Alignment.BottomEnd) {
+                Box(
+                  modifier = Modifier
+                    .size(36.dp)
+                    .drawBehind {
+                      // Circular Playback Progress Arc around the Vinyl Avatar
+                      val strokePx = 2.dp.toPx()
+                      drawArc(
+                        color = visuals.activeContentColor.copy(alpha = 0.25f),
+                        startAngle = -90f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                      )
+                      drawArc(
+                        color = visuals.activeContentColor,
+                        startAngle = -90f,
+                        sweepAngle = 360f * progressFraction,
+                        useCenter = false,
+                        style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                      )
+                    }
+                    .padding(2.5.dp)
+                    .graphicsLayer {
+                      rotationZ = if (isPlaying && !reducedMotion) vinylRotation else 0f
+                    }
+                    .clip(CircleShape)
+                    .background(
+                      Brush.sweepGradient(
+                        colors = listOf(
+                          visuals.gradStart.copy(alpha = 0.65f),
+                          visuals.surfaceBase,
+                          visuals.gradEnd.copy(alpha = 0.65f),
+                          visuals.surfaceBase,
+                          visuals.gradStart.copy(alpha = 0.65f)
+                        )
+                      )
+                    ),
+                  contentAlignment = Alignment.Center
+                ) {
+                  if (currentSong != null && currentSong.artworkUrl.isNotBlank()) {
+                    SongArtwork(
+                      song = currentSong,
+                      modifier = Modifier
+                        .fillMaxSize()
+                        .clip(CircleShape),
+                      cornerRadius = 16.dp
+                    )
+                  } else {
+                    Icon(
+                      imageVector = Icons.Rounded.Album,
+                      contentDescription = null,
+                      tint = visuals.activeContentColor,
+                      modifier = Modifier.size(18.dp)
+                    )
+                  }
+                }
+
+                // Live colored status dot at bottom-right of vinyl avatar (exact video detail!)
+                Box(
+                  modifier = Modifier
+                    .size(11.dp)
+                    .clip(CircleShape)
+                    .background(visuals.surfaceBase)
+                    .padding(1.8.dp)
+                    .clip(CircleShape)
+                    .background(statusDotColor)
+                )
+              }
+            }
+          }
         }
-      },
-      label = "morph_nav_bar_state"
-    ) { splitMode ->
-      if (splitMode) {
-        // ====================================================================
-        // SPLIT FLOATING LIQUID-GLASS MINI-PLAYER DOCK MODE (Matches 00:02 - 00:04 of video!)
-        // [Bell/Tab Glass Circle] [AURIX/Vinyl Glass Circle] [Wide Glass Mini-Player Pill]
-        // ====================================================================
+      }
+
+      // ====================================================================
+      // LAYER B: SPLIT FLOATING LIQUID-GLASS MINI-PLAYER DOCK MODE (00:02 - 00:04 of video!)
+      // [Left Circular Collapse/Tab Orb] [Middle Circular AURIX Tray Orb] [Right Wide Mini-Player Pill]
+      // ====================================================================
+      if (morphProgress > 0.005f) {
+        val splitAlpha = ((morphProgress - 0.05f) / 0.95f).coerceIn(0f, 1f)
+        val invProgress = 1f - morphProgress
+        val orbScale = 0.72f + 0.28f * morphProgress
+        val pillScaleX = 0.82f + 0.18f * morphProgress
+        val pillScaleY = 0.88f + 0.12f * morphProgress
+
         Row(
           modifier = Modifier
             .fillMaxWidth()
@@ -841,45 +1357,104 @@ fun MorphingMiniPlayerNavBar(
           horizontalArrangement = Arrangement.spacedBy(8.dp),
           verticalAlignment = Alignment.CenterVertically
         ) {
-          // Left Circular Liquid-Glass Button: Collapses back to full 4-tab navigation bar
+          // 1. Left Circular Liquid-Glass Button: Returns to the full 4-tab navigation bar
           val activeTab = tabs.getOrElse(selectedIndex.coerceIn(0, tabs.lastIndex)) { tabs.first() }
+          val leftOrbInteraction = remember { MutableInteractionSource() }
+          val isLeftPressed by leftOrbInteraction.collectIsPressedAsState()
+          val leftPressScale by animateFloatAsState(
+            targetValue = if (isLeftPressed) 0.91f else 1f,
+            animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.65f, stiffness = 550f),
+            label = "morph_left_orb_press"
+          )
+
           DynamicLiquidGlassContainer(
             visuals = visuals,
             shape = CircleShape,
             cornerRadius = 29.dp,
-            accentGlowAlpha = 0.22f,
+            accentGlowAlpha = 0.24f * splitAlpha,
             modifier = Modifier
               .size(58.dp)
-              .clickable {
+              .graphicsLayer {
+                alpha = splitAlpha
+                val s = orbScale * leftPressScale
+                scaleX = s
+                scaleY = s
+                translationX = invProgress * slideOffsetPx * 1.1f
+              }
+              .clickable(
+                enabled = isMorphedSplit,
+                interactionSource = leftOrbInteraction,
+                indication = null
+              ) {
                 performTick()
                 showFeatureCard = false
                 isMorphedSplit = false
               }
-              .testTag("nav_tab_${activeTab.label.lowercase()}")
+              .then(
+                if (isMorphedSplit) Modifier.testTag("nav_tab_${activeTab.label.lowercase()}") else Modifier
+              )
           ) {
-            Icon(
-              imageVector = activeTab.icon,
-              contentDescription = activeTab.label,
-              tint = visuals.activeContentColor,
-              modifier = Modifier.size(23.dp)
-            )
+            AnimatedContent(
+              targetState = activeTab,
+              transitionSpec = {
+                if (reducedMotion) {
+                  fadeIn(snap()) togetherWith fadeOut(snap())
+                } else {
+                  (scaleIn(initialScale = 0.75f, animationSpec = spring(dampingRatio = 0.68f, stiffness = 460f)) +
+                    fadeIn(tween(150))) togetherWith
+                    (scaleOut(targetScale = 0.75f, animationSpec = tween(120)) + fadeOut(tween(120)))
+                }
+              },
+              label = "morph_left_orb_icon"
+            ) { currentActiveTab ->
+              Icon(
+                imageVector = currentActiveTab.icon,
+                contentDescription = currentActiveTab.label,
+                tint = visuals.activeContentColor,
+                modifier = Modifier.size(23.dp)
+              )
+            }
           }
 
-          // Middle Circular Liquid-Glass Button: Cycles tabs ("nutmag" circle in video -> "AURIX" glass orb)
+          // 2. Middle Circular Liquid-Glass Button: Toggles the Quick-Tab & Feature Card (or cycles tab if card is closed)
+          val midOrbInteraction = remember { MutableInteractionSource() }
+          val isMidPressed by midOrbInteraction.collectIsPressedAsState()
+          val midPressScale by animateFloatAsState(
+            targetValue = if (isMidPressed) 0.91f else 1f,
+            animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.65f, stiffness = 550f),
+            label = "morph_mid_orb_press"
+          )
+
           DynamicLiquidGlassContainer(
             visuals = visuals,
             shape = CircleShape,
             cornerRadius = 29.dp,
-            accentGlowAlpha = 0.22f,
+            accentGlowAlpha = 0.24f * splitAlpha,
             modifier = Modifier
               .size(58.dp)
-              .clickable {
+              .graphicsLayer {
+                alpha = splitAlpha
+                val s = orbScale * midPressScale
+                scaleX = s
+                scaleY = s
+                translationX = invProgress * slideOffsetPx * 0.45f
+              }
+              .clickable(
+                enabled = isMorphedSplit,
+                interactionSource = midOrbInteraction,
+                indication = null
+              ) {
                 performTick()
-                val nextIdx = (selectedIndex + 1) % tabs.size
-                onSelect(nextIdx)
+                if (!showFeatureCard) {
+                  showFeatureCard = true
+                } else {
+                  val nextIdx = (selectedIndex + 1) % tabs.size
+                  onSelect(nextIdx)
+                }
               }
               .testTag("morph_nav_cycle_tab_orb")
           ) {
+            val activeTabLabel = activeTab.displayLabel
             Column(
               horizontalAlignment = Alignment.CenterHorizontally,
               verticalArrangement = Arrangement.Center
@@ -893,29 +1468,85 @@ fun MorphingMiniPlayerNavBar(
                 ),
                 color = visuals.primaryTextColor
               )
-              Text(
-                text = tabs.getOrNull((selectedIndex + 1) % tabs.size)?.displayLabel ?: "Next",
-                style = MaterialTheme.typography.labelSmall.copy(
-                  fontWeight = FontWeight.SemiBold,
-                  fontSize = 8.sp
-                ),
-                color = visuals.activeContentColor,
-                maxLines = 1
-              )
+              AnimatedContent(
+                targetState = activeTabLabel,
+                transitionSpec = {
+                  if (reducedMotion) {
+                    fadeIn(snap()) togetherWith fadeOut(snap())
+                  } else {
+                    (slideInVertically(spring(dampingRatio = 0.75f, stiffness = 450f)) { it / 2 } +
+                      fadeIn(tween(150))) togetherWith
+                      (slideOutVertically(tween(120)) { -it / 2 } + fadeOut(tween(110)))
+                  }
+                },
+                label = "morph_mid_orb_label"
+              ) { labelText ->
+                Text(
+                  text = labelText,
+                  style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 8.sp
+                  ),
+                  color = visuals.activeContentColor,
+                  maxLines = 1
+                )
+              }
             }
           }
 
-          // Right Wide Inline Liquid-Glass Mini-Player Pill (Spinning Vinyl Avatar + Song Title/Mode + Live Status Action Badge)
+          // 3. Right Wide Inline Liquid-Glass Mini-Player Pill
+          // Supports horizontal swipe to skip Next/Previous track, tap title/vinyl to open Now Playing,
+          // and tap status badge or mode subtitle to toggle the 4-mode popup card!
+          val pillInteraction = remember { MutableInteractionSource() }
+          val isPillPressed by pillInteraction.collectIsPressedAsState()
+          val pillPressScale by animateFloatAsState(
+            targetValue = if (isPillPressed) 0.97f else 1f,
+            animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.70f, stiffness = 520f),
+            label = "morph_pill_press"
+          )
+          var horizontalSwipeAccum by remember { mutableFloatStateOf(0f) }
+
           DynamicLiquidGlassContainer(
             visuals = visuals,
             shape = CircleShape,
             cornerRadius = 29.dp,
             borderWidth = 1.3.dp,
-            accentGlowAlpha = 0.30f,
+            accentGlowAlpha = 0.32f * splitAlpha,
             modifier = Modifier
               .weight(1f)
               .height(58.dp)
-              .clickable {
+              .graphicsLayer {
+                alpha = splitAlpha
+                scaleX = pillScaleX * pillPressScale
+                scaleY = pillScaleY * pillPressScale
+                translationX = -invProgress * slideOffsetPx * 0.75f
+              }
+              .pointerInput(isMorphedSplit) {
+                if (!isMorphedSplit) return@pointerInput
+                detectHorizontalDragGestures(
+                  onDragStart = { horizontalSwipeAccum = 0f },
+                  onHorizontalDrag = { change, dragAmount ->
+                    change.consume()
+                    horizontalSwipeAccum += dragAmount
+                  },
+                  onDragEnd = {
+                    val thresholdPx = 42.dp.toPx()
+                    if (horizontalSwipeAccum <= -thresholdPx) {
+                      performTick()
+                      onNextTrackClick()
+                    } else if (horizontalSwipeAccum >= thresholdPx) {
+                      performTick()
+                      onPreviousTrackClick()
+                    }
+                    horizontalSwipeAccum = 0f
+                  }
+                )
+              }
+              .clickable(
+                enabled = isMorphedSplit,
+                interactionSource = pillInteraction,
+                indication = null
+              ) {
                 performTick()
                 showFeatureCard = !showFeatureCard
               }
@@ -928,10 +1559,28 @@ fun MorphingMiniPlayerNavBar(
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-              // Spinning Album Art / Vinyl Avatar with dynamic theme ring
+              // Spinning Album Art / Vinyl Avatar with Live Circular Progress Arc
               Box(
                 modifier = Modifier
-                  .size(40.dp)
+                  .size(42.dp)
+                  .drawBehind {
+                    val strokePx = 2.dp.toPx()
+                    drawArc(
+                      color = visuals.activeContentColor.copy(alpha = 0.22f),
+                      startAngle = -90f,
+                      sweepAngle = 360f,
+                      useCenter = false,
+                      style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                    )
+                    drawArc(
+                      color = visuals.activeContentColor,
+                      startAngle = -90f,
+                      sweepAngle = 360f * progressFraction,
+                      useCenter = false,
+                      style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                    )
+                  }
+                  .padding(2.5.dp)
                   .graphicsLayer {
                     rotationZ = if (isPlaying && !reducedMotion) vinylRotation else 0f
                   }
@@ -947,8 +1596,7 @@ fun MorphingMiniPlayerNavBar(
                       )
                     )
                   )
-                  .border(1.2.dp, visuals.rimBrush, CircleShape)
-                  .clickable {
+                  .clickable(enabled = isMorphedSplit) {
                     performTick()
                     onOpenNowPlaying()
                   },
@@ -960,7 +1608,7 @@ fun MorphingMiniPlayerNavBar(
                     modifier = Modifier
                       .fillMaxSize()
                       .clip(CircleShape),
-                    cornerRadius = 20.dp
+                    cornerRadius = 18.dp
                   )
                 } else {
                   Icon(
@@ -972,13 +1620,13 @@ fun MorphingMiniPlayerNavBar(
                 }
               }
 
-              // Song Title & Current Feature Mode Subtitle
+              // Song Title (opens Now Playing) & Mode Subtitle (toggles Feature Card)
               Column(
                 modifier = Modifier
                   .weight(1f)
-                  .clickable {
+                  .clickable(enabled = isMorphedSplit) {
                     performTick()
-                    if (currentSong != null) onOpenNowPlaying() else showFeatureCard = !showFeatureCard
+                    showFeatureCard = !showFeatureCard
                   }
               ) {
                 Text(
@@ -992,31 +1640,66 @@ fun MorphingMiniPlayerNavBar(
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                  text = "${selectedFeatureMode.titleEn} · $songSubtitle",
-                  style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 10.sp,
-                    lineHeight = 12.sp
-                  ),
-                  color = visuals.secondaryTextColor,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis
-                )
+                AnimatedContent(
+                  targetState = "${selectedFeatureMode.titleEn} · $songSubtitle",
+                  transitionSpec = {
+                    if (reducedMotion) {
+                      fadeIn(snap()) togetherWith fadeOut(snap())
+                    } else {
+                      (slideInVertically(spring(dampingRatio = 0.78f, stiffness = 420f)) { it / 2 } +
+                        fadeIn(tween(180))) togetherWith
+                        (slideOutVertically(tween(130)) { -it / 2 } + fadeOut(tween(110)))
+                    }
+                  },
+                  label = "morph_pill_subtitle_transition"
+                ) { subText ->
+                  Text(
+                    text = subText,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                      fontSize = 10.sp,
+                      lineHeight = 12.sp
+                    ),
+                    color = visuals.secondaryTextColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                  )
+                }
               }
 
-              // Right Colored Status / Play-Pause Button (Matches the yellow "||" button in the video!)
-              val activeBadgeColor = if (isPlaying) {
+              // Right Colored Status / Play-Pause Button (Matches the yellow "||" / green badge in the video!)
+              val targetBadgeColor = if (isPlaying) {
                 MusicDockFeatureMode.PLAYING_VIBE.badgeColor
               } else {
                 selectedFeatureMode.badgeColor
               }
+              val activeBadgeColor by animateColorAsState(
+                targetValue = targetBadgeColor,
+                animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.78f, stiffness = 380f),
+                label = "morph_play_badge_color"
+              )
+              val badgeInteraction = remember { MutableInteractionSource() }
+              val isBadgePressed by badgeInteraction.collectIsPressedAsState()
+              val badgePressScale by animateFloatAsState(
+                targetValue = if (isBadgePressed) 0.88f else 1f,
+                animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.58f, stiffness = 600f),
+                label = "morph_play_badge_press"
+              )
+
               Box(
                 modifier = Modifier
                   .size(36.dp)
+                  .graphicsLayer {
+                    scaleX = badgePressScale
+                    scaleY = badgePressScale
+                  }
                   .clip(CircleShape)
                   .background(activeBadgeColor)
-                  .border(1.dp, Color.White.copy(alpha = 0.45f), CircleShape)
-                  .clickable {
+                  .border(1.dp, Color.White.copy(alpha = 0.48f), CircleShape)
+                  .clickable(
+                    enabled = isMorphedSplit,
+                    interactionSource = badgeInteraction,
+                    indication = null
+                  ) {
                     performTick()
                     onPlayPauseClick()
                     selectedFeatureMode = if (!isPlaying) {
@@ -1028,198 +1711,29 @@ fun MorphingMiniPlayerNavBar(
                   .testTag("morph_nav_play_pause_badge"),
                 contentAlignment = Alignment.Center
               ) {
-                Icon(
-                  imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                  contentDescription = if (isPlaying) "Pause" else "Play",
-                  tint = if (activeBadgeColor == MusicDockFeatureMode.CHILL_PAUSE.badgeColor) {
-                    Color(0xFF0F172A)
-                  } else {
-                    Color.White
+                AnimatedContent(
+                  targetState = isPlaying,
+                  transitionSpec = {
+                    if (reducedMotion) {
+                      fadeIn(snap()) togetherWith fadeOut(snap())
+                    } else {
+                      (scaleIn(initialScale = 0.65f, animationSpec = spring(dampingRatio = 0.62f, stiffness = 500f)) +
+                        fadeIn(tween(140))) togetherWith
+                        (scaleOut(targetScale = 0.65f, animationSpec = tween(110)) + fadeOut(tween(110)))
+                    }
                   },
-                  modifier = Modifier.size(19.dp)
-                )
-              }
-            }
-          }
-        }
-      } else {
-        // ====================================================================
-        // COLLAPSED 4-TAB LIQUID-GLASS BAR WITH RIGHT MINI-VINYL STATUS AVATAR (00:05 of video)
-        // ====================================================================
-        DynamicLiquidGlassContainer(
-          visuals = visuals,
-          shape = RoundedCornerShape(36.dp),
-          cornerRadius = 36.dp,
-          accentGlowAlpha = 0.24f,
-          modifier = Modifier
-            .fillMaxWidth()
-            .height(66.dp)
-        ) {
-          Row(
-            modifier = Modifier
-              .fillMaxSize()
-              .padding(horizontal = 6.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-          ) {
-            tabs.forEachIndexed { index, tab ->
-              val isSelected = index == selectedIndex
-              val isRightmostAvatarTab = index == tabs.lastIndex
-              val tint by animateColorAsState(
-                targetValue = if (isSelected) visuals.activeContentColor else visuals.inactiveContentColor,
-                animationSpec = if (reducedMotion) snap() else tween(180),
-                label = "morph_tab_tint_$index"
-              )
-              val tabGlassFill by animateColorAsState(
-                targetValue = if (isSelected) visuals.lensChipFill else Color.Transparent,
-                animationSpec = if (reducedMotion) snap() else tween(200),
-                label = "morph_tab_lens_fill_$index"
-              )
-
-              Box(
-                modifier = Modifier
-                  .weight(1f)
-                  .fillMaxHeight()
-                  .clip(RoundedCornerShape(28.dp))
-                  .background(tabGlassFill)
-                  .then(
-                    if (isSelected) {
-                      Modifier.border(
-                        width = 1.dp,
-                        brush = visuals.rimBrush,
-                        shape = RoundedCornerShape(28.dp)
-                      )
+                  label = "morph_play_pause_icon"
+                ) { playingState ->
+                  Icon(
+                    imageVector = if (playingState) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    contentDescription = if (playingState) "Pause" else "Play",
+                    tint = if (targetBadgeColor == MusicDockFeatureMode.CHILL_PAUSE.badgeColor) {
+                      Color(0xFF0F172A)
                     } else {
-                      Modifier
-                    }
+                      Color.White
+                    },
+                    modifier = Modifier.size(19.dp)
                   )
-                  .clickable {
-                    performTick()
-                    if (isRightmostAvatarTab) {
-                      // Tapping the 4th vinyl badge tab selects it AND morphs the bar into the floating Mini-Player Split Dock!
-                      onSelect(index)
-                      isMorphedSplit = true
-                      showFeatureCard = true
-                    } else {
-                      onSelect(index)
-                    }
-                  }
-                  .semantics {
-                    role = Role.Tab
-                    selected = isSelected
-                    contentDescription = tab.label
-                  }
-                  .testTag("nav_tab_${tab.label.lowercase()}"),
-                contentAlignment = Alignment.Center
-              ) {
-                if (isRightmostAvatarTab) {
-                  // Rightmost slot displays the AURIX Vinyl Mini-Player Avatar + Live Status Dot (like "nutmag + avatar + yellow dot" in video!)
-                  Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                  ) {
-                    Column(horizontalAlignment = Alignment.End) {
-                      Text(
-                        text = "AURIX",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                          fontWeight = FontWeight.Black,
-                          fontSize = 9.sp
-                        ),
-                        color = if (isSelected) visuals.activeContentColor else visuals.primaryTextColor
-                      )
-                      Text(
-                        text = tab.displayLabel,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                          fontWeight = FontWeight.SemiBold,
-                          fontSize = 9.sp
-                        ),
-                        color = tint,
-                        maxLines = 1
-                      )
-                    }
-
-                    Box(contentAlignment = Alignment.BottomEnd) {
-                      Box(
-                        modifier = Modifier
-                          .size(34.dp)
-                          .graphicsLayer {
-                            rotationZ = if (isPlaying && !reducedMotion) vinylRotation else 0f
-                          }
-                          .clip(CircleShape)
-                          .border(
-                            width = if (isSelected) 1.6.dp else 1.1.dp,
-                            brush = visuals.rimBrush,
-                            shape = CircleShape
-                          )
-                          .background(
-                            Brush.sweepGradient(
-                              colors = listOf(
-                                visuals.gradStart.copy(alpha = 0.55f),
-                                visuals.surfaceBase,
-                                visuals.gradEnd.copy(alpha = 0.55f),
-                                visuals.surfaceBase,
-                                visuals.gradStart.copy(alpha = 0.55f)
-                              )
-                            )
-                          ),
-                        contentAlignment = Alignment.Center
-                      ) {
-                        if (currentSong != null && currentSong.artworkUrl.isNotBlank()) {
-                          SongArtwork(
-                            song = currentSong,
-                            modifier = Modifier
-                              .fillMaxSize()
-                              .clip(CircleShape),
-                            cornerRadius = 17.dp
-                          )
-                        } else {
-                          Icon(
-                            imageVector = tab.icon,
-                            contentDescription = null,
-                            tint = tint,
-                            modifier = Modifier.size(18.dp)
-                          )
-                        }
-                      }
-
-                      // Colored status indicator dot at bottom-right of vinyl avatar (matches the video!)
-                      val statusDotColor = if (isPlaying) {
-                        MusicDockFeatureMode.PLAYING_VIBE.badgeColor
-                      } else {
-                        selectedFeatureMode.badgeColor
-                      }
-                      Box(
-                        modifier = Modifier
-                          .size(11.dp)
-                          .clip(CircleShape)
-                          .background(visuals.surfaceBase)
-                          .padding(1.8.dp)
-                          .clip(CircleShape)
-                          .background(statusDotColor)
-                      )
-                    }
-                  }
-                } else {
-                  Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                  ) {
-                    Icon(
-                      imageVector = tab.icon,
-                      contentDescription = null,
-                      tint = tint,
-                      modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                      text = tab.displayLabel,
-                      fontSize = 11.sp,
-                      lineHeight = 13.sp,
-                      fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                      color = tint,
-                      maxLines = 1,
-                      overflow = TextOverflow.Ellipsis
-                    )
-                  }
                 }
               }
             }
@@ -1235,8 +1749,7 @@ fun MorphingMiniPlayerNavBar(
  * STYLE 2 (PHOTO 1, 5 & 8): ColorExpandingPillNavBar (Dynamic Liquid-Glass Edition)
  * ============================================================================
  * - Translucent dynamic liquid-glass rounded pill container.
- * - The active tab smoothly expands into a glowing glass capsule with Icon + Label
- *   and a vibrant per-tab + Dynamic Music Theme tint.
+ * - Supports both 1-tap selection AND horizontal finger-drag scrubbing across tabs!
  */
 @Composable
 fun ColorExpandingPillNavBar(
@@ -1253,6 +1766,7 @@ fun ColorExpandingPillNavBar(
   if (tabs.isEmpty()) return
 
   val view = LocalView.current
+  val density = LocalDensity.current
   val haptic = LocalHapticFeedback.current
   val visuals = rememberDynamicNavGlassVisuals(
     ambientColors = ambientColors,
@@ -1262,15 +1776,53 @@ fun ColorExpandingPillNavBar(
     reducedMotion = reducedMotion
   )
 
-  // Signature per-tab palette from Photo 1/5 harmonized with the active Dynamic Music Theme & Glass Theme
+  val performTick = remember(view, haptic) {
+    {
+      runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+          view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        } else {
+          haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+      }
+      Unit
+    }
+  }
+
   val tabPalette = remember(visuals.gradStart, visuals.gradMid, visuals.gradEnd, visuals.dynamicPrimary) {
     listOf(
-      lerp(Color(0xFF6366F1), visuals.gradStart, 0.58f), // Dynamic Primary / Indigo
-      lerp(Color(0xFFEC4899), visuals.gradMid, 0.42f),   // Rose Pink + Theme Mid
-      lerp(Color(0xFFF59E0B), visuals.gradEnd, 0.38f),   // Warm Amber Gold + Theme End
-      lerp(Color(0xFF06B6D4), visuals.dynamicPrimary, 0.45f) // Cyan Teal + Dynamic Accent
+      lerp(Color(0xFF6366F1), visuals.gradStart, 0.58f),
+      lerp(Color(0xFFEC4899), visuals.gradMid, 0.42f),
+      lerp(Color(0xFFF59E0B), visuals.gradEnd, 0.38f),
+      lerp(Color(0xFF06B6D4), visuals.dynamicPrimary, 0.45f)
     )
   }
+
+  val safeSelectedIdx = selectedIndex.coerceIn(0, tabs.lastIndex)
+  val activeTabAccent = tabPalette[safeSelectedIdx % tabPalette.size]
+  val animatedPillAccent by animateColorAsState(
+    targetValue = activeTabAccent,
+    animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.80f, stiffness = 340f),
+    label = "expanding_pill_live_accent"
+  )
+
+  val tabLefts = remember(tabs.size) { FloatArray(tabs.size) }
+  val tabWidths = remember(tabs.size) { FloatArray(tabs.size) }
+  var measureEpoch by remember { mutableIntStateOf(0) }
+
+  val targetLeftPx = tabLefts.getOrElse(safeSelectedIdx) { 0f }
+  val targetWidthPx = tabWidths.getOrElse(safeSelectedIdx) { 0f }
+
+  val animatedLeftPx by animateFloatAsState(
+    targetValue = targetLeftPx,
+    animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.76f, stiffness = 400f),
+    label = "expanding_pill_sliding_x"
+  )
+  val animatedWidthPx by animateFloatAsState(
+    targetValue = targetWidthPx,
+    animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.78f, stiffness = 420f),
+    label = "expanding_pill_sliding_w"
+  )
 
   DynamicLiquidGlassContainer(
     visuals = visuals,
@@ -1281,121 +1833,153 @@ fun ColorExpandingPillNavBar(
       .fillMaxWidth(0.92f)
       .widthIn(max = 380.dp)
       .height(66.dp)
+      .horizontalTabScrub(
+        tabCount = tabs.size,
+        selectedIndex = selectedIndex,
+        onSelect = onSelect,
+        onTick = performTick
+      )
   ) {
-    Row(
+    Box(
       modifier = Modifier
         .fillMaxSize()
         .padding(horizontal = 10.dp, vertical = 8.dp),
-      horizontalArrangement = Arrangement.SpaceBetween,
-      verticalAlignment = Alignment.CenterVertically
+      contentAlignment = Alignment.CenterStart
     ) {
-      tabs.forEachIndexed { index, tab ->
-        val isSelected = index == selectedIndex
-        val tabAccent = tabPalette[index % tabPalette.size]
-        val pillBg by animateColorAsState(
-          targetValue = when {
-            !isSelected -> Color.Transparent
-            visuals.isLightGlass -> tabAccent.copy(alpha = 0.22f)
-            else -> tabAccent.copy(alpha = 0.36f)
-          },
-          animationSpec = if (reducedMotion) snap() else tween(220, easing = FastOutSlowInEasing),
-          label = "expanding_pill_bg_$index"
-        )
-        val contentColor by animateColorAsState(
-          targetValue = when {
-            !isSelected -> visuals.inactiveContentColor
-            visuals.isLightGlass -> lerp(tabAccent, Color(0xFF0F172A), 0.22f)
-            else -> Color.White
-          },
-          animationSpec = if (reducedMotion) snap() else tween(200),
-          label = "expanding_pill_fg_$index"
-        )
-
+      if (animatedWidthPx > 1f) {
+        val pillWidthDp = with(density) { animatedWidthPx.toDp() }
         Box(
           modifier = Modifier
+            .width(pillWidthDp)
             .height(48.dp)
+            .graphicsLayer {
+              translationX = animatedLeftPx
+            }
             .clip(CircleShape)
-            .background(pillBg)
-            .then(
-              if (isSelected) {
-                Modifier.border(
-                  width = 1.dp,
-                  brush = Brush.horizontalGradient(
-                    colors = listOf(
-                      Color.White.copy(alpha = if (visuals.isLightGlass) 0.75f else 0.48f),
-                      tabAccent.copy(alpha = 0.65f)
-                    )
-                  ),
-                  shape = CircleShape
+            .background(
+              Brush.horizontalGradient(
+                colors = listOf(
+                  animatedPillAccent.copy(alpha = if (visuals.isLightGlass) 0.24f else 0.42f),
+                  animatedPillAccent.copy(alpha = if (visuals.isLightGlass) 0.18f else 0.30f)
                 )
-              } else {
-                Modifier
-              }
-            )
-            .clickable(
-              interactionSource = remember { MutableInteractionSource() },
-              indication = null
-            ) {
-              if (index != selectedIndex) {
-                runCatching {
-                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                  } else {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                  }
-                }
-                onSelect(index)
-              }
-            }
-            .padding(horizontal = if (isSelected) 16.dp else 14.dp)
-            .semantics {
-              role = Role.Tab
-              selected = isSelected
-              contentDescription = tab.label
-            }
-            .testTag("nav_tab_${tab.label.lowercase()}"),
-          contentAlignment = Alignment.Center
-        ) {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-          ) {
-            Icon(
-              imageVector = tab.icon,
-              contentDescription = null,
-              tint = contentColor,
-              modifier = Modifier.size(22.dp)
-            )
-            AnimatedVisibility(
-              visible = isSelected,
-              enter = if (reducedMotion) {
-                fadeIn(snap())
-              } else {
-                expandHorizontally(
-                  animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessMediumLow
-                  )
-                ) + fadeIn(tween(180))
-              },
-              exit = if (reducedMotion) {
-                fadeOut(snap())
-              } else {
-                shrinkHorizontally(
-                  animationSpec = tween(180, easing = FastOutSlowInEasing)
-                ) + fadeOut(tween(120))
-              }
-            ) {
-              Text(
-                text = tab.displayLabel,
-                style = MaterialTheme.typography.labelLarge.copy(
-                  fontWeight = FontWeight.Bold,
-                  fontSize = 13.sp
-                ),
-                color = contentColor,
-                maxLines = 1,
-                softWrap = false
               )
+            )
+            .border(
+              width = 1.1.dp,
+              brush = Brush.horizontalGradient(
+                colors = listOf(
+                  Color.White.copy(alpha = if (visuals.isLightGlass) 0.80f else 0.52f),
+                  animatedPillAccent.copy(alpha = 0.72f)
+                )
+              ),
+              shape = CircleShape
+            )
+        )
+      }
+
+      Row(
+        modifier = Modifier.fillMaxSize(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        tabs.forEachIndexed { index, tab ->
+          val isSelected = index == safeSelectedIdx
+          val tabAccent = tabPalette[index % tabPalette.size]
+          val contentColor by animateColorAsState(
+            targetValue = when {
+              !isSelected -> visuals.inactiveContentColor
+              visuals.isLightGlass -> lerp(tabAccent, Color(0xFF0F172A), 0.22f)
+              else -> Color.White
+            },
+            animationSpec = if (reducedMotion) snap() else tween(180),
+            label = "expanding_pill_fg_$index"
+          )
+          val iconScale by animateFloatAsState(
+            targetValue = if (isSelected) 1.08f else 1f,
+            animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.65f, stiffness = 440f),
+            label = "expanding_pill_icon_scale_$index"
+          )
+
+          Box(
+            modifier = Modifier
+              .height(48.dp)
+              .onGloballyPositioned { coords ->
+                val lx = coords.positionInParent().x
+                val lw = coords.size.width.toFloat()
+                if (abs(tabLefts[index] - lx) > 0.5f || abs(tabWidths[index] - lw) > 0.5f) {
+                  tabLefts[index] = lx
+                  tabWidths[index] = lw
+                  measureEpoch++
+                }
+              }
+              .clip(CircleShape)
+              .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+              ) {
+                if (index != selectedIndex) {
+                  performTick()
+                  onSelect(index)
+                }
+              }
+              .padding(horizontal = if (isSelected) 16.dp else 14.dp)
+              .semantics {
+                role = Role.Tab
+                selected = isSelected
+                contentDescription = tab.label
+              }
+              .testTag("nav_tab_${tab.label.lowercase()}"),
+            contentAlignment = Alignment.Center
+          ) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+              Icon(
+                imageVector = tab.icon,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier
+                  .size(22.dp)
+                  .graphicsLayer {
+                    scaleX = iconScale
+                    scaleY = iconScale
+                  }
+              )
+              AnimatedVisibility(
+                visible = isSelected,
+                enter = if (reducedMotion) {
+                  fadeIn(snap())
+                } else {
+                  expandHorizontally(
+                    animationSpec = spring(
+                      dampingRatio = 0.78f,
+                      stiffness = 420f
+                    )
+                  ) + fadeIn(tween(180))
+                },
+                exit = if (reducedMotion) {
+                  fadeOut(snap())
+                } else {
+                  shrinkHorizontally(
+                    animationSpec = spring(
+                      dampingRatio = 0.85f,
+                      stiffness = 480f
+                    )
+                  ) + fadeOut(tween(120))
+                }
+              ) {
+                Text(
+                  text = tab.displayLabel,
+                  style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
+                  ),
+                  color = contentColor,
+                  maxLines = 1,
+                  softWrap = false
+                )
+              }
             }
           }
         }
@@ -1408,9 +1992,6 @@ fun ColorExpandingPillNavBar(
  * ============================================================================
  * STYLE 3 (PHOTO 3 & 6): MonoSplitCapsuleNavBar (Dynamic Liquid-Glass Edition)
  * ============================================================================
- * - Left translucent smoked/frosted liquid-glass capsule holding the main tabs where the active tab
- *   is enclosed in a glowing dynamic glass lens chip.
- * - Right detached circular liquid-glass action orb (`60.dp`) for the 4th tab.
  */
 @Composable
 fun MonoSplitCapsuleNavBar(
@@ -1430,6 +2011,7 @@ fun MonoSplitCapsuleNavBar(
   if (tabs.isEmpty()) return
 
   val view = LocalView.current
+  val density = LocalDensity.current
   val haptic = LocalHapticFeedback.current
   val visuals = rememberDynamicNavGlassVisuals(
     ambientColors = ambientColors,
@@ -1439,6 +2021,19 @@ fun MonoSplitCapsuleNavBar(
     reducedMotion = reducedMotion
   )
 
+  val performTick = remember(view, haptic) {
+    {
+      runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+          view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        } else {
+          haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+      }
+      Unit
+    }
+  }
+
   val mainTabs = if (tabs.size >= 4) tabs.subList(0, 3) else tabs
   val rightOrbTab = if (tabs.size >= 4) tabs[3] else null
   val isRightOrbSelected = rightOrbTab != null && selectedIndex == 3
@@ -1446,13 +2041,36 @@ fun MonoSplitCapsuleNavBar(
   val activeChipBg = if (visuals.isLightGlass) {
     Color.White.copy(alpha = 0.88f)
   } else {
-    visuals.gradStart.copy(alpha = 0.36f)
+    visuals.gradStart.copy(alpha = 0.38f)
   }
   val activeChipFg = if (visuals.isLightGlass) {
     lerp(visuals.gradStart, Color(0xFF0F172A), 0.25f)
   } else {
     Color.White
   }
+
+  val tabLefts = remember(mainTabs.size) { FloatArray(mainTabs.size) }
+  val tabWidths = remember(mainTabs.size) { FloatArray(mainTabs.size) }
+  var measureEpoch by remember { mutableIntStateOf(0) }
+  val activeMainIdx = selectedIndex.takeIf { it in mainTabs.indices } ?: 0
+
+  val targetChipX = tabLefts.getOrElse(activeMainIdx) { 0f }
+  val targetChipW = tabWidths.getOrElse(activeMainIdx) { 0f }
+  val animatedChipX by animateFloatAsState(
+    targetValue = targetChipX,
+    animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.76f, stiffness = 410f),
+    label = "mono_split_sliding_x"
+  )
+  val animatedChipW by animateFloatAsState(
+    targetValue = targetChipW,
+    animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.78f, stiffness = 430f),
+    label = "mono_split_sliding_w"
+  )
+  val mainChipAlpha by animateFloatAsState(
+    targetValue = if (selectedIndex in mainTabs.indices) 1f else 0f,
+    animationSpec = if (reducedMotion) snap() else tween(180),
+    label = "mono_split_chip_alpha"
+  )
 
   Row(
     modifier = modifier
@@ -1462,7 +2080,6 @@ fun MonoSplitCapsuleNavBar(
     horizontalArrangement = Arrangement.spacedBy(12.dp),
     verticalAlignment = Alignment.CenterVertically
   ) {
-    // Left Liquid-Glass Capsule with expanding active glass chip
     DynamicLiquidGlassContainer(
       visuals = visuals,
       shape = CircleShape,
@@ -1471,92 +2088,131 @@ fun MonoSplitCapsuleNavBar(
       modifier = Modifier
         .weight(1f)
         .fillMaxHeight()
+        .horizontalTabScrub(
+          tabCount = mainTabs.size,
+          selectedIndex = selectedIndex,
+          onSelect = onSelect,
+          onTick = performTick
+        )
     ) {
-      Row(
+      Box(
         modifier = Modifier
           .fillMaxSize()
           .padding(horizontal = 6.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+        contentAlignment = Alignment.CenterStart
       ) {
-        mainTabs.forEachIndexed { index, tab ->
-          val isSelected = index == selectedIndex
-          val chipBg by animateColorAsState(
-            targetValue = if (isSelected) activeChipBg else Color.Transparent,
-            animationSpec = if (reducedMotion) snap() else tween(200),
-            label = "mono_split_chip_bg_$index"
-          )
-          val chipFg by animateColorAsState(
-            targetValue = if (isSelected) activeChipFg else visuals.inactiveContentColor,
-            animationSpec = if (reducedMotion) snap() else tween(180),
-            label = "mono_split_chip_fg_$index"
-          )
-
+        if (animatedChipW > 1f && mainChipAlpha > 0.01f) {
+          val chipWidthDp = with(density) { animatedChipW.toDp() }
           Box(
             modifier = Modifier
+              .width(chipWidthDp)
               .fillMaxHeight()
+              .graphicsLayer {
+                translationX = animatedChipX
+                alpha = mainChipAlpha
+              }
               .clip(CircleShape)
-              .background(chipBg)
-              .then(
-                if (isSelected) {
-                  Modifier.border(
-                    width = 1.dp,
-                    brush = visuals.rimBrush,
-                    shape = CircleShape
-                  )
-                } else {
-                  Modifier
-                }
+              .background(activeChipBg)
+              .border(
+                width = 1.dp,
+                brush = visuals.rimBrush,
+                shape = CircleShape
               )
-              .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
-              ) {
-                if (index != selectedIndex) {
-                  runCatching {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                      view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                    } else {
-                      haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    }
+          )
+        }
+
+        Row(
+          modifier = Modifier.fillMaxSize(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          mainTabs.forEachIndexed { index, tab ->
+            val isSelected = index == selectedIndex
+            val chipFg by animateColorAsState(
+              targetValue = if (isSelected) activeChipFg else visuals.inactiveContentColor,
+              animationSpec = if (reducedMotion) snap() else tween(180),
+              label = "mono_split_chip_fg_$index"
+            )
+            val iconScale by animateFloatAsState(
+              targetValue = if (isSelected) 1.08f else 1f,
+              animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.65f, stiffness = 440f),
+              label = "mono_split_icon_scale_$index"
+            )
+
+            Box(
+              modifier = Modifier
+                .fillMaxHeight()
+                .onGloballyPositioned { coords ->
+                  val lx = coords.positionInParent().x
+                  val lw = coords.size.width.toFloat()
+                  if (abs(tabLefts[index] - lx) > 0.5f || abs(tabWidths[index] - lw) > 0.5f) {
+                    tabLefts[index] = lx
+                    tabWidths[index] = lw
+                    measureEpoch++
                   }
-                  onSelect(index)
                 }
-              }
-              .padding(horizontal = if (isSelected) 16.dp else 14.dp)
-              .semantics {
-                role = Role.Tab
-                selected = isSelected
-                contentDescription = tab.label
-              }
-              .testTag("nav_tab_${tab.label.lowercase()}"),
-            contentAlignment = Alignment.Center
-          ) {
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(7.dp)
+                .clip(CircleShape)
+                .clickable(
+                  interactionSource = remember { MutableInteractionSource() },
+                  indication = null
+                ) {
+                  if (index != selectedIndex) {
+                    performTick()
+                    onSelect(index)
+                  }
+                }
+                .padding(horizontal = if (isSelected) 16.dp else 14.dp)
+                .semantics {
+                  role = Role.Tab
+                  selected = isSelected
+                  contentDescription = tab.label
+                }
+                .testTag("nav_tab_${tab.label.lowercase()}"),
+              contentAlignment = Alignment.Center
             ) {
-              Icon(
-                imageVector = tab.icon,
-                contentDescription = null,
-                tint = chipFg,
-                modifier = Modifier.size(20.dp)
-              )
-              AnimatedVisibility(
-                visible = isSelected,
-                enter = if (reducedMotion) fadeIn(snap()) else expandHorizontally() + fadeIn(tween(160)),
-                exit = if (reducedMotion) fadeOut(snap()) else shrinkHorizontally() + fadeOut(tween(120))
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
               ) {
-                Text(
-                  text = tab.displayLabel,
-                  style = MaterialTheme.typography.labelLarge.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp
-                  ),
-                  color = chipFg,
-                  maxLines = 1,
-                  softWrap = false
+                Icon(
+                  imageVector = tab.icon,
+                  contentDescription = null,
+                  tint = chipFg,
+                  modifier = Modifier
+                    .size(20.dp)
+                    .graphicsLayer {
+                      scaleX = iconScale
+                      scaleY = iconScale
+                    }
                 )
+                AnimatedVisibility(
+                  visible = isSelected,
+                  enter = if (reducedMotion) {
+                    fadeIn(snap())
+                  } else {
+                    expandHorizontally(
+                      animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f)
+                    ) + fadeIn(tween(160))
+                  },
+                  exit = if (reducedMotion) {
+                    fadeOut(snap())
+                  } else {
+                    shrinkHorizontally(
+                      animationSpec = spring(dampingRatio = 0.85f, stiffness = 480f)
+                    ) + fadeOut(tween(120))
+                  }
+                ) {
+                  Text(
+                    text = tab.displayLabel,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                      fontWeight = FontWeight.Bold,
+                      fontSize = 13.sp
+                    ),
+                    color = chipFg,
+                    maxLines = 1,
+                    softWrap = false
+                  )
+                }
               }
             }
           }
@@ -1564,12 +2220,16 @@ fun MonoSplitCapsuleNavBar(
       }
     }
 
-    // Right Detached Circular Liquid-Glass Orb (4th Tab)
     if (rightOrbTab != null) {
       val orbFg by animateColorAsState(
         targetValue = if (isRightOrbSelected) activeChipFg else visuals.inactiveContentColor,
         animationSpec = if (reducedMotion) snap() else tween(200),
         label = "mono_split_orb_fg"
+      )
+      val orbScale by animateFloatAsState(
+        targetValue = if (isRightOrbSelected) 1.06f else 1f,
+        animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.65f, stiffness = 420f),
+        label = "mono_split_orb_scale"
       )
       val orbFillBrush = remember(isRightOrbSelected, visuals.glassFillBrush, visuals.gradStart, visuals.gradEnd) {
         if (isRightOrbSelected) {
@@ -1592,14 +2252,12 @@ fun MonoSplitCapsuleNavBar(
         accentGlowAlpha = if (isRightOrbSelected) 0.35f else 0.22f,
         modifier = Modifier
           .size(60.dp)
+          .graphicsLayer {
+            scaleX = orbScale
+            scaleY = orbScale
+          }
           .clickable {
-            runCatching {
-              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-              } else {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-              }
-            }
+            performTick()
             onSelect(3)
           }
           .semantics {
@@ -1624,8 +2282,6 @@ fun MonoSplitCapsuleNavBar(
  * ============================================================================
  * STYLE 4 (PHOTO 2 — "Photo Edit / Studio Priority"): CenterStudioNavBar (Dynamic Liquid-Glass Edition)
  * ============================================================================
- * - Frosted dynamic liquid-glass capsule with 5 items:
- *   [Home] [Search] [CENTER DYNAMIC-GLASS STUDIO PLAYER SQUIRCLE] [Library] [Profile]
  */
 @Composable
 fun CenterStudioNavBar(
@@ -1645,6 +2301,7 @@ fun CenterStudioNavBar(
   if (tabs.isEmpty()) return
 
   val view = LocalView.current
+  val density = LocalDensity.current
   val haptic = LocalHapticFeedback.current
   val visuals = rememberDynamicNavGlassVisuals(
     ambientColors = ambientColors,
@@ -1657,6 +2314,32 @@ fun CenterStudioNavBar(
   val leftTabs = tabs.take(2)
   val rightTabs = if (tabs.size > 2) tabs.drop(2) else emptyList()
 
+  val slotLefts = remember(tabs.size) { FloatArray(tabs.size) }
+  val slotWidths = remember(tabs.size) { FloatArray(tabs.size) }
+  var measureEpoch by remember { mutableIntStateOf(0) }
+  val safeSelectedIdx = selectedIndex.coerceIn(0, tabs.lastIndex)
+
+  val targetSlotX = slotLefts.getOrElse(safeSelectedIdx) { 0f }
+  val targetSlotW = slotWidths.getOrElse(safeSelectedIdx) { 0f }
+  val animatedSlotX by animateFloatAsState(
+    targetValue = targetSlotX,
+    animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.76f, stiffness = 400f),
+    label = "studio_sliding_lens_x"
+  )
+  val animatedSlotW by animateFloatAsState(
+    targetValue = targetSlotW,
+    animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.78f, stiffness = 420f),
+    label = "studio_sliding_lens_w"
+  )
+
+  val centerInteraction = remember { MutableInteractionSource() }
+  val isCenterPressed by centerInteraction.collectIsPressedAsState()
+  val centerPressScale by animateFloatAsState(
+    targetValue = if (isCenterPressed) 0.91f else if (isPlaying) 1.04f else 1f,
+    animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.62f, stiffness = 480f),
+    label = "center_studio_squircle_scale"
+  )
+
   DynamicLiquidGlassContainer(
     visuals = visuals,
     shape = RoundedCornerShape(38.dp),
@@ -1668,104 +2351,162 @@ fun CenterStudioNavBar(
       .widthIn(max = 384.dp)
       .height(72.dp)
   ) {
-    Row(
+    Box(
       modifier = Modifier
         .fillMaxSize()
         .padding(horizontal = 10.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.SpaceBetween
+      contentAlignment = Alignment.CenterStart
     ) {
-      // Left 2 Tabs (Home, Search)
-      leftTabs.forEachIndexed { idx, tab ->
-        StudioTabSlot(
-          tab = tab,
-          isSelected = selectedIndex == idx,
-          visuals = visuals,
-          reducedMotion = reducedMotion,
-          onClick = {
-            runCatching {
-              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-              } else {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-              }
+      if (animatedSlotW > 1f) {
+        val slotWidthDp = with(density) { animatedSlotW.toDp() }
+        Box(
+          modifier = Modifier
+            .width(slotWidthDp)
+            .fillMaxHeight()
+            .padding(vertical = 7.dp)
+            .graphicsLayer {
+              translationX = animatedSlotX
             }
-            onSelect(idx)
-          },
-          modifier = Modifier.weight(1f)
+            .clip(RoundedCornerShape(22.dp))
+            .background(visuals.lensChipFill)
+            .border(
+              width = 1.dp,
+              brush = visuals.rimBrush,
+              shape = RoundedCornerShape(22.dp)
+            )
         )
       }
 
-      // Center Elevated Dynamic-Glass Studio Squircle (like Photo 2's central dark-glass squircle button)
-      Box(
-        modifier = Modifier
-          .width(68.dp)
-          .height(50.dp)
-          .clip(RoundedCornerShape(24.dp))
-          .background(
-            Brush.linearGradient(
-              colors = listOf(
-                visuals.gradStart.copy(alpha = if (visuals.isLightGlass) 0.85f else 0.72f),
-                visuals.gradMid.copy(alpha = if (visuals.isLightGlass) 0.78f else 0.58f),
-                visuals.gradEnd.copy(alpha = if (visuals.isLightGlass) 0.85f else 0.72f)
+      Row(
+        modifier = Modifier.fillMaxSize(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+      ) {
+        leftTabs.forEachIndexed { idx, tab ->
+          StudioTabSlot(
+            tab = tab,
+            isSelected = safeSelectedIdx == idx,
+            visuals = visuals,
+            reducedMotion = reducedMotion,
+            onMeasured = { lx, lw ->
+              if (abs(slotLefts[idx] - lx) > 0.5f || abs(slotWidths[idx] - lw) > 0.5f) {
+                slotLefts[idx] = lx
+                slotWidths[idx] = lw
+                measureEpoch++
+              }
+            },
+            onClick = {
+              runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                  view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                } else {
+                  haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+              }
+              onSelect(idx)
+            },
+            modifier = Modifier.weight(1f)
+          )
+        }
+
+        Box(
+          modifier = Modifier
+            .padding(horizontal = 4.dp)
+            .width(68.dp)
+            .height(50.dp)
+            .graphicsLayer {
+              scaleX = centerPressScale
+              scaleY = centerPressScale
+            }
+            .clip(RoundedCornerShape(24.dp))
+            .background(
+              Brush.linearGradient(
+                colors = listOf(
+                  visuals.gradStart.copy(alpha = if (visuals.isLightGlass) 0.88f else 0.76f),
+                  visuals.gradMid.copy(alpha = if (visuals.isLightGlass) 0.80f else 0.62f),
+                  visuals.gradEnd.copy(alpha = if (visuals.isLightGlass) 0.88f else 0.76f)
+                )
               )
             )
-          )
-          .border(
-            width = 1.2.dp,
-            brush = Brush.verticalGradient(
-              colors = listOf(
-                Color.White.copy(alpha = 0.65f),
-                visuals.gradStart.copy(alpha = 0.35f)
-              )
-            ),
-            shape = RoundedCornerShape(24.dp)
-          )
-          .clickable {
-            runCatching {
-              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-              } else {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            .border(
+              width = 1.2.dp,
+              brush = Brush.verticalGradient(
+                colors = listOf(
+                  Color.White.copy(alpha = 0.70f),
+                  visuals.gradStart.copy(alpha = 0.35f)
+                )
+              ),
+              shape = RoundedCornerShape(24.dp)
+            )
+            .clickable(
+              interactionSource = centerInteraction,
+              indication = null
+            ) {
+              runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                  view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                } else {
+                  haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
               }
+              onCenterClick()
             }
-            onCenterClick()
+            .testTag("center_studio_action_button"),
+          contentAlignment = Alignment.Center
+        ) {
+          AnimatedContent(
+            targetState = isPlaying,
+            transitionSpec = {
+              if (reducedMotion) {
+                fadeIn(snap()) togetherWith fadeOut(snap())
+              } else {
+                (scaleIn(initialScale = 0.70f, animationSpec = spring(dampingRatio = 0.62f, stiffness = 460f)) +
+                  fadeIn(tween(150))) togetherWith
+                  (scaleOut(targetScale = 0.70f, animationSpec = tween(120)) + fadeOut(tween(110)))
+              }
+            },
+            label = "center_studio_icon_anim"
+          ) { playing ->
+            Icon(
+              imageVector = when {
+                playing -> Icons.Rounded.GraphicEq
+                currentSong != null -> Icons.Rounded.PlayArrow
+                else -> Icons.Rounded.AutoAwesome
+              },
+              contentDescription = "Studio Now Playing",
+              tint = Color.White,
+              modifier = Modifier.size(24.dp)
+            )
           }
-          .testTag("center_studio_action_button"),
-        contentAlignment = Alignment.Center
-      ) {
-        Icon(
-          imageVector = when {
-            isPlaying -> Icons.Rounded.GraphicEq
-            currentSong != null -> Icons.Rounded.PlayArrow
-            else -> Icons.Rounded.AutoAwesome
-          },
-          contentDescription = "Studio Now Playing",
-          tint = Color.White,
-          modifier = Modifier.size(24.dp)
-        )
-      }
+        }
 
-      // Right 2 Tabs (Library, Settings)
-      rightTabs.forEachIndexed { offset, tab ->
-        val actualIdx = offset + 2
-        StudioTabSlot(
-          tab = tab,
-          isSelected = selectedIndex == actualIdx,
-          visuals = visuals,
-          reducedMotion = reducedMotion,
-          onClick = {
-            runCatching {
-              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-              } else {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        rightTabs.forEachIndexed { offset, tab ->
+          val actualIdx = offset + 2
+          StudioTabSlot(
+            tab = tab,
+            isSelected = safeSelectedIdx == actualIdx,
+            visuals = visuals,
+            reducedMotion = reducedMotion,
+            onMeasured = { lx, lw ->
+              if (abs(slotLefts[actualIdx] - lx) > 0.5f || abs(slotWidths[actualIdx] - lw) > 0.5f) {
+                slotLefts[actualIdx] = lx
+                slotWidths[actualIdx] = lw
+                measureEpoch++
               }
-            }
-            onSelect(actualIdx)
-          },
-          modifier = Modifier.weight(1f)
-        )
+            },
+            onClick = {
+              runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                  view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                } else {
+                  haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+              }
+              onSelect(actualIdx)
+            },
+            modifier = Modifier.weight(1f)
+          )
+        }
       }
     }
   }
@@ -1777,6 +2518,7 @@ private fun StudioTabSlot(
   isSelected: Boolean,
   visuals: DynamicNavGlassVisuals,
   reducedMotion: Boolean,
+  onMeasured: (left: Float, width: Float) -> Unit,
   onClick: () -> Unit,
   modifier: Modifier = Modifier
 ) {
@@ -1785,17 +2527,19 @@ private fun StudioTabSlot(
     animationSpec = if (reducedMotion) snap() else tween(180),
     label = "studio_slot_tint_${tab.label}"
   )
-  val slotBg by animateColorAsState(
-    targetValue = if (isSelected) visuals.lensChipFill else Color.Transparent,
-    animationSpec = if (reducedMotion) snap() else tween(180),
-    label = "studio_slot_bg_${tab.label}"
+  val iconScale by animateFloatAsState(
+    targetValue = if (isSelected) 1.09f else 1f,
+    animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.65f, stiffness = 430f),
+    label = "studio_slot_scale_${tab.label}"
   )
   Box(
     modifier = modifier
       .fillMaxHeight()
+      .onGloballyPositioned { coords ->
+        onMeasured(coords.positionInParent().x, coords.size.width.toFloat())
+      }
       .padding(vertical = 6.dp, horizontal = 2.dp)
       .clip(RoundedCornerShape(20.dp))
-      .background(slotBg)
       .clickable(
         interactionSource = remember { MutableInteractionSource() },
         indication = null,
@@ -1810,6 +2554,10 @@ private fun StudioTabSlot(
     contentAlignment = Alignment.Center
   ) {
     Column(
+      modifier = Modifier.graphicsLayer {
+        scaleX = iconScale
+        scaleY = iconScale
+      },
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.Center
     ) {
@@ -1837,8 +2585,6 @@ private fun StudioTabSlot(
  * ============================================================================
  * STYLE 5 (PHOTO 6 — "Qine Design Connected Squircle Bubbles"): ModularBubbleNavBar (Dynamic Liquid-Glass Edition)
  * ============================================================================
- * - 4 connected liquid-glass squircle bubbles for each navigation destination + a 5th dynamic
- *   accent / warm gold glass squircle bubble for instant Play/Pause or Now Playing!
  */
 @Composable
 fun ModularBubbleNavBar(
@@ -1858,6 +2604,7 @@ fun ModularBubbleNavBar(
   if (tabs.isEmpty()) return
 
   val view = LocalView.current
+  val density = LocalDensity.current
   val haptic = LocalHapticFeedback.current
   val visuals = rememberDynamicNavGlassVisuals(
     ambientColors = ambientColors,
@@ -1868,6 +2615,19 @@ fun ModularBubbleNavBar(
   )
   val dynamicAccentGold = lerp(Color(0xFFFBBF24), visuals.gradStart, 0.52f)
 
+  val performTick = remember(view, haptic) {
+    {
+      runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+          view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        } else {
+          haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+      }
+      Unit
+    }
+  }
+
   Row(
     modifier = modifier
       .fillMaxWidth(0.92f)
@@ -1876,82 +2636,112 @@ fun ModularBubbleNavBar(
     horizontalArrangement = Arrangement.spacedBy(5.dp),
     verticalAlignment = Alignment.CenterVertically
   ) {
-    tabs.forEachIndexed { index, tab ->
-      val isSelected = index == selectedIndex
-      val cornerRadius by animateDpAsState(
-        targetValue = if (isSelected) 22.dp else 26.dp,
-        animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.78f, stiffness = 400f),
-        label = "bubble_corner_$index"
-      )
-      val fg by animateColorAsState(
-        targetValue = if (isSelected) visuals.activeContentColor else visuals.inactiveContentColor,
-        animationSpec = if (reducedMotion) snap() else tween(180),
-        label = "bubble_fg_$index"
-      )
+    Row(
+      modifier = Modifier
+        .weight(1f)
+        .fillMaxHeight()
+        .horizontalTabScrub(
+          tabCount = tabs.size,
+          selectedIndex = selectedIndex,
+          onSelect = onSelect,
+          onTick = performTick
+        ),
+      horizontalArrangement = Arrangement.spacedBy(5.dp),
+      verticalAlignment = Alignment.CenterVertically
+    ) {
+      tabs.forEachIndexed { index, tab ->
+        val isSelected = index == selectedIndex
+        val cornerRadius by animateDpAsState(
+          targetValue = if (isSelected) 20.dp else 26.dp,
+          animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.72f, stiffness = 400f),
+          label = "bubble_corner_$index"
+        )
+        val bubbleWeight by animateFloatAsState(
+          targetValue = if (isSelected) 1.24f else 1f,
+          animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.74f, stiffness = 380f),
+          label = "bubble_weight_$index"
+        )
+        val bubbleScale by animateFloatAsState(
+          targetValue = if (isSelected) 1.04f else 1f,
+          animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.65f, stiffness = 420f),
+          label = "bubble_scale_$index"
+        )
+        val bubbleLiftPx = with(density) { (if (isSelected && !reducedMotion) (-2.5).dp else 0.dp).toPx() }
+        val fg by animateColorAsState(
+          targetValue = if (isSelected) visuals.activeContentColor else visuals.inactiveContentColor,
+          animationSpec = if (reducedMotion) snap() else tween(180),
+          label = "bubble_fg_$index"
+        )
 
-      val bubbleFillBrush = remember(isSelected, visuals.glassFillBrush, visuals.gradStart, visuals.gradEnd, visuals.isLightGlass) {
-        if (isSelected) {
-          Brush.linearGradient(
-            colors = listOf(
-              visuals.gradStart.copy(alpha = if (visuals.isLightGlass) 0.34f else 0.46f),
-              visuals.gradEnd.copy(alpha = if (visuals.isLightGlass) 0.24f else 0.34f)
-            )
-          )
-        } else {
-          visuals.glassFillBrush
-        }
-      }
-
-      DynamicLiquidGlassContainer(
-        visuals = visuals,
-        shape = RoundedCornerShape(cornerRadius),
-        cornerRadius = cornerRadius,
-        borderWidth = if (isSelected) 1.5.dp else 1.dp,
-        customFillBrush = bubbleFillBrush,
-        accentGlowAlpha = if (isSelected) 0.32f else 0.16f,
-        modifier = Modifier
-          .weight(1f)
-          .fillMaxHeight()
-          .clickable {
-            if (index != selectedIndex) {
-              runCatching {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                  view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                } else {
-                  haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                }
-              }
-              onSelect(index)
-            }
-          }
-          .semantics {
-            role = Role.Tab
-            selected = isSelected
-            contentDescription = tab.label
-          }
-          .testTag("nav_tab_${tab.label.lowercase()}")
-      ) {
-        Column(
-          horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.Center
-        ) {
-          Icon(
-            imageVector = tab.icon,
-            contentDescription = null,
-            tint = fg,
-            modifier = Modifier.size(21.dp)
-          )
+        val bubbleFillBrush = remember(isSelected, visuals.glassFillBrush, visuals.gradStart, visuals.gradEnd, visuals.isLightGlass) {
           if (isSelected) {
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-              text = tab.displayLabel,
-              fontSize = 10.sp,
-              lineHeight = 11.sp,
-              fontWeight = FontWeight.Bold,
-              color = fg,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis
+            Brush.linearGradient(
+              colors = listOf(
+                visuals.gradStart.copy(alpha = if (visuals.isLightGlass) 0.36f else 0.48f),
+                visuals.gradEnd.copy(alpha = if (visuals.isLightGlass) 0.26f else 0.36f)
+              )
             )
+          } else {
+            visuals.glassFillBrush
+          }
+        }
+
+        DynamicLiquidGlassContainer(
+          visuals = visuals,
+          shape = RoundedCornerShape(cornerRadius),
+          cornerRadius = cornerRadius,
+          borderWidth = if (isSelected) 1.5.dp else 1.dp,
+          customFillBrush = bubbleFillBrush,
+          accentGlowAlpha = if (isSelected) 0.34f else 0.16f,
+          modifier = Modifier
+            .weight(bubbleWeight.coerceAtLeast(0.5f))
+            .fillMaxHeight()
+            .graphicsLayer {
+              scaleX = bubbleScale
+              scaleY = bubbleScale
+              translationY = bubbleLiftPx
+            }
+            .clickable {
+              if (index != selectedIndex) {
+                performTick()
+                onSelect(index)
+              }
+            }
+            .semantics {
+              role = Role.Tab
+              selected = isSelected
+              contentDescription = tab.label
+            }
+            .testTag("nav_tab_${tab.label.lowercase()}")
+        ) {
+          Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+          ) {
+            Icon(
+              imageVector = tab.icon,
+              contentDescription = null,
+              tint = fg,
+              modifier = Modifier.size(21.dp)
+            )
+            AnimatedVisibility(
+              visible = isSelected,
+              enter = if (reducedMotion) fadeIn(snap()) else fadeIn(tween(160)) + scaleIn(spring(dampingRatio = 0.72f, stiffness = 420f)),
+              exit = if (reducedMotion) fadeOut(snap()) else fadeOut(tween(110))
+            ) {
+              Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                  text = tab.displayLabel,
+                  fontSize = 10.sp,
+                  lineHeight = 11.sp,
+                  fontWeight = FontWeight.Bold,
+                  color = fg,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis
+                )
+              }
+            }
           }
         }
       }
@@ -1966,6 +2756,14 @@ fun ModularBubbleNavBar(
         )
       )
     }
+    val playInteraction = remember { MutableInteractionSource() }
+    val isPlayPressed by playInteraction.collectIsPressedAsState()
+    val playPressScale by animateFloatAsState(
+      targetValue = if (isPlayPressed) 0.90f else 1f,
+      animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.62f, stiffness = 550f),
+      label = "bubble_play_press_scale"
+    )
+
     DynamicLiquidGlassContainer(
       visuals = visuals,
       shape = RoundedCornerShape(22.dp),
@@ -1975,24 +2773,39 @@ fun ModularBubbleNavBar(
       accentGlowAlpha = 0.36f,
       modifier = Modifier
         .size(60.dp)
-        .clickable {
-          runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-              view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-            } else {
-              haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            }
-          }
+        .graphicsLayer {
+          scaleX = playPressScale
+          scaleY = playPressScale
+        }
+        .clickable(
+          interactionSource = playInteraction,
+          indication = null
+        ) {
+          performTick()
           onAccentBubbleClick()
         }
         .testTag("bubble_dock_play_action")
     ) {
-      Icon(
-        imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-        contentDescription = if (isPlaying) "Pause" else "Play",
-        tint = if (dynamicAccentGold.luminance() > 0.55f) Color(0xFF0F172A) else Color.White,
-        modifier = Modifier.size(24.dp)
-      )
+      AnimatedContent(
+        targetState = isPlaying,
+        transitionSpec = {
+          if (reducedMotion) {
+            fadeIn(snap()) togetherWith fadeOut(snap())
+          } else {
+            (scaleIn(initialScale = 0.68f, animationSpec = spring(dampingRatio = 0.62f, stiffness = 480f)) +
+              fadeIn(tween(140))) togetherWith
+              (scaleOut(targetScale = 0.68f, animationSpec = tween(110)) + fadeOut(tween(110)))
+          }
+        },
+        label = "bubble_dock_play_icon"
+      ) { playing ->
+        Icon(
+          imageVector = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+          contentDescription = if (playing) "Pause" else "Play",
+          tint = if (dynamicAccentGold.luminance() > 0.55f) Color(0xFF0F172A) else Color.White,
+          modifier = Modifier.size(24.dp)
+        )
+      }
     }
   }
 }
