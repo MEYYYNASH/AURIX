@@ -1,12 +1,13 @@
 {
-  "versionName": "2.6.0",
-  "versionCode": 20600,
+  "versionName": "2.6.1",
+  "versionCode": 20601,
   "releaseDate": "2026-12-03",
-  "releaseTimestampMs": 1796350776000,
-  "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.6.0/AURIX-v2.6.0.apk",
-  "sha256": "a4004504fbfebc5c535bc71202c49de05b1d32e64c2fb6065205120954c10109",
+  "releaseTimestampMs": 1796352300000,
+  "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.6.1/AURIX-v2.6.1.apk",
+  "sha256": "275b3d27ba9447f340d2a0c8126e5071593c31c17e740bb0b8d214aad738126f",
   "mandatory": false,
   "notes": [
+    "Redesigned Morph Mini-Player Dock & 120Hz Liquid Water-Suction (\u1791\u17b9\u1780\u179f\u17d2\u179a\u17bc\u1794\u1785\u17bc\u179b) Outside-Tap Auto-Close (v2.6.1): Decoupled the 4 navigation tabs (Home, Search, Library, Profile) from a dedicated 5th rightmost AURIX Vinyl Mini-Player Pod with a live 360\u00b0 circular progress arc; added 2-stage non-blocking Outside-Tap, Outside-Scroll, Downward-Drag, and System-Back auto-close with anisotropic liquid teardrop funnel physics, a Canvas metaball water tether (\u1781\u17d2\u179f\u17c2\u1791\u17b9\u1780\u179f\u17d2\u179a\u17bc\u1794\u1785\u17bc\u179b), and conservation-of-mass vinyl splash ripple rings; added a 1-tap Quick-Tab & Track Transport header inside the floating sheet plus horizontal drag-scrubbing (\u1791\u17b6\u1789) across all custom navigation styles",
     "7 Customizable Navigation Bar Styles & Morphing Mini-Player Dock (Video Edition) (v2.6.0): Added 5 new customizable Navigation Bar styles in Settings > Navigation Bar Style (Morph Mini-Player Dock, Color Expanding Pill, Mono Split Capsule, Center Studio Dock, and Modular Bubble Dock alongside Liquid Glass Lens and Liquid Frosted Split); introduced the video-inspired Morph Mini-Player Dock that smoothly splits and morphs the 4-tab bar into circular quick-tab orbs, an inline spinning-vinyl Mini-Player pill with live play/pause badge, and a spring-animated 4-mode Music Feature Card (Hi-Res Live Flow, Chill & Lo-Fi Pause, Pure Bass Focus, and Floating Lyrics & Standby)",
     "Zero-Allocation GPU Lens Layer & Unified 120Hz Click/Drag Engine (v2.5.4): Moved the Liquid-Glass lens into its own hardware-accelerated graphicsLayer (translationX, scaleX, scaleY) with zero per-frame Shader/Brush/clipPath allocations, unified touch-down and release settling into a single continuous withFrameNanos spring loop (zero Animatable handoff or coroutine restart stutter), and streamlined top-level tab crossfades so clicking or dragging (\u1791\u17b6\u1789) on the navigation bar is 100% stutter-free",
     "1:1 Finger-Locked Drag (\u1791\u17b6\u1789), Instant First-Frame Hold & Zero-Jank Click Settle (v2.5.3): Upgraded Liquid-Glass and Liquid-Blur navigation bars to direct 1:1 pointer-locked drag tracking (zero spring lag behind finger), eliminated the 1-frame initial hold delay, moved tab label color tinting strictly to the GPU draw phase (zero text layout or font-weight recomposition), and gave the lens settle spring a 2-frame head-start before mounting heavy destination screens for 100% butter-smooth click, hold, and drag (\u1791\u17b6\u1789)",
@@ -26,5 +27,5 @@
     "Proportional Widget Lyrics & Reliable Release Verification (v2.1.6): Calibrated Home Screen Lyrics widget text sizes and launcher column widths for balanced 1:1 proportions across Small, Wide, and Large widgets (plus live preview); fixed OTA release APK SHA-256 verification against GitHub Release checksum assets",
     "Bundled Full-Unicode Khmer Fonts & Redesigned Glass Widgets (v2.1.5): Real full-Unicode Khmer & Latin .ttf fonts (Dangrek, Kantumruy Pro, Koulen, Noto Sans Khmer, Outfit, Inter) across app & widgets, fixed Khmer line-height clipping, and redesigned AURIX cosmic glass widgets"
   ],
-  "releasePageUrl": "https://github.com/MEYYYNASH/AURIX/releases/tag/v2.6.0"
+  "releasePageUrl": "https://github.com/MEYYYNASH/AURIX/releases/tag/v2.6.1"
 }

@@ -1,10 +1,20 @@
 package com.example.ui.screens
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.os.Build
 import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.ViewParent
+import android.view.Window
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -25,12 +35,14 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -47,9 +59,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
@@ -60,6 +74,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
@@ -75,7 +90,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.model.Song
 import com.example.ui.glass.LocalAurixHazeState
@@ -83,7 +100,12 @@ import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeChild
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.pow
+import kotlin.math.sin
 
 private const val NAV_GLASS_THEME_TRANSITION_MS = 800
 
@@ -628,27 +650,118 @@ fun AurixCustomNavigationDock(
   }
 }
 
+private fun View.findHostingWindow(): Window? {
+  var p: ViewParent? = this.parent
+  while (p != null) {
+    if (p is DialogWindowProvider) return p.window
+    p = p.parent
+  }
+  var ctx: Context? = this.context
+  while (ctx is ContextWrapper) {
+    if (ctx is Activity) return ctx.window
+    ctx = ctx.baseContext
+  }
+  return null
+}
+
+/**
+ * Window-level Tap-vs-Scroll Outside Detector for `MorphingMiniPlayerNavBar`:
+ * - Distinguishes a clean **outside tap** from an **outside list scroll** using `touchSlopPx`.
+ * - If the floating feature sheet (`showFeatureCard`) is open and the user **taps** outside:
+ *   consumes the tap (dispatching `ACTION_CANCEL` to underlying views so random songs aren't clicked)
+ *   and triggers the **Liquid Water-Suction (`ទឹកស្រូបចូល`)** close into the spinning Vinyl Orb.
+ * - If the floating feature sheet is open and the user **scrolls** the song list outside:
+ *   lets the scroll gesture pass straight through 100% smoothly while automatically sucking the
+ *   floating sheet back into the Vinyl Orb so the user can see their list.
+ * - If the floating feature sheet is already closed and only the split Mini-Player pill is shown,
+ *   a tap on empty background smoothly sucks the split dock back into the 4-Tab Bar.
+ */
+private class OutsideTapWindowCallback(
+  val delegate: Window.Callback,
+  private val touchSlopPx: Float,
+  private val isPointInsideDock: (rawX: Float, rawY: Float, winX: Float, winY: Float) -> Boolean,
+  private val isSheetOpen: () -> Boolean,
+  private val isSplitMorphed: () -> Boolean,
+  private val onOutsideTap: () -> Boolean,
+  private val onOutsideScrollWhileSheetOpen: () -> Unit
+) : Window.Callback by delegate {
+  private var downOutside = false
+  private var downRawX = 0f
+  private var downRawY = 0f
+  private var movedPastSlop = false
+  private var scrollNotified = false
+
+  override fun dispatchTouchEvent(event: MotionEvent?): Boolean {
+    if (event == null) return delegate.dispatchTouchEvent(event)
+    val sheetOpen = isSheetOpen()
+    val splitOpen = isSplitMorphed()
+    if (!sheetOpen && !splitOpen) {
+      downOutside = false
+      return delegate.dispatchTouchEvent(event)
+    }
+
+    when (event.actionMasked) {
+      MotionEvent.ACTION_DOWN -> {
+        val inside = isPointInsideDock(event.rawX, event.rawY, event.x, event.y)
+        downOutside = !inside
+        downRawX = event.rawX
+        downRawY = event.rawY
+        movedPastSlop = false
+        scrollNotified = false
+      }
+      MotionEvent.ACTION_MOVE -> {
+        if (downOutside && !movedPastSlop) {
+          val dist = hypot((event.rawX - downRawX).toDouble(), (event.rawY - downRawY).toDouble()).toFloat()
+          if (dist > touchSlopPx) {
+            movedPastSlop = true
+            if (sheetOpen && !scrollNotified) {
+              scrollNotified = true
+              onOutsideScrollWhileSheetOpen()
+            }
+          }
+        }
+      }
+      MotionEvent.ACTION_UP -> {
+        if (downOutside && !movedPastSlop) {
+          downOutside = false
+          val shouldConsumeTap = onOutsideTap()
+          if (shouldConsumeTap) {
+            val cancelEvent = MotionEvent.obtain(event).apply {
+              action = MotionEvent.ACTION_CANCEL
+            }
+            delegate.dispatchTouchEvent(cancelEvent)
+            cancelEvent.recycle()
+            return true
+          }
+        }
+        downOutside = false
+      }
+      MotionEvent.ACTION_CANCEL -> {
+        downOutside = false
+      }
+    }
+    return delegate.dispatchTouchEvent(event)
+  }
+}
+
 /**
  * ============================================================================
  * STYLE 1 (REDESIGNED ARCHITECTURAL MORPH DOCK): MorphingMiniPlayerNavBar
  * ============================================================================
- * Addresses the 4 critical UX flaws of a naive video-to-music translation:
+ * Addresses the 4 critical UX flaws of a naive video-to-music translation + adds
+ * 2-Stage Liquid Water-Suction (`ទឹកស្រូបចូល`) Physics on Outside-Tap, Downward-Drag, and Back:
  * 1. **Decoupled Navigation & Mini-Player Morph Trigger**:
  *    - In the Collapsed Bar, all 4 navigation destinations (`Home`, `Search`, `Library`, `Profile`)
- *      are clean, dedicated tabs with horizontal drag-to-scrub AND 1-tap selection — tapping `Profile`
- *      navigates to Profile without unexpectedly hijacking the screen or popping open a menu!
+ *      are clean, dedicated tabs with horizontal drag-to-scrub AND 1-tap selection.
  *    - A dedicated 5th **Vinyl Mini-Player Badge + Live Progress Ring + Colored Status Dot** sits on the right end
  *      of the dock. Tapping the Vinyl Badge smoothly morphs the dock into the Split Mini-Player Mode!
- * 2. **1-Tap Tab Switcher Pill in Morphed Mode (No Blind Cycling)**:
- *    - Instead of forcing users to cycle sequentially through tabs (`1 -> 2 -> 3 -> 4`), tapping the
- *      middle `AURIX` glass orb toggles a sleek **4-Icon Quick-Tab Strip** inside the floating card so
- *      any tab is reachable in 1 tap even while the dock is morphed!
- * 3. **Real Music Transport + Track Swipe + Live Progress Arc**:
- *    - Swiping horizontally on the morphed Mini-Player pill skips to Next / Previous track.
- *    - Tapping the Song Title / Vinyl opens the full Now Playing screen; tapping the Status Mode chip
- *      toggles the 4-Mode Floating Music Feature Card (`Hi-Res Live Flow`, `Chill & Lo-Fi Mode`,
- *      `Pure Bass Focus`, `Floating Lyrics & Standby`).
- *    - A live circular progress ring around the spinning vinyl shows exact song progress.
+ * 2. **2-Stage Non-Blocking Outside-Tap & Scroll Auto-Close with Water-Suction (`ស្រូប ចូល`) Physics**:
+ *    - **Stage 1 (Floating Feature Sheet Open)**: Tapping anywhere outside the sheet (or dragging it down / pressing Back)
+ *      triggers an anisotropic **Liquid Teardrop Funnel + Metaball Water Tether (`ខ្សែទឹកស្រូបចូល`)** that sucks the
+ *      sheet directly into the spinning Vinyl Orb, causing the Vinyl Orb to pulse and emit a **Liquid Splash Ripple Ring**
+ *      while leaving the sleek inline Mini-Player Pill active (`00:02 -> 00:04` of reference video).
+ *    - **Stage 2 (Mini-Player Pill Only)**: A second outside tap (or deep downward flick / left orb tap) sucks the split
+ *      Mini-Player orbs back into the full 4-Tab Bar (`00:04 -> 00:05` of reference video).
  */
 @Composable
 fun MorphingMiniPlayerNavBar(
@@ -678,6 +791,7 @@ fun MorphingMiniPlayerNavBar(
   val view = LocalView.current
   val density = LocalDensity.current
   val haptic = LocalHapticFeedback.current
+  val coroutineScope = rememberCoroutineScope()
   val visuals = rememberDynamicNavGlassVisuals(
     ambientColors = ambientColors,
     darkThemeOverride = darkThemeOverride,
@@ -701,10 +815,105 @@ fun MorphingMiniPlayerNavBar(
   // Track whether the dock is morphed into the Split Mini-Player + Feature Card state
   var isMorphedSplit by remember { mutableStateOf(false) }
   var showFeatureCard by remember { mutableStateOf(false) }
+  // Option inside the floating sheet header allowing users to choose whether 1 outside tap
+  // keeps the inline Mini-Player Pill (2-stage, default) or collapses everything in 1 tap.
+  var collapseAllOnOutsideTap by remember { mutableStateOf(false) }
   var selectedFeatureMode by remember(isPlaying) {
     mutableStateOf(
       if (isPlaying) MusicDockFeatureMode.PLAYING_VIBE else MusicDockFeatureMode.CHILL_PAUSE
     )
+  }
+
+  // Conservation-of-mass water-absorption ripple (`រលកទឹកពេលស្រូបចូល`) triggered on the Vinyl Pod
+  val waterSplashRipple = remember { Animatable(0f) }
+  val triggerWaterSuctionClose = remember(coroutineScope, reducedMotion) {
+    { collapseSplitToo: Boolean ->
+      val wasCardOpen = showFeatureCard
+      val wasSplitOpen = isMorphedSplit
+      showFeatureCard = false
+      if (collapseSplitToo) {
+        isMorphedSplit = false
+      }
+      if ((wasCardOpen || (collapseSplitToo && wasSplitOpen)) && !reducedMotion) {
+        coroutineScope.launch {
+          waterSplashRipple.snapTo(0.01f)
+          waterSplashRipple.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 560, easing = FastOutSlowInEasing)
+          )
+          waterSplashRipple.snapTo(0f)
+        }
+      }
+    }
+  }
+
+  // Bounds of the MorphingMiniPlayerNavBar (including the floating card when open) in Window coordinates
+  var dockBoundsInWindow by remember { mutableStateOf(Rect.Zero) }
+
+  // System Back gesture support when the floating card or split mini-player dock is expanded
+  BackHandler(enabled = showFeatureCard || isMorphedSplit) {
+    performTick()
+    if (showFeatureCard) {
+      triggerWaterSuctionClose(collapseAllOnOutsideTap)
+    } else {
+      triggerWaterSuctionClose(true)
+    }
+  }
+
+  // Window-level outside-tap & outside-scroll auto-close listener
+  val currentShowCard by rememberUpdatedState(showFeatureCard)
+  val currentMorphedSplit by rememberUpdatedState(isMorphedSplit)
+  val currentCollapseAll by rememberUpdatedState(collapseAllOnOutsideTap)
+  val currentDockBounds by rememberUpdatedState(dockBoundsInWindow)
+
+  DisposableEffect(view, isMorphedSplit, showFeatureCard) {
+    val window = if (isMorphedSplit || showFeatureCard) view.findHostingWindow() else null
+    val originalCallback = window?.callback
+    val touchSlopPx = ViewConfiguration.get(view.context).scaledTouchSlop.toFloat().coerceAtLeast(12f)
+
+    val wrapper = if (window != null && originalCallback != null && originalCallback !is OutsideTapWindowCallback) {
+      OutsideTapWindowCallback(
+        delegate = originalCallback,
+        touchSlopPx = touchSlopPx,
+        isPointInsideDock = { rawX, rawY, winX, winY ->
+          val bounds = currentDockBounds
+          if (bounds.isEmpty) {
+            true
+          } else {
+            val padded = bounds.inflate(10f)
+            padded.contains(Offset(winX, winY)) || padded.contains(Offset(rawX, rawY))
+          }
+        },
+        isSheetOpen = { currentShowCard },
+        isSplitMorphed = { currentMorphedSplit },
+        onOutsideTap = {
+          if (currentShowCard) {
+            performTick()
+            triggerWaterSuctionClose(currentCollapseAll)
+            true // Consume tap so background song rows aren't accidentally clicked while dismissing sheet
+          } else if (currentMorphedSplit) {
+            performTick()
+            triggerWaterSuctionClose(true)
+            false // Let outside tap pass through while gently sucking the split orbs back into the 4-tab bar
+          } else {
+            false
+          }
+        },
+        onOutsideScrollWhileSheetOpen = {
+          if (currentShowCard) {
+            triggerWaterSuctionClose(false)
+          }
+        }
+      ).also {
+        window.callback = it
+      }
+    } else null
+
+    onDispose {
+      if (window != null && wrapper != null && window.callback === wrapper) {
+        window.callback = wrapper.delegate
+      }
+    }
   }
 
   // Live playback progress fraction (0f..1f) read smoothly for the circular vinyl progress ring
@@ -727,21 +936,32 @@ fun MorphingMiniPlayerNavBar(
     animationSpec = if (reducedMotion) {
       snap()
     } else {
-      spring(dampingRatio = 0.76f, stiffness = 360f)
+      spring(dampingRatio = 0.75f, stiffness = 350f)
     },
     label = "morph_dock_split_progress"
   )
 
-  // Continuous 120Hz spring progress for the floating 4-row feature card popup
+  // Continuous 120Hz spring progress for the floating 4-row feature card popup (Water-Suction Engine)
+  val isCardTargetOpen = isMorphedSplit && showFeatureCard
   val cardOpenProgress by animateFloatAsState(
-    targetValue = if (isMorphedSplit && showFeatureCard) 1f else 0f,
+    targetValue = if (isCardTargetOpen) 1f else 0f,
     animationSpec = if (reducedMotion) {
       snap()
+    } else if (isCardTargetOpen) {
+      // Liquid bubble rise from the vinyl orb
+      spring(dampingRatio = 0.73f, stiffness = 360f)
     } else {
-      spring(dampingRatio = 0.74f, stiffness = 380f)
+      // High-velocity water-suction (`ទឹកស្រូបចូល`) contraction into the vinyl orb
+      spring(dampingRatio = 0.84f, stiffness = 430f)
     },
     label = "morph_feature_card_progress"
   )
+
+  // Interactive downward drag-to-suck offset on the floating feature card
+  var verticalDragSuctionPx by remember { mutableFloatStateOf(0f) }
+  val maxDragSuctionPx = with(density) { 130.dp.toPx() }
+  val dragSuctionFraction = (verticalDragSuctionPx / maxDragSuctionPx).coerceIn(0f, 0.82f)
+  val effectiveFluidProgress = (cardOpenProgress * (1f - dragSuctionFraction * 0.55f)).coerceIn(0f, 1f)
 
   // Continuous sliding glass lens across the 4 dedicated navigation tabs
   val slidingTabFloat by animateFloatAsState(
@@ -766,296 +986,491 @@ fun MorphingMiniPlayerNavBar(
     label = "morph_vinyl_angle"
   )
 
+  // Conservation-of-mass elastic bounce on the Vinyl Orb when absorbing the water-suction droplet
+  val splashVal = waterSplashRipple.value
+  val vinylAbsorptionBounce = if (splashVal > 0.001f && !reducedMotion) {
+    1f + 0.20f * sin(splashVal * PI).toFloat() * (1f - splashVal * 0.65f)
+  } else {
+    1f
+  }
+
   val songTitle = currentSong?.title?.takeIf { it.isNotBlank() } ?: "AURIX Music"
   val songSubtitle = currentSong?.artist?.takeIf { it.isNotBlank() } ?: selectedFeatureMode.titleEn
 
   Column(
     modifier = modifier
       .fillMaxWidth(0.94f)
-      .widthIn(max = 392.dp),
+      .widthIn(max = 392.dp)
+      .onGloballyPositioned { coords ->
+        dockBoundsInWindow = coords.boundsInWindow()
+      },
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(10.dp)
   ) {
-    // 1. FLOATING LIQUID-GLASS FEATURE MODE POPUP CARD + 1-TAP QUICK TAB STRIP + TRANSPORT HEADER
-    AnimatedVisibility(
-      visible = isMorphedSplit && showFeatureCard,
-      enter = if (reducedMotion) {
-        fadeIn(snap())
+    // ========================================================================
+    // 1. FLOATING LIQUID-GLASS FEATURE SHEET WITH TRUE WATER-SUCTION (`ទឹកស្រូបចូល`) PHYSICS
+    // Rendered continuously while `effectiveFluidProgress > 0.008f` so the anisotropic
+    // teardrop funnel distortion and Canvas metaball water tether animate all the way into the Vinyl Orb!
+    // ========================================================================
+    if (effectiveFluidProgress > 0.008f || isCardTargetOpen) {
+      val p = effectiveFluidProgress
+      val suctionAmount = (1f - p).coerceIn(0f, 1f)
+      // Anisotropic fluid squash & stretch: horizontal width narrows into a water stream faster than height
+      val fluidScaleX = if (reducedMotion) p else (0.09f + 0.91f * p.pow(1.62f)).coerceIn(0.08f, 1f)
+      val midSuctionStretch = if (reducedMotion || isCardTargetOpen) {
+        0f
       } else {
-        slideInVertically(
-          animationSpec = spring(dampingRatio = 0.74f, stiffness = 390f)
-        ) { fullH -> (fullH * 0.42f).toInt() } +
-          scaleIn(
-            initialScale = 0.86f,
-            transformOrigin = TransformOrigin(0.75f, 1f),
-            animationSpec = spring(dampingRatio = 0.74f, stiffness = 390f)
-          ) +
-          fadeIn(tween(180, easing = FastOutSlowInEasing))
-      },
-      exit = if (reducedMotion) {
-        fadeOut(snap())
-      } else {
-        slideOutVertically(
-          animationSpec = spring(dampingRatio = 0.88f, stiffness = 480f)
-        ) { fullH -> (fullH * 0.32f).toInt() } +
-          scaleOut(
-            targetScale = 0.88f,
-            transformOrigin = TransformOrigin(0.75f, 1f),
-            animationSpec = spring(dampingRatio = 0.88f, stiffness = 480f)
-          ) +
-          fadeOut(tween(140))
+        sin(p * PI).toFloat() * 0.13f
       }
-    ) {
-      DynamicLiquidGlassContainer(
-        visuals = visuals,
-        shape = RoundedCornerShape(28.dp),
-        cornerRadius = 28.dp,
-        accentGlowAlpha = 0.28f,
-        modifier = Modifier
-          .fillMaxWidth()
-          .testTag("morph_nav_feature_card")
+      val fluidScaleY = if (reducedMotion) p else (0.07f + 0.93f * p.pow(0.86f) + midSuctionStretch).coerceIn(0.07f, 1.08f)
+      // Directional vortex pull toward the bottom-right spinning Vinyl Pod
+      val vortexPullX = with(density) { (suctionAmount.pow(1.25f) * 34.dp.toPx()) }
+      val vortexPullY = with(density) { (suctionAmount.pow(1.12f) * 44.dp.toPx()) + verticalDragSuctionPx * 0.45f }
+      val vortexSwirlDeg = if (reducedMotion) 0f else suctionAmount * (if (isCardTargetOpen) -4.2f else 6.8f)
+
+      // Dynamic teardrop corner radii: bottom corners sharpen/funnel as the sheet is sucked into the vinyl orb
+      val topCorner = 28.dp
+      val bottomStartCorner = lerp(48.dp, 28.dp, p)
+      val bottomEndCorner = lerp(66.dp, 28.dp, p)
+      val fluidCardShape = RoundedCornerShape(
+        topStart = topCorner,
+        topEnd = topCorner,
+        bottomStart = bottomStartCorner,
+        bottomEnd = bottomEndCorner
+      )
+
+      Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = Alignment.BottomCenter
       ) {
-        Column(
-          modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-          verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-          // Top Quick-Tab Switcher & Transport Bar (Solves the blind tab-cycling flaw!)
-          Row(
+        // Metaball Liquid Water Tether & Droplets (`ខ្សែទឹកស្រូបចូល`) connecting the sheet to the Vinyl Orb during suction!
+        if (!reducedMotion && p in 0.03f..0.95f) {
+          Canvas(
             modifier = Modifier
               .fillMaxWidth()
-              .clip(RoundedCornerShape(16.dp))
-              .background(visuals.surfaceBase.copy(alpha = if (visuals.isLightGlass) 0.45f else 0.38f))
-              .padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+              .height(64.dp)
+              .align(Alignment.BottomCenter)
+              .offset(y = 26.dp)
           ) {
-            // 1-Tap Direct Destination Pills (Home, Search, Library, Profile)
-            Row(
-              modifier = Modifier.weight(1f),
-              horizontalArrangement = Arrangement.spacedBy(4.dp),
-              verticalAlignment = Alignment.CenterVertically
-            ) {
-              tabs.forEachIndexed { idx, tab ->
-                val isSelected = idx == selectedIndex
-                val chipFill by animateColorAsState(
-                  targetValue = if (isSelected) visuals.lensChipFill else Color.Transparent,
-                  animationSpec = if (reducedMotion) snap() else tween(180),
-                  label = "quick_tray_tab_bg_$idx"
-                )
-                val chipTint by animateColorAsState(
-                  targetValue = if (isSelected) visuals.activeContentColor else visuals.inactiveContentColor,
-                  animationSpec = if (reducedMotion) snap() else tween(180),
-                  label = "quick_tray_tab_fg_$idx"
-                )
-                Box(
-                  modifier = Modifier
-                    .weight(1f)
-                    .height(34.dp)
-                    .clip(CircleShape)
-                    .background(chipFill)
-                    .clickable {
-                      performTick()
-                      onSelect(idx)
-                    },
-                  contentAlignment = Alignment.Center
-                ) {
-                  Icon(
-                    imageVector = tab.icon,
-                    contentDescription = tab.label,
-                    tint = chipTint,
-                    modifier = Modifier.size(18.dp)
-                  )
-                }
-              }
+            val tetherStrength = sin(((p - 0.03f) / 0.92f).coerceIn(0f, 1f) * PI).toFloat()
+            // Anchor near the bottom-right Vinyl Orb (x ≈ 74%..88% of dock width)
+            val topCenterX = size.width * (0.56f + 0.28f * suctionAmount)
+            val bottomDrainX = size.width * (if (isMorphedSplit) 0.54f else 0.88f)
+            val topHalfWidth = (size.width * 0.26f * p.pow(1.2f)).coerceAtLeast(6.dp.toPx())
+            val drainHalfWidth = (11.dp.toPx() * (0.4f + 0.6f * tetherStrength))
+            val topY = 0f
+            val bottomY = size.height
+
+            val funnelPath = Path().apply {
+              moveTo(topCenterX - topHalfWidth, topY)
+              cubicTo(
+                topCenterX - topHalfWidth * 0.45f,
+                bottomY * 0.48f,
+                bottomDrainX - drainHalfWidth * 1.4f,
+                bottomY * 0.76f,
+                bottomDrainX - drainHalfWidth,
+                bottomY
+              )
+              lineTo(bottomDrainX + drainHalfWidth, bottomY)
+              cubicTo(
+                bottomDrainX + drainHalfWidth * 1.4f,
+                bottomY * 0.76f,
+                topCenterX + topHalfWidth * 0.45f,
+                bottomY * 0.48f,
+                topCenterX + topHalfWidth,
+                topY
+              )
+              close()
             }
 
-            Spacer(modifier = Modifier.width(6.dp))
+            drawPath(
+              path = funnelPath,
+              brush = Brush.verticalGradient(
+                colors = listOf(
+                  visuals.gradStart.copy(alpha = 0.52f * tetherStrength),
+                  visuals.activeContentColor.copy(alpha = 0.68f * tetherStrength),
+                  visuals.gradEnd.copy(alpha = 0.35f * tetherStrength)
+                )
+              )
+            )
 
-            // Quick Transport Buttons: Previous / Next / Expand Full Player
-            Row(
-              horizontalArrangement = Arrangement.spacedBy(2.dp),
-              verticalAlignment = Alignment.CenterVertically
-            ) {
-              IconButton(
-                onClick = {
-                  performTick()
-                  onPreviousTrackClick()
-                },
-                modifier = Modifier.size(32.dp)
-              ) {
-                Icon(
-                  imageVector = Icons.Rounded.SkipPrevious,
-                  contentDescription = "Previous track",
-                  tint = visuals.primaryTextColor,
-                  modifier = Modifier.size(18.dp)
-                )
-              }
-              IconButton(
-                onClick = {
-                  performTick()
-                  onNextTrackClick()
-                },
-                modifier = Modifier.size(32.dp)
-              ) {
-                Icon(
-                  imageVector = Icons.Rounded.SkipNext,
-                  contentDescription = "Next track",
-                  tint = visuals.primaryTextColor,
-                  modifier = Modifier.size(18.dp)
-                )
-              }
-              IconButton(
-                onClick = {
-                  performTick()
-                  showFeatureCard = false
-                  onOpenNowPlaying()
-                },
-                modifier = Modifier.size(32.dp)
-              ) {
-                Icon(
-                  imageVector = Icons.Rounded.OpenInFull,
-                  contentDescription = "Open Now Playing",
-                  tint = visuals.activeContentColor,
-                  modifier = Modifier.size(16.dp)
-                )
-              }
-            }
+            // Specular water highlight rib along the funnel stream
+            drawLine(
+              color = Color.White.copy(alpha = 0.58f * tetherStrength),
+              start = Offset(topCenterX, topY + 2.dp.toPx()),
+              end = Offset(bottomDrainX, bottomY - 2.dp.toPx()),
+              strokeWidth = 2.2.dp.toPx(),
+              cap = StrokeCap.Round
+            )
+
+            // Trailing micro water droplets being sucked into the drain
+            val drop1Y = bottomY * (0.25f + 0.65f * suctionAmount)
+            val drop1X = topCenterX + (bottomDrainX - topCenterX) * suctionAmount
+            drawCircle(
+              color = Color.White.copy(alpha = 0.65f * tetherStrength),
+              radius = 3.2.dp.toPx() * tetherStrength,
+              center = Offset(drop1X, drop1Y)
+            )
           }
+        }
 
-          // 4-Row Video-Inspired Audio Vibe / Feature Mode Selector
-          MusicDockFeatureMode.entries.forEachIndexed { modeIdx, mode ->
-            val isModeSelected = selectedFeatureMode == mode
-            val dynamicRowTint = lerp(mode.badgeColor, visuals.gradStart, 0.25f)
-            val rowBg by animateColorAsState(
-              targetValue = if (isModeSelected) {
-                dynamicRowTint.copy(alpha = if (visuals.isLightGlass) 0.18f else 0.26f)
-              } else {
-                Color.Transparent
-              },
-              animationSpec = if (reducedMotion) snap() else tween(200),
-              label = "feature_mode_row_bg_${mode.id}"
-            )
-            // Staggered spring cascade per row as the popup card opens
-            val rowStaggerProgress = remember(cardOpenProgress, modeIdx, reducedMotion) {
-              if (reducedMotion) 1f else {
-                val delayFrac = modeIdx * 0.08f
-                ((cardOpenProgress - delayFrac) / (1f - delayFrac).coerceAtLeast(0.2f)).coerceIn(0f, 1f)
-              }
+        DynamicLiquidGlassContainer(
+          visuals = visuals,
+          shape = fluidCardShape,
+          cornerRadius = bottomEndCorner,
+          accentGlowAlpha = 0.28f * p,
+          modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+              transformOrigin = TransformOrigin(0.84f, 1.06f)
+              scaleX = fluidScaleX
+              scaleY = fluidScaleY
+              translationX = vortexPullX
+              translationY = vortexPullY
+              rotationZ = vortexSwirlDeg
+              alpha = (p * 1.18f).coerceIn(0f, 1f)
             }
-            val rowInteraction = remember { MutableInteractionSource() }
-            val isRowPressed by rowInteraction.collectIsPressedAsState()
-            val rowPressScale by animateFloatAsState(
-              targetValue = if (isRowPressed) 0.965f else 1f,
-              animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.72f, stiffness = 600f),
-              label = "feature_row_press_${mode.id}"
-            )
-
+            .pointerInput(showFeatureCard) {
+              if (!showFeatureCard) return@pointerInput
+              detectVerticalDragGestures(
+                onDragStart = { verticalDragSuctionPx = 0f },
+                onVerticalDrag = { change, dragAmount ->
+                  change.consume()
+                  verticalDragSuctionPx = (verticalDragSuctionPx + dragAmount).coerceAtLeast(-18f)
+                },
+                onDragCancel = { verticalDragSuctionPx = 0f },
+                onDragEnd = {
+                  val closeSheetThreshold = 34.dp.toPx()
+                  val collapseAllThreshold = 92.dp.toPx()
+                  when {
+                    verticalDragSuctionPx >= collapseAllThreshold -> {
+                      verticalDragSuctionPx = 0f
+                      performTick()
+                      triggerWaterSuctionClose(true)
+                    }
+                    verticalDragSuctionPx >= closeSheetThreshold -> {
+                      verticalDragSuctionPx = 0f
+                      performTick()
+                      triggerWaterSuctionClose(collapseAllOnOutsideTap)
+                    }
+                    else -> {
+                      verticalDragSuctionPx = 0f
+                    }
+                  }
+                }
+              )
+            }
+            .testTag("morph_nav_feature_card")
+        ) {
+          Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+          ) {
+            // Top Liquid Pill Drag Handle + Outside-Tap Mode Toggle & Hint
             Row(
               modifier = Modifier
                 .fillMaxWidth()
-                .graphicsLayer {
-                  val s = (0.94f + 0.06f * rowStaggerProgress) * rowPressScale
-                  scaleX = s
-                  scaleY = s
-                  alpha = (0.25f + 0.75f * rowStaggerProgress).coerceIn(0f, 1f)
-                  translationY = (1f - rowStaggerProgress) * 18f
-                }
-                .clip(RoundedCornerShape(18.dp))
-                .background(rowBg)
-                .then(
-                  if (isModeSelected) {
-                    Modifier.border(
-                      width = 1.dp,
-                      color = dynamicRowTint.copy(alpha = 0.45f),
-                      shape = RoundedCornerShape(18.dp)
-                    )
-                  } else {
-                    Modifier
-                  }
-                )
-                .clickable(
-                  interactionSource = rowInteraction,
-                  indication = null
-                ) {
-                  performTick()
-                  selectedFeatureMode = mode
-                  showFeatureCard = false
-                  when (mode) {
-                    MusicDockFeatureMode.PLAYING_VIBE -> {
-                      if (!isPlaying) onPlayPauseClick()
-                    }
-                    MusicDockFeatureMode.CHILL_PAUSE -> {
-                      if (isPlaying) onPlayPauseClick()
-                    }
-                    MusicDockFeatureMode.BASS_DND -> {
-                      onFavoriteClick()
-                    }
-                    MusicDockFeatureMode.LYRICS_STANDBY -> {
-                      if (currentSong != null) onOpenNowPlaying() else onOpenEqualizerOrStandby()
-                    }
-                  }
-                }
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(horizontal = 4.dp),
               verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(12.dp)
+              horizontalArrangement = Arrangement.SpaceBetween
             ) {
-              // Colored circular status icon (Green / Amber Pause / Red / Silver) with glass rim
-              val badgeScale by animateFloatAsState(
-                targetValue = if (isModeSelected) 1.08f else 1f,
-                animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.65f, stiffness = 420f),
-                label = "feature_badge_scale_${mode.id}"
-              )
-              Box(
-                modifier = Modifier
-                  .size(34.dp)
-                  .graphicsLayer {
-                    scaleX = badgeScale
-                    scaleY = badgeScale
-                  }
-                  .clip(CircleShape)
-                  .background(mode.badgeColor)
-                  .border(1.dp, Color.White.copy(alpha = 0.42f), CircleShape),
-                contentAlignment = Alignment.Center
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
               ) {
-                Icon(
-                  imageVector = mode.badgeIcon,
-                  contentDescription = null,
-                  tint = if (mode == MusicDockFeatureMode.CHILL_PAUSE) Color(0xFF1E293B) else Color.White,
-                  modifier = Modifier.size(18.dp)
+                Box(
+                  modifier = Modifier
+                    .width(28.dp)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(visuals.primaryTextColor.copy(alpha = 0.28f))
                 )
-              }
-
-              Column(modifier = Modifier.weight(1f)) {
                 Text(
-                  text = mode.titleEn,
-                  style = MaterialTheme.typography.bodyMedium.copy(
-                    fontWeight = if (isModeSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
-                    fontSize = 14.sp
+                  text = "Tap outside or pull down to suck in (ស្រូបចូល)",
+                  style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.SemiBold
                   ),
-                  color = visuals.primaryTextColor,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                  text = mode.titleKm,
-                  style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                   color = visuals.secondaryTextColor,
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis
                 )
               }
 
-              AnimatedVisibility(
-                visible = isModeSelected,
-                enter = if (reducedMotion) fadeIn(snap()) else scaleIn(spring(dampingRatio = 0.65f, stiffness = 450f)) + fadeIn(tween(150)),
-                exit = if (reducedMotion) fadeOut(snap()) else scaleOut(tween(120)) + fadeOut(tween(120))
+              // Toggle between 2-Stage (Keep Mini-Player Pill on outside tap) vs 1-Tap Full Collapse
+              Row(
+                modifier = Modifier
+                  .clip(CircleShape)
+                  .background(
+                    if (collapseAllOnOutsideTap) {
+                      visuals.activeContentColor.copy(alpha = 0.18f)
+                    } else {
+                      visuals.surfaceBase.copy(alpha = 0.35f)
+                    }
+                  )
+                  .clickable {
+                    performTick()
+                    collapseAllOnOutsideTap = !collapseAllOnOutsideTap
+                  }
+                  .padding(horizontal = 8.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
               ) {
                 Icon(
-                  imageVector = Icons.Rounded.CheckCircle,
+                  imageVector = if (collapseAllOnOutsideTap) Icons.Rounded.UnfoldLess else Icons.Rounded.PushPin,
                   contentDescription = null,
-                  tint = mode.badgeColor,
-                  modifier = Modifier.size(18.dp)
+                  tint = visuals.activeContentColor,
+                  modifier = Modifier.size(11.dp)
                 )
+                Text(
+                  text = if (collapseAllOnOutsideTap) "1-Tap Full Close" else "Pin Mini-Player",
+                  style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.Bold
+                  ),
+                  color = visuals.activeContentColor
+                )
+              }
+            }
+
+            // Top Quick-Tab Switcher & Transport Bar (Solves the blind tab-cycling flaw!)
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(visuals.surfaceBase.copy(alpha = if (visuals.isLightGlass) 0.45f else 0.38f))
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+              // 1-Tap Direct Destination Pills (Home, Search, Library, Profile)
+              Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                tabs.forEachIndexed { idx, tab ->
+                  val isSelected = idx == selectedIndex
+                  val chipFill by animateColorAsState(
+                    targetValue = if (isSelected) visuals.lensChipFill else Color.Transparent,
+                    animationSpec = if (reducedMotion) snap() else tween(180),
+                    label = "quick_tray_tab_bg_$idx"
+                  )
+                  val chipTint by animateColorAsState(
+                    targetValue = if (isSelected) visuals.activeContentColor else visuals.inactiveContentColor,
+                    animationSpec = if (reducedMotion) snap() else tween(180),
+                    label = "quick_tray_tab_fg_$idx"
+                  )
+                  Box(
+                    modifier = Modifier
+                      .weight(1f)
+                      .height(34.dp)
+                      .clip(CircleShape)
+                      .background(chipFill)
+                      .clickable {
+                        performTick()
+                        onSelect(idx)
+                      },
+                    contentAlignment = Alignment.Center
+                  ) {
+                    Icon(
+                      imageVector = tab.icon,
+                      contentDescription = tab.label,
+                      tint = chipTint,
+                      modifier = Modifier.size(18.dp)
+                    )
+                  }
+                }
+              }
+
+              Spacer(modifier = Modifier.width(6.dp))
+
+              // Quick Transport Buttons: Previous / Next / Expand Full Player
+              Row(
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                IconButton(
+                  onClick = {
+                    performTick()
+                    onPreviousTrackClick()
+                  },
+                  modifier = Modifier.size(32.dp)
+                ) {
+                  Icon(
+                    imageVector = Icons.Rounded.SkipPrevious,
+                    contentDescription = "Previous track",
+                    tint = visuals.primaryTextColor,
+                    modifier = Modifier.size(18.dp)
+                  )
+                }
+                IconButton(
+                  onClick = {
+                    performTick()
+                    onNextTrackClick()
+                  },
+                  modifier = Modifier.size(32.dp)
+                ) {
+                  Icon(
+                    imageVector = Icons.Rounded.SkipNext,
+                    contentDescription = "Next track",
+                    tint = visuals.primaryTextColor,
+                    modifier = Modifier.size(18.dp)
+                  )
+                }
+                IconButton(
+                  onClick = {
+                    performTick()
+                    triggerWaterSuctionClose(false)
+                    onOpenNowPlaying()
+                  },
+                  modifier = Modifier.size(32.dp)
+                ) {
+                  Icon(
+                    imageVector = Icons.Rounded.OpenInFull,
+                    contentDescription = "Open Now Playing",
+                    tint = visuals.activeContentColor,
+                    modifier = Modifier.size(16.dp)
+                  )
+                }
+              }
+            }
+
+            // 4-Row Video-Inspired Audio Vibe / Feature Mode Selector
+            MusicDockFeatureMode.entries.forEachIndexed { modeIdx, mode ->
+              val isModeSelected = selectedFeatureMode == mode
+              val dynamicRowTint = lerp(mode.badgeColor, visuals.gradStart, 0.25f)
+              val rowBg by animateColorAsState(
+                targetValue = if (isModeSelected) {
+                  dynamicRowTint.copy(alpha = if (visuals.isLightGlass) 0.18f else 0.26f)
+                } else {
+                  Color.Transparent
+                },
+                animationSpec = if (reducedMotion) snap() else tween(200),
+                label = "feature_mode_row_bg_${mode.id}"
+              )
+              // Staggered spring cascade per row as the popup card opens / sucks in
+              val rowStaggerProgress = remember(p, modeIdx, reducedMotion) {
+                if (reducedMotion) 1f else {
+                  val delayFrac = modeIdx * 0.07f
+                  ((p - delayFrac) / (1f - delayFrac).coerceAtLeast(0.2f)).coerceIn(0f, 1f)
+                }
+              }
+              val rowInteraction = remember { MutableInteractionSource() }
+              val isRowPressed by rowInteraction.collectIsPressedAsState()
+              val rowPressScale by animateFloatAsState(
+                targetValue = if (isRowPressed) 0.965f else 1f,
+                animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.72f, stiffness = 600f),
+                label = "feature_row_press_${mode.id}"
+              )
+
+              Row(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .graphicsLayer {
+                    val s = (0.94f + 0.06f * rowStaggerProgress) * rowPressScale
+                    scaleX = s
+                    scaleY = s
+                    alpha = (0.25f + 0.75f * rowStaggerProgress).coerceIn(0f, 1f)
+                    translationY = (1f - rowStaggerProgress) * 18f
+                  }
+                  .clip(RoundedCornerShape(18.dp))
+                  .background(rowBg)
+                  .then(
+                    if (isModeSelected) {
+                      Modifier.border(
+                        width = 1.dp,
+                        color = dynamicRowTint.copy(alpha = 0.45f),
+                        shape = RoundedCornerShape(18.dp)
+                      )
+                    } else {
+                      Modifier
+                    }
+                  )
+                  .clickable(
+                    interactionSource = rowInteraction,
+                    indication = null
+                  ) {
+                    performTick()
+                    selectedFeatureMode = mode
+                    triggerWaterSuctionClose(false)
+                    when (mode) {
+                      MusicDockFeatureMode.PLAYING_VIBE -> {
+                        if (!isPlaying) onPlayPauseClick()
+                      }
+                      MusicDockFeatureMode.CHILL_PAUSE -> {
+                        if (isPlaying) onPlayPauseClick()
+                      }
+                      MusicDockFeatureMode.BASS_DND -> {
+                        onFavoriteClick()
+                      }
+                      MusicDockFeatureMode.LYRICS_STANDBY -> {
+                        if (currentSong != null) onOpenNowPlaying() else onOpenEqualizerOrStandby()
+                      }
+                    }
+                  }
+                  .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+              ) {
+                // Colored circular status icon (Green / Amber Pause / Red / Silver) with glass rim
+                val badgeScale by animateFloatAsState(
+                  targetValue = if (isModeSelected) 1.08f else 1f,
+                  animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.65f, stiffness = 420f),
+                  label = "feature_badge_scale_${mode.id}"
+                )
+                Box(
+                  modifier = Modifier
+                    .size(34.dp)
+                    .graphicsLayer {
+                      scaleX = badgeScale
+                      scaleY = badgeScale
+                    }
+                    .clip(CircleShape)
+                    .background(mode.badgeColor)
+                    .border(1.dp, Color.White.copy(alpha = 0.42f), CircleShape),
+                  contentAlignment = Alignment.Center
+                ) {
+                  Icon(
+                    imageVector = mode.badgeIcon,
+                    contentDescription = null,
+                    tint = if (mode == MusicDockFeatureMode.CHILL_PAUSE) Color(0xFF1E293B) else Color.White,
+                    modifier = Modifier.size(18.dp)
+                  )
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                  Text(
+                    text = mode.titleEn,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                      fontWeight = if (isModeSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                      fontSize = 14.sp
+                    ),
+                    color = visuals.primaryTextColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                  )
+                  Text(
+                    text = mode.titleKm,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                    color = visuals.secondaryTextColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                  )
+                }
+
+                AnimatedVisibility(
+                  visible = isModeSelected,
+                  enter = if (reducedMotion) fadeIn(snap()) else scaleIn(spring(dampingRatio = 0.65f, stiffness = 450f)) + fadeIn(tween(150)),
+                  exit = if (reducedMotion) fadeOut(snap()) else scaleOut(tween(120)) + fadeOut(tween(120))
+                ) {
+                  Icon(
+                    imageVector = Icons.Rounded.CheckCircle,
+                    contentDescription = null,
+                    tint = mode.badgeColor,
+                    modifier = Modifier.size(18.dp)
+                  )
+                }
               }
             }
           }
@@ -1213,7 +1628,6 @@ fun MorphingMiniPlayerNavBar(
             }
 
             // Dedicated Right Vinyl Mini-Player Trigger Pod ("AURIX + Spinning Vinyl + Progress Ring + Status Dot")
-            // Tapping this pod morphs the bar into the Split Mini-Player Dock (matching 00:05 -> 00:02 of the video!)
             val statusDotColor by animateColorAsState(
               targetValue = if (isPlaying) {
                 MusicDockFeatureMode.PLAYING_VIBE.badgeColor
@@ -1269,7 +1683,26 @@ fun MorphingMiniPlayerNavBar(
                 Box(
                   modifier = Modifier
                     .size(36.dp)
+                    .graphicsLayer {
+                      scaleX = vinylAbsorptionBounce
+                      scaleY = vinylAbsorptionBounce
+                    }
                     .drawBehind {
+                      // Expanding Water-Absorption Splash Ripple Ring (`រលកទឹកពេលស្រូបចូល`)
+                      if (splashVal > 0.01f) {
+                        val rippleAlpha = (1f - splashVal).pow(1.35f).coerceIn(0f, 1f)
+                        val baseR = size.minDimension * 0.5f
+                        drawCircle(
+                          color = visuals.activeContentColor.copy(alpha = 0.65f * rippleAlpha),
+                          radius = baseR * (1f + 0.72f * splashVal),
+                          style = Stroke(width = (2.8f * (1f - splashVal * 0.5f)).dp.toPx())
+                        )
+                        drawCircle(
+                          color = Color.White.copy(alpha = 0.48f * rippleAlpha),
+                          radius = baseR * (1f + 0.38f * splashVal),
+                          style = Stroke(width = 1.5.dp.toPx())
+                        )
+                      }
                       // Circular Playback Progress Arc around the Vinyl Avatar
                       val strokePx = 2.dp.toPx()
                       drawArc(
@@ -1357,7 +1790,7 @@ fun MorphingMiniPlayerNavBar(
           horizontalArrangement = Arrangement.spacedBy(8.dp),
           verticalAlignment = Alignment.CenterVertically
         ) {
-          // 1. Left Circular Liquid-Glass Button: Returns to the full 4-tab navigation bar
+          // 1. Left Circular Liquid-Glass Button: Returns to the full 4-tab navigation bar with water-suction
           val activeTab = tabs.getOrElse(selectedIndex.coerceIn(0, tabs.lastIndex)) { tabs.first() }
           val leftOrbInteraction = remember { MutableInteractionSource() }
           val isLeftPressed by leftOrbInteraction.collectIsPressedAsState()
@@ -1387,8 +1820,7 @@ fun MorphingMiniPlayerNavBar(
                 indication = null
               ) {
                 performTick()
-                showFeatureCard = false
-                isMorphedSplit = false
+                triggerWaterSuctionClose(true)
               }
               .then(
                 if (isMorphedSplit) Modifier.testTag("nav_tab_${activeTab.label.lowercase()}") else Modifier
@@ -1416,7 +1848,7 @@ fun MorphingMiniPlayerNavBar(
             }
           }
 
-          // 2. Middle Circular Liquid-Glass Button: Toggles the Quick-Tab & Feature Card (or cycles tab if card is closed)
+          // 2. Middle Circular Liquid-Glass Button: Toggles the Quick-Tab & Feature Card (or cycles tab if card is open)
           val midOrbInteraction = remember { MutableInteractionSource() }
           val isMidPressed by midOrbInteraction.collectIsPressedAsState()
           val midPressScale by animateFloatAsState(
@@ -1495,8 +1927,6 @@ fun MorphingMiniPlayerNavBar(
           }
 
           // 3. Right Wide Inline Liquid-Glass Mini-Player Pill
-          // Supports horizontal swipe to skip Next/Previous track, tap title/vinyl to open Now Playing,
-          // and tap status badge or mode subtitle to toggle the 4-mode popup card!
           val pillInteraction = remember { MutableInteractionSource() }
           val isPillPressed by pillInteraction.collectIsPressedAsState()
           val pillPressScale by animateFloatAsState(
@@ -1548,7 +1978,11 @@ fun MorphingMiniPlayerNavBar(
                 indication = null
               ) {
                 performTick()
-                showFeatureCard = !showFeatureCard
+                if (showFeatureCard) {
+                  triggerWaterSuctionClose(false)
+                } else {
+                  showFeatureCard = true
+                }
               }
               .testTag("morph_nav_mini_player_pill")
           ) {
@@ -1559,11 +1993,29 @@ fun MorphingMiniPlayerNavBar(
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-              // Spinning Album Art / Vinyl Avatar with Live Circular Progress Arc
+              // Spinning Album Art / Vinyl Avatar with Live Circular Progress Arc + Water-Absorption Splash Ring
               Box(
                 modifier = Modifier
                   .size(42.dp)
+                  .graphicsLayer {
+                    scaleX = vinylAbsorptionBounce
+                    scaleY = vinylAbsorptionBounce
+                  }
                   .drawBehind {
+                    if (splashVal > 0.01f) {
+                      val rippleAlpha = (1f - splashVal).pow(1.35f).coerceIn(0f, 1f)
+                      val baseR = size.minDimension * 0.5f
+                      drawCircle(
+                        color = visuals.activeContentColor.copy(alpha = 0.72f * rippleAlpha),
+                        radius = baseR * (1f + 0.85f * splashVal),
+                        style = Stroke(width = (3.2f * (1f - splashVal * 0.5f)).dp.toPx())
+                      )
+                      drawCircle(
+                        color = Color.White.copy(alpha = 0.55f * rippleAlpha),
+                        radius = baseR * (1f + 0.42f * splashVal),
+                        style = Stroke(width = 1.6.dp.toPx())
+                      )
+                    }
                     val strokePx = 2.dp.toPx()
                     drawArc(
                       color = visuals.activeContentColor.copy(alpha = 0.22f),
@@ -1620,13 +2072,17 @@ fun MorphingMiniPlayerNavBar(
                 }
               }
 
-              // Song Title (opens Now Playing) & Mode Subtitle (toggles Feature Card)
+              // Song Title (opens Now Playing) & Mode Subtitle (toggles Feature Card with Water Suction)
               Column(
                 modifier = Modifier
                   .weight(1f)
                   .clickable(enabled = isMorphedSplit) {
                     performTick()
-                    showFeatureCard = !showFeatureCard
+                    if (showFeatureCard) {
+                      triggerWaterSuctionClose(false)
+                    } else {
+                      showFeatureCard = true
+                    }
                   }
               ) {
                 Text(
