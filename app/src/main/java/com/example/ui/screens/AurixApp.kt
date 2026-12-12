@@ -472,18 +472,7 @@ private fun AurixMainShell(
   var showCustomLyricsEditor by remember { mutableStateOf(false) }
   var showWidgetCustomizer by remember { mutableStateOf(false) }
   var showOrbiCompanionSheet by remember { mutableStateOf(false) }
-  var showAmbientStandby by remember { mutableStateOf(false) }
   var showMonthlyRecapStory by remember { mutableStateOf(false) }
-  var showDrivingMode by remember { mutableStateOf(false) }
-  var showGymMode by remember { mutableStateOf(false) }
-  val gymWorkoutState by com.example.playback.GymWorkoutController.state.collectAsStateWithLifecycle()
-  val installedGymApps = remember(context) { com.example.playback.GymWorkoutController.scanInstalledGymApps(context) }
-  LaunchedEffect(gymWorkoutState.isSessionActive) {
-    while (gymWorkoutState.isSessionActive) {
-      kotlinx.coroutines.delay(1000L)
-      com.example.playback.GymWorkoutController.onOneSecondTick(context)
-    }
-  }
   var showMediaOutputSheet by remember { mutableStateOf(false) }
   var showEqualizerFromIsland by remember { mutableStateOf(false) }
   var pcDesktopModeOverride by remember { mutableStateOf<Boolean?>(null) }
@@ -502,13 +491,9 @@ private fun AurixMainShell(
   val developerModeEnabled by viewModel.developerModeEnabled.collectAsStateWithLifecycle()
   val widgetCustomizerConfig by viewModel.widgetCustomizerConfig.collectAsStateWithLifecycle()
   val orbiThemeId by viewModel.orbiCompanionTheme.collectAsStateWithLifecycle()
-  val standbyVinylStyle by viewModel.standbyVinylStyle.collectAsStateWithLifecycle()
-  val standbyClockStyleId by viewModel.standbyClockStyle.collectAsStateWithLifecycle()
-  val standbyUse24h by viewModel.standbyUse24h.collectAsStateWithLifecycle()
-  val standbyMoodId by viewModel.standbyMood.collectAsStateWithLifecycle()
-  val standbyLayoutId by viewModel.standbyLayout.collectAsStateWithLifecycle()
-  val standbyGyroEnabled by viewModel.standbyGyroEnabled.collectAsStateWithLifecycle()
-  val standbyAutoLaunch by viewModel.standbyAutoLaunch.collectAsStateWithLifecycle()
+  val autoMusicEnabled by viewModel.autoMusicEnabled.collectAsStateWithLifecycle()
+  val autoMusicStatus by viewModel.autoMusicStatus.collectAsStateWithLifecycle()
+  val isGeneratingAutoQueue by viewModel.isGeneratingAutoQueue.collectAsStateWithLifecycle()
   val widgetStyleId by viewModel.widgetStyle.collectAsStateWithLifecycle()
   val nowPlayingWidgetStyleId by viewModel.nowPlayingWidgetStyle.collectAsStateWithLifecycle()
   val widgetMatchSystemTheme by viewModel.widgetMatchSystemTheme.collectAsStateWithLifecycle()
@@ -518,84 +503,9 @@ private fun AurixMainShell(
   val floatingMiniLyricsEnabled by viewModel.floatingMiniLyricsEnabled.collectAsStateWithLifecycle()
   val autoLibraryCleanerEnabled by viewModel.autoLibraryCleanerEnabled.collectAsStateWithLifecycle()
   val playerSkinId by viewModel.playerSkin.collectAsStateWithLifecycle()
-  val activeStandbyClockStyle = remember(standbyClockStyleId) { StandbyClockStyle.fromId(standbyClockStyleId) }
-  val activeStandbyMood = remember(standbyMoodId) { StandbyColorMood.fromId(standbyMoodId) }
-  val activeStandbyLayout = remember(standbyLayoutId) { StandbyLayout.fromId(standbyLayoutId) }
   val activeWidgetStyle = remember(widgetStyleId) { com.example.widget.WidgetStyle.fromId(widgetStyleId) }
   val activeNowPlayingWidgetStyle = remember(nowPlayingWidgetStyleId) {
     com.example.widget.NowPlayingWidgetStyle.fromId(nowPlayingWidgetStyleId)
-  }
-
-  // Auto-open Standby Mode when charging in landscape or propped up (optional setting, default off)
-  val currentConfig = LocalConfiguration.current
-  val isDeviceLandscape = currentConfig.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-  var isDeviceCharging by remember { mutableStateOf(false) }
-  var isDeviceProppedUp by remember { mutableStateOf(false) }
-  var autoStandbyDismissedForSession by remember { mutableStateOf(false) }
-
-  DisposableEffect(context, standbyAutoLaunch) {
-    if (!standbyAutoLaunch) {
-      return@DisposableEffect onDispose {}
-    }
-    fun checkBattery(intent: android.content.Intent?) {
-      if (intent == null) return
-      val status = intent.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1)
-      val chargingNow = status == android.os.BatteryManager.BATTERY_STATUS_CHARGING ||
-        status == android.os.BatteryManager.BATTERY_STATUS_FULL
-      if (!chargingNow) {
-        autoStandbyDismissedForSession = false
-      }
-      isDeviceCharging = chargingNow
-    }
-    val batteryReceiver = object : android.content.BroadcastReceiver() {
-      override fun onReceive(ctx: Context?, intent: android.content.Intent?) {
-        checkBattery(intent)
-      }
-    }
-    val initialIntent = runCatching {
-      context.registerReceiver(batteryReceiver, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
-    }.getOrNull()
-    checkBattery(initialIntent)
-
-    val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as? android.hardware.SensorManager
-    val accel = sensorManager?.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER)
-    val sensorListener = object : android.hardware.SensorEventListener {
-      override fun onSensorChanged(event: android.hardware.SensorEvent?) {
-        if (event == null) return
-        val gx = event.values.getOrNull(0) ?: 0f
-        val gy = event.values.getOrNull(1) ?: 0f
-        val gz = event.values.getOrNull(2) ?: 0f
-        val xyMag = kotlin.math.sqrt((gx * gx + gy * gy).toDouble()).toFloat()
-        // Phone is propped up on a desk stand when upright tilt (xyMag) is significant and not laying flat (gz < 8.2)
-        val propped = xyMag > 3.6f && kotlin.math.abs(gz) < 8.2f
-        isDeviceProppedUp = propped
-      }
-      override fun onAccuracyChanged(sensor: android.hardware.Sensor?, accuracy: Int) = Unit
-    }
-    if (accel != null) {
-      runCatching {
-        sensorManager.registerListener(sensorListener, accel, android.hardware.SensorManager.SENSOR_DELAY_NORMAL)
-      }
-    }
-
-    onDispose {
-      runCatching { context.unregisterReceiver(batteryReceiver) }
-      runCatching { sensorManager?.unregisterListener(sensorListener) }
-    }
-  }
-
-  LaunchedEffect(standbyAutoLaunch, isDeviceCharging, isDeviceLandscape, isDeviceProppedUp) {
-    if (
-      standbyAutoLaunch &&
-      isDeviceCharging &&
-      (isDeviceLandscape || isDeviceProppedUp) &&
-      !autoStandbyDismissedForSession &&
-      !showAmbientStandby
-    ) {
-      showAmbientStandby = true
-    } else if (!isDeviceCharging || (!isDeviceLandscape && !isDeviceProppedUp)) {
-      autoStandbyDismissedForSession = false
-    }
   }
   val allCustomLyrics by viewModel.allCustomLyrics.collectAsStateWithLifecycle()
   val customLyricsDraftCount by viewModel.customLyricsDraftCount.collectAsStateWithLifecycle()
@@ -701,10 +611,6 @@ private fun AurixMainShell(
       }
       "search_link_import" -> {
         currentScreen = Screen.Search
-        showNowPlaying = false
-      }
-      "gym_mode" -> {
-        showGymMode = true
         showNowPlaying = false
       }
       else -> {
@@ -1002,6 +908,27 @@ private fun AurixMainShell(
                 viewModel.setAccentColor(preset.accentHex)
                 viewModel.setPlayerSkin(preset.playerSkinId)
               },
+              positionFlow = viewModel.currentPosition,
+              durationMs = durationMs,
+              autoMusicEnabled = autoMusicEnabled,
+              autoMusicStatus = autoMusicStatus,
+              isGeneratingAutoQueue = isGeneratingAutoQueue,
+              queueRemainingCount = remember(queue, currentSong?.id) {
+                val idx = queue.indexOfFirst { it.id == currentSong?.id }
+                if (idx >= 0) (queue.size - 1 - idx).coerceAtLeast(0) else queue.size
+              },
+              similarTracks = remember(currentSong?.id, recentlyPlayed.firstOrNull()?.id) {
+                val seed = currentSong ?: recentlyPlayed.firstOrNull()
+                if (seed != null) viewModel.getSimilarSongs(seed) else emptyList()
+              },
+              onPlayPause = { viewModel.togglePlayPause() },
+              onNextTrack = { viewModel.nextTrack() },
+              onSeekTo = { targetMs -> viewModel.seekTo(targetMs) },
+              onOpenNowPlaying = {
+                if (currentSong != null) showNowPlaying = true
+              },
+              onToggleAutoMusic = { viewModel.setAutoMusicEnabled(it) },
+              onGenerateContinuousQueue = { viewModel.generateContinuousMusicQueue() },
               onSongClick = { song, queue -> viewModel.playSong(song, queue) },
               onFavoriteClick = { viewModel.toggleFavorite(it) }
             )
@@ -1508,9 +1435,10 @@ private fun AurixMainShell(
               dynamicAlbumTheme = dynamicAlbumTheme,
               albumDynamicPalette = albumDynamicPalette,
               onOpenWidgetCustomizer = { showWidgetCustomizer = true },
-              onOpenStandby = { showAmbientStandby = true },
-              onOpenDrivingMode = { showDrivingMode = true },
-              onOpenGymMode = { showGymMode = true },
+              isDesktopMode = isPcDesktopMode,
+              onToggleDesktopMode = { pcDesktopModeOverride = !isPcDesktopMode },
+              autoMusicEnabled = autoMusicEnabled,
+              onAutoMusicEnabledChanged = { viewModel.setAutoMusicEnabled(it) },
               onOpenDownloads = { showDownloadQueueSheet = true },
               onOpenMonthlyRecap = { showMonthlyRecapStory = true },
               onOpenCurrentSongLyricsEditor = {
@@ -1572,6 +1500,18 @@ private fun AurixMainShell(
             glassThemeId = navGlassTheme,
             glassBlurPx = navGlassBlur,
             reducedMotion = reducedMotion,
+            queue = queue,
+            recommendedSongs = remember(smartRecommendations, trendingTracks, popularYoutubeSongs) {
+              (smartRecommendations.map { it.song } + trendingTracks.map { it.song } + popularYoutubeSongs)
+                .distinctBy { it.id }
+                .take(15)
+            },
+            autoMusicEnabled = autoMusicEnabled,
+            autoMusicStatus = autoMusicStatus,
+            isGeneratingAutoQueue = isGeneratingAutoQueue,
+            onToggleAutoMusic = { viewModel.setAutoMusicEnabled(it) },
+            onGenerateContinuousQueue = { viewModel.generateContinuousMusicQueue() },
+            onSelectQueueSong = { song, list -> viewModel.playSong(song, list) },
             onPlayPause = { viewModel.togglePlayPause() },
             onNext = { viewModel.nextTrack() },
             onPrevious = { viewModel.previousTrack() },
@@ -1585,7 +1525,6 @@ private fun AurixMainShell(
               }
             },
             onOpenEqualizer = { showEqualizerFromIsland = true },
-            onOpenStandby = { showAmbientStandby = true },
             onExitPcMode = { pcDesktopModeOverride = false },
             onCenterStagePaddingChanged = { pcStagePadding = it }
           )
@@ -1647,24 +1586,6 @@ private fun AurixMainShell(
               .padding(bottom = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally
           ) {
-            FloatingGymWorkoutHudPill(
-              gymState = gymWorkoutState,
-              accentColor = MaterialTheme.colorScheme.primary,
-              onOpenGymMode = { showGymMode = true },
-              onToggleSetOrRest = {
-                if (gymWorkoutState.isRestTimerRunning) {
-                  com.example.playback.GymWorkoutController.skipRestAndStartNextSet(context)
-                } else {
-                  com.example.playback.GymWorkoutController.startRestInterval(context = context)
-                }
-              },
-              onTriggerPrDrop = {
-                com.example.playback.GymWorkoutController.triggerPrDropMode(context)
-              },
-              onLaunchPartnerGymApp = {
-                com.example.playback.GymWorkoutController.launchPartnerGymApp(context)
-              }
-            )
             val showTopFloatingMiniPlayer = currentSong != null
 
             // Pure GPU-composited slide-up + scale-in (no expandVertically/shrinkVertically layout thrash at 120Hz)
@@ -1871,8 +1792,6 @@ private fun AurixMainShell(
             lyricsAnimationStyle = appLyricsAnimStyle,
             developerModeEnabled = developerModeEnabled,
             onOpenLyricsEditor = { showCustomLyricsEditor = true },
-            onOpenStandby = { showAmbientStandby = true },
-            onOpenDrivingMode = { showDrivingMode = true },
             onEditTrackInfo = { target -> editingTrackInfoSong = target },
             orbiMood = effectiveOrbiMood,
             orbiTheme = activeOrbiTheme,
@@ -1896,9 +1815,7 @@ private fun AurixMainShell(
         floatingMiniLyricsEnabled &&
         currentSong != null &&
         !isNowPlayingOpen &&
-        !showAmbientStandby &&
-        !showMonthlyRecapStory &&
-        !showDrivingMode
+        !showMonthlyRecapStory
       ) {
         FloatingMiniLyricsOverlay(
           visible = true,
@@ -1921,7 +1838,7 @@ private fun AurixMainShell(
       }
 
       // AURIX Dynamic Island Live Capsule (Bluetooth/Wired Headphones, Song Downloads & App Updates)
-      if (launchSplashDismissed && !showAmbientStandby && !showMonthlyRecapStory && !showDrivingMode) {
+      if (launchSplashDismissed && !showMonthlyRecapStory) {
         AurixDynamicIslandOverlay(
           audioOutputInfo = audioOutputInfo,
           equalizerState = equalizerState,
@@ -2002,61 +1919,6 @@ private fun AurixMainShell(
             currentScreen = Screen.Insights
           },
           onDismiss = { showOrbiCompanionSheet = false }
-        )
-      }
-
-      if (showAmbientStandby) {
-        val standbySpectrum by viewModel.spectrumBars.collectAsStateWithLifecycle()
-        val matchedStandbyAlbum = remember(currentSong?.id, currentSong?.album, libraryAlbums) {
-          val target = currentSong
-          if (target == null) null
-          else {
-            libraryAlbums.firstOrNull { album ->
-              album.tracks.any { it.id == target.id } ||
-                (target.album.isNotBlank() && album.title.equals(target.album, ignoreCase = true))
-            }
-          }
-        }
-        AmbientStandbyScreen(
-          song = currentSong,
-          isPlaying = isPlaying,
-          positionProvider = { viewModel.getLivePlaybackPositionMs() },
-          durationMs = durationMs,
-          albumTitleOverride = matchedStandbyAlbum?.title?.takeIf { it.isNotBlank() } ?: currentSong?.album,
-          customAlbumCoverUrl = matchedStandbyAlbum?.coverUrl,
-          lyricsResult = lyrics,
-          lyricOffsetMs = lyricOffsetMs,
-          spectrumBars = standbySpectrum,
-          vinylStyle = standbyVinylStyle,
-          reducedMotion = reducedMotion,
-          clockStyle = activeStandbyClockStyle,
-          use24h = standbyUse24h,
-          colorMood = activeStandbyMood,
-          layout = activeStandbyLayout,
-          gyroEnabled = standbyGyroEnabled,
-          orbiMood = effectiveOrbiMood,
-          orbiTheme = activeOrbiTheme,
-          khmerLyricsFont = khmerLyricsFont,
-          onSelectClockStyle = { style -> viewModel.setStandbyClockStyle(style.id) },
-          onToggleUse24h = { use24 -> viewModel.setStandbyUse24h(use24) },
-          onSelectColorMood = { mood -> viewModel.setStandbyMood(mood.id) },
-          onSelectLayout = { newLayout -> viewModel.setStandbyLayout(newLayout.id) },
-          onToggleGyroEnabled = { enabled -> viewModel.setStandbyGyroEnabled(enabled) },
-          onToggleVinylStyle = { isVinyl -> viewModel.setStandbyVinylStyle(isVinyl) },
-          sleepMinutes = sleepMinutes,
-          sleepEndOfTrack = sleepEndOfTrack,
-          sleepRemainingSeconds = sleepRemainingSeconds,
-          onSetSleepMinutes = { viewModel.setSleepTimerMinutes(it) },
-          onSetSleepEndOfTrack = { viewModel.setSleepEndOfTrack() },
-          onCancelSleepTimer = { viewModel.cancelSleepTimer() },
-          onSeek = { targetMs -> viewModel.seekTo(targetMs) },
-          onPlayPause = { viewModel.togglePlayPause() },
-          onNext = { viewModel.nextTrack() },
-          onPrevious = { viewModel.previousTrack() },
-          onClose = {
-            autoStandbyDismissedForSession = true
-            showAmbientStandby = false
-          }
         )
       }
 
@@ -2160,7 +2022,6 @@ private fun AurixMainShell(
           },
           onPlayNext = { viewModel.playNext(detailTarget) },
           onAddToQueue = { viewModel.addToQueue(detailTarget) },
-          onOpenDrivingMode = { showDrivingMode = true },
           onEditTrackInfo = { editingTrackInfoSong = detailTarget }
         )
       }
@@ -2237,89 +2098,6 @@ private fun AurixMainShell(
           accentColor = MaterialTheme.colorScheme.primary,
           reducedMotion = reducedMotion,
           onClose = { showMonthlyRecapStory = false }
-        )
-      }
-
-      if (showDrivingMode) {
-        DrivingModeScreen(
-          song = currentSong,
-          isPlaying = isPlaying,
-          isShuffle = shuffleEnabled,
-          djAutoMixEnabled = crossfadeSettings.djAutoMixEnabled,
-          audioOutputInfo = audioOutputInfo,
-          lyricsResult = lyrics,
-          positionProvider = { viewModel.getLivePlaybackPositionMs() },
-          lyricOffsetMs = lyricOffsetMs,
-          accentColor = MaterialTheme.colorScheme.primary,
-          onPlayPause = { viewModel.togglePlayPause() },
-          onNext = { viewModel.nextTrack() },
-          onPrevious = { viewModel.previousTrack() },
-          onToggleFavorite = { currentSong?.let { viewModel.toggleFavorite(it) } },
-          onToggleShuffle = { viewModel.toggleShuffle() },
-          onToggleDjAutoMix = { viewModel.setDjAutoMixEnabled(!crossfadeSettings.djAutoMixEnabled) },
-          onClose = { showDrivingMode = false }
-        )
-      }
-
-      if (showGymMode) {
-        GymModeScreen(
-          gymState = gymWorkoutState,
-          installedGymApps = installedGymApps,
-          song = currentSong,
-          isPlaying = isPlaying,
-          audioOutputInfo = audioOutputInfo,
-          accentColor = MaterialTheme.colorScheme.primary,
-          onStartWorkout = {
-            com.example.playback.GymWorkoutController.startWorkoutSession()
-            if (!isPlaying && currentSong != null) {
-              viewModel.togglePlayPause()
-            }
-          },
-          onStopWorkout = { com.example.playback.GymWorkoutController.stopWorkoutSession() },
-          onStartActiveSet = { com.example.playback.GymWorkoutController.startActiveSet(context, advanceSetCounter = true) },
-          onStartRestInterval = { sec -> com.example.playback.GymWorkoutController.startRestInterval(sec, context) },
-          onSkipRestAndStartNextSet = { com.example.playback.GymWorkoutController.skipRestAndStartNextSet(context) },
-          onAdjustRestSeconds = { delta -> com.example.playback.GymWorkoutController.adjustRestTimerSeconds(delta) },
-          onSelectRestPresetSeconds = { sec -> com.example.playback.GymWorkoutController.setRestPresetSeconds(sec) },
-          onTriggerPrDrop = {
-            com.example.playback.GymWorkoutController.triggerPrDropMode(context)
-            if (!isPlaying && currentSong != null) {
-              viewModel.togglePlayPause()
-            }
-          },
-          onSelectEnergyProfile = { profile ->
-            com.example.playback.GymWorkoutController.selectEnergyProfile(profile)
-            viewModel.setPlaybackSpeed(profile.recommendedSpeed)
-          },
-          onSelectPartnerGymApp = { pkg, name ->
-            com.example.playback.GymWorkoutController.selectPartnerGymApp(pkg, name)
-          },
-          onSetCustomPartnerPackage = { pkg ->
-            com.example.playback.GymWorkoutController.setCustomPartnerPackage(pkg)
-          },
-          onLaunchPartnerGymApp = {
-            val launched = com.example.playback.GymWorkoutController.launchPartnerGymApp(context)
-            if (!launched) {
-              android.widget.Toast.makeText(
-                context,
-                "App not installed on this device yet — enter your gym app's Android package name or use the Bridge API.",
-                android.widget.Toast.LENGTH_SHORT
-              ).show()
-            }
-          },
-          onToggleAutoDuckDuringRest = { com.example.playback.GymWorkoutController.setAutoDuckMusicDuringRest(it) },
-          onToggleAutoEquipGymEq = { com.example.playback.GymWorkoutController.setAutoEquipGymEq(it) },
-          onQuickPlayGymMix = { query ->
-            showGymMode = false
-            currentScreen = Screen.Search
-            viewModel.setSearchMode("youtube_search")
-            viewModel.search(query, immediate = true)
-          },
-          onPlayPause = { viewModel.togglePlayPause() },
-          onNext = { viewModel.nextTrack() },
-          onPrevious = { viewModel.previousTrack() },
-          onToggleFavorite = { currentSong?.let { viewModel.toggleFavorite(it) } },
-          onClose = { showGymMode = false }
         )
       }
 
@@ -2573,9 +2351,10 @@ private fun AurixSettingsScreenDestination(
   dynamicAlbumTheme: Boolean,
   albumDynamicPalette: com.example.ui.theme.AlbumDynamicPalette?,
   onOpenWidgetCustomizer: () -> Unit,
-  onOpenStandby: () -> Unit,
-  onOpenDrivingMode: () -> Unit,
-  onOpenGymMode: () -> Unit,
+  isDesktopMode: Boolean,
+  onToggleDesktopMode: () -> Unit,
+  autoMusicEnabled: Boolean,
+  onAutoMusicEnabledChanged: (Boolean) -> Unit,
   onOpenDownloads: () -> Unit,
   onOpenMonthlyRecap: () -> Unit,
   onOpenCurrentSongLyricsEditor: () -> Unit
@@ -2596,7 +2375,6 @@ private fun AurixSettingsScreenDestination(
   val widgetMatchSystemTheme by viewModel.widgetMatchSystemTheme.collectAsStateWithLifecycle()
   val widgetShowLikeButton by viewModel.widgetShowLikeButton.collectAsStateWithLifecycle()
   val widgetShowLyrics by viewModel.widgetShowLyrics.collectAsStateWithLifecycle()
-  val standbyAutoLaunch by viewModel.standbyAutoLaunch.collectAsStateWithLifecycle()
   val playerSkinId by viewModel.playerSkin.collectAsStateWithLifecycle()
 
   SettingsScreen(
@@ -2684,13 +2462,12 @@ private fun AurixSettingsScreenDestination(
     onWidgetShowLikeButtonChanged = { viewModel.setWidgetShowLikeButton(it) },
     onWidgetShowLyricsChanged = { viewModel.setWidgetShowLyrics(it) },
     onApplyGlassStyleToAll = { viewModel.applyGlassStyleToAllWidgets(it) },
-    onOpenStandby = onOpenStandby,
-    onOpenDrivingMode = onOpenDrivingMode,
-    onOpenGymMode = onOpenGymMode,
+    isDesktopMode = isDesktopMode,
+    onToggleDesktopMode = onToggleDesktopMode,
+    autoMusicEnabled = autoMusicEnabled,
+    onAutoMusicEnabledChanged = onAutoMusicEnabledChanged,
     onOpenDownloads = onOpenDownloads,
     onOpenMonthlyRecap = onOpenMonthlyRecap,
-    standbyAutoLaunch = standbyAutoLaunch,
-    onStandbyAutoLaunchChanged = { viewModel.setStandbyAutoLaunch(it) },
     onUnlockDeveloperMode = { viewModel.unlockDeveloperMode() },
     onDeveloperModeEnabledChanged = { viewModel.setDeveloperModeEnabled(it) },
     onOpenCurrentSongLyricsEditor = onOpenCurrentSongLyricsEditor,

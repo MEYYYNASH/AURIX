@@ -285,20 +285,14 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
     .stateIn(viewModelScope, SharingStarted.Eagerly, true)
   val orbiCompanionTheme: StateFlow<String> = prefsManager.orbiCompanionTheme
     .stateIn(viewModelScope, SharingStarted.Eagerly, "aurora")
-  val standbyVinylStyle: StateFlow<Boolean> = prefsManager.standbyVinylStyle
+  val autoMusicEnabled: StateFlow<Boolean> = prefsManager.autoMusicEnabled
     .stateIn(viewModelScope, SharingStarted.Eagerly, true)
-  val standbyClockStyle: StateFlow<String> = prefsManager.standbyClockStyle
-    .stateIn(viewModelScope, SharingStarted.Eagerly, "thin")
-  val standbyUse24h: StateFlow<Boolean> = prefsManager.standbyUse24h
-    .stateIn(viewModelScope, SharingStarted.Eagerly, true)
-  val standbyMood: StateFlow<String> = prefsManager.standbyMood
-    .stateIn(viewModelScope, SharingStarted.Eagerly, com.example.ui.screens.StandbyColorMood.DEFAULT_ID)
-  val standbyLayout: StateFlow<String> = prefsManager.standbyLayout
-    .stateIn(viewModelScope, SharingStarted.Eagerly, com.example.ui.screens.StandbyLayout.DEFAULT_ID)
-  val standbyGyroEnabled: StateFlow<Boolean> = prefsManager.standbyGyroEnabled
-    .stateIn(viewModelScope, SharingStarted.Eagerly, true)
-  val standbyAutoLaunch: StateFlow<Boolean> = prefsManager.standbyAutoLaunch
-    .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+  private val _autoMusicStatus = MutableStateFlow("Continuous smart queue ready")
+  val autoMusicStatus: StateFlow<String> = _autoMusicStatus.asStateFlow()
+  private val _isGeneratingAutoQueue = MutableStateFlow(false)
+  val isGeneratingAutoQueue: StateFlow<Boolean> = _isGeneratingAutoQueue.asStateFlow()
+  private val sessionRecentTrackIds = ArrayDeque<String>()
+  private var autoQueueOnlineJob: Job? = null
   val widgetStyle: StateFlow<String> = prefsManager.widgetStyle
     .stateIn(viewModelScope, SharingStarted.Eagerly, com.example.widget.WidgetStyle.DEFAULT_ID)
   val nowPlayingWidgetStyle: StateFlow<String> = prefsManager.nowPlayingWidgetStyle
@@ -1853,13 +1847,6 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
   fun handleNotificationIntent(intent: Intent?) {
     if (intent == null) return
     try {
-      if (com.example.playback.GymWorkoutController.handleExternalGymIntent(getApplication(), intent)) {
-        _pendingNotificationNav.value = NotificationNavTarget(
-          screenRoute = "gym_mode",
-          libraryTab = 0
-        )
-        return
-      }
       if (intent.action == Intent.ACTION_SEND && intent.type == "text/plain") {
         val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
         if (sharedText.isNotBlank()) {
@@ -3874,6 +3861,8 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
 
     val resolvedQueue = if (newQueue.any { it.id == song.id }) newQueue else listOf(song) + newQueue
     _queue.value = resolvedQueue
+    recordSessionPlayedTrack(song)
+    replenishAutoMusicQueueIfNeeded(seedSong = song)
 
     if (isUnresolvedYoutubeWatchUrl(song)) {
       playResolveJob?.cancel()
@@ -3900,7 +3889,7 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
             durationSeconds = resolvedDur,
             fullDurationSeconds = resolvedDur
           )
-          val updatedQueue = resolvedQueue.map { if (it.id == resolvedSong.id) resolvedSong else it }
+          val updatedQueue = _queue.value.map { if (it.id == resolvedSong.id) resolvedSong else it }
           _queue.value = updatedQueue
           _resolvingSongId.value = null
           retriedPlaybackIds.remove(resolvedSong.id)
@@ -3937,9 +3926,128 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     try {
-      startQueueOnController(controller, song, resolvedQueue)
+      startQueueOnController(controller, song, _queue.value.ifEmpty { resolvedQueue })
     } catch (t: Throwable) {
       reportError("Playback Error", t, "Unable to play \"${song.title}\".")
+    }
+  }
+
+  private fun recordSessionPlayedTrack(song: Song) {
+    sessionRecentTrackIds.remove(song.id)
+    sessionRecentTrackIds.addLast(song.id)
+    while (sessionRecentTrackIds.size > 30) {
+      sessionRecentTrackIds.removeFirst()
+    }
+  }
+
+  private fun buildAutoMusicCandidatePool(): List<Song> {
+    return (
+      catalogTracks.value +
+      popularYoutubeSongs.value +
+      smartRecommendations.value.map { it.song } +
+      trendingTracks.value.map { it.song } +
+      favorites.value +
+      localSongs.value
+    ).distinctBy { it.id }
+  }
+
+  private fun replenishAutoMusicQueueIfNeeded(seedSong: Song?) {
+    if (!autoMusicEnabled.value) return
+    val q = _queue.value
+    val curIdx = q.indexOfFirst { it.id == seedSong?.id }.coerceAtLeast(0)
+    val remainingAfterCurrent = if (q.isEmpty()) 0 else (q.size - 1 - curIdx).coerceAtLeast(0)
+    if (remainingAfterCurrent >= 3) return
+
+    val plan = AutoMusicQueueEngine.generateContinuousQueue(
+      seedSong = seedSong,
+      currentQueue = q,
+      candidatePool = buildAutoMusicCandidatePool(),
+      recentTrackIds = sessionRecentTrackIds,
+      recentSongs = recentlyPlayed.value,
+      favoriteIds = favoriteIds.value,
+      desiredAdditions = 6
+    )
+    if (plan.addedTracks.isNotEmpty()) {
+      _queue.value = q + plan.addedTracks
+      _autoMusicStatus.value = plan.reasonSummary
+    }
+    if (plan.needsOnlineDiscovery) {
+      fetchOnlineAutoMusicTracks(seedSong = seedSong, playFirstIfIdle = false)
+    }
+  }
+
+  fun generateContinuousMusicQueue(seedSong: Song? = _rawCurrentSong.value, playImmediately: Boolean = false) {
+    val activeSeed = seedSong ?: _rawCurrentSong.value ?: recentlyPlayed.value.firstOrNull()
+    val currentQueue = _queue.value
+    val keptPrefix = if (activeSeed != null && !playImmediately) {
+      val idx = currentQueue.indexOfFirst { it.id == activeSeed.id }
+      if (idx >= 0) currentQueue.take(idx + 1) else listOf(activeSeed)
+    } else {
+      activeSeed?.let { listOf(it) } ?: emptyList()
+    }
+
+    val plan = AutoMusicQueueEngine.generateContinuousQueue(
+      seedSong = activeSeed,
+      currentQueue = keptPrefix,
+      candidatePool = buildAutoMusicCandidatePool(),
+      recentTrackIds = sessionRecentTrackIds,
+      recentSongs = recentlyPlayed.value,
+      favoriteIds = favoriteIds.value,
+      desiredAdditions = 10
+    )
+
+    val newQueue = (keptPrefix + plan.addedTracks).distinctBy { it.id }
+    if (newQueue.isNotEmpty()) {
+      _queue.value = newQueue
+      _autoMusicStatus.value = plan.reasonSummary
+      if (playImmediately || _rawCurrentSong.value == null) {
+        val startTrack = plan.addedTracks.firstOrNull() ?: newQueue.first()
+        playSong(startTrack, newQueue)
+      }
+    }
+
+    if (plan.needsOnlineDiscovery || plan.addedTracks.size < 4) {
+      fetchOnlineAutoMusicTracks(seedSong = activeSeed, playFirstIfIdle = _rawCurrentSong.value == null)
+    } else {
+      runCatching {
+        Toast.makeText(getApplication(), plan.reasonSummary, Toast.LENGTH_SHORT).show()
+      }
+    }
+  }
+
+  private fun fetchOnlineAutoMusicTracks(seedSong: Song?, playFirstIfIdle: Boolean) {
+    if (autoQueueOnlineJob?.isActive == true) return
+    autoQueueOnlineJob = viewModelScope.launch {
+      _isGeneratingAutoQueue.value = true
+      try {
+        val query = AutoMusicQueueEngine.buildOnlineDiscoveryQuery(seedSong, recentlyPlayed.value)
+        val rawItems = runCatching { YoutubeExtractor.searchSongs(query = query, limit = 16) }.getOrNull().orEmpty()
+        val discovered = rawItems.mapNotNull { item ->
+          runCatching { mapYoutubeSearchItem(item = item, sourceTag = "YouTube") }.getOrNull()
+        }
+        if (discovered.isNotEmpty()) {
+          val q = _queue.value
+          val plan = AutoMusicQueueEngine.generateContinuousQueue(
+            seedSong = seedSong,
+            currentQueue = q,
+            candidatePool = discovered,
+            recentTrackIds = sessionRecentTrackIds,
+            recentSongs = recentlyPlayed.value,
+            favoriteIds = favoriteIds.value,
+            desiredAdditions = 8
+          )
+          if (plan.addedTracks.isNotEmpty()) {
+            val merged = (q + plan.addedTracks).distinctBy { it.id }
+            _queue.value = merged
+            _autoMusicStatus.value = "Discovered ${plan.addedTracks.size} similar tracks online · No repeats"
+            if (playFirstIfIdle && _rawCurrentSong.value == null) {
+              playSong(plan.addedTracks.first(), merged)
+            }
+          }
+        }
+      } finally {
+        _isGeneratingAutoQueue.value = false
+      }
     }
   }
 
@@ -3955,6 +4063,10 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
         } else if (pct >= 0.78f) {
           recordActiveSessionOutcome(skipped = false)
         }
+      }
+
+      if (autoMusicEnabled.value && current != null) {
+        replenishAutoMusicQueueIfNeeded(seedSong = current)
       }
 
       val q = _queue.value.ifEmpty { catalogTracks.value }
@@ -3977,24 +4089,52 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
 
       val curIdx = q.indexOfFirst { it.id == current?.id }.coerceAtLeast(0)
       val nextQueueSong = if (_shuffleEnabled.value && q.size > 1) {
-        q[q.indices.filter { it != curIdx }.random()]
+        val nonRecentIndices = q.indices.filter { idx -> idx != curIdx && q[idx].id !in sessionRecentTrackIds }
+        val pickIdx = (nonRecentIndices.ifEmpty { q.indices.filter { it != curIdx } }).random()
+        q[pickIdx]
       } else {
         q.getOrNull(curIdx + 1)
       }
-      if (nextQueueSong != null && isUnresolvedYoutubeWatchUrl(nextQueueSong)) {
+
+      if (nextQueueSong != null) {
+        if (isUnresolvedYoutubeWatchUrl(nextQueueSong)) {
+          playSong(nextQueueSong, q)
+          return
+        }
+        val controller = mediaController
+        if (controller != null && controller.hasNextMediaItem() && !_shuffleEnabled.value) {
+          recordSessionPlayedTrack(nextQueueSong)
+          controller.seekToNextMediaItem()
+          if (controller.playbackState == Player.STATE_IDLE) {
+            controller.prepare()
+          }
+          controller.play()
+          replenishAutoMusicQueueIfNeeded(seedSong = nextQueueSong)
+          return
+        }
         playSong(nextQueueSong, q)
         return
       }
 
-      val controller = mediaController
-      if (controller != null && controller.hasNextMediaItem()) {
-        controller.seekToNextMediaItem()
-        if (controller.playbackState == Player.STATE_IDLE) {
-          controller.prepare()
+      // Queue reached the end: Auto Music discovers & plays a fresh similar non-repeating song
+      if (autoMusicEnabled.value) {
+        val autoPick = AutoMusicQueueEngine.pickNextTrack(
+          currentSong = current,
+          currentQueue = q,
+          candidatePool = buildAutoMusicCandidatePool(),
+          recentTrackIds = sessionRecentTrackIds,
+          recentSongs = recentlyPlayed.value,
+          favoriteIds = favoriteIds.value
+        )
+        if (autoPick != null) {
+          val extended = q + autoPick
+          _autoMusicStatus.value = "Auto-playing similar track: ${autoPick.title}"
+          playSong(autoPick, extended)
+          return
         }
-        controller.play()
-        return
+        fetchOnlineAutoMusicTracks(seedSong = current, playFirstIfIdle = false)
       }
+
       if (q.isEmpty()) return
       val nextIdx = if (_shuffleEnabled.value && q.size > 1) {
         q.indices.filter { it != curIdx }.random()
@@ -6007,13 +6147,19 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
   fun setAutoCleanYoutubeTitles(enabled: Boolean) { safeLaunch(notifyUser = false) { prefsManager.setAutoCleanYoutubeTitles(enabled) } }
   fun setNowPlayingVisualizerEnabled(enabled: Boolean) { safeLaunch(notifyUser = false) { prefsManager.setNowPlayingVisualizerEnabled(enabled) } }
   fun setOrbiCompanionTheme(themeId: String) { safeLaunch(notifyUser = false) { prefsManager.setOrbiCompanionTheme(themeId) } }
-  fun setStandbyVinylStyle(isVinyl: Boolean) { safeLaunch(notifyUser = false) { prefsManager.setStandbyVinylStyle(isVinyl) } }
-  fun setStandbyClockStyle(styleId: String) { safeLaunch(notifyUser = false) { prefsManager.setStandbyClockStyle(styleId) } }
-  fun setStandbyUse24h(use24h: Boolean) { safeLaunch(notifyUser = false) { prefsManager.setStandbyUse24h(use24h) } }
-  fun setStandbyMood(moodId: String) { safeLaunch(notifyUser = false) { prefsManager.setStandbyMood(moodId) } }
-  fun setStandbyLayout(layoutId: String) { safeLaunch(notifyUser = false) { prefsManager.setStandbyLayout(layoutId) } }
-  fun setStandbyGyroEnabled(enabled: Boolean) { safeLaunch(notifyUser = false) { prefsManager.setStandbyGyroEnabled(enabled) } }
-  fun setStandbyAutoLaunch(enabled: Boolean) { safeLaunch(notifyUser = false) { prefsManager.setStandbyAutoLaunch(enabled) } }
+  fun setAutoMusicEnabled(enabled: Boolean) {
+    safeLaunch(notifyUser = false) {
+      prefsManager.setAutoMusicEnabled(enabled)
+      _autoMusicStatus.value = if (enabled) {
+        "Auto Music active · Similar tracks, no repeats"
+      } else {
+        "Auto Music paused · Manual queue only"
+      }
+      if (enabled) {
+        replenishAutoMusicQueueIfNeeded(seedSong = _rawCurrentSong.value)
+      }
+    }
+  }
   fun setWidgetStyle(styleId: String) {
     safeLaunch(notifyUser = false) {
       val normalized = com.example.widget.WidgetStyle.fromId(styleId).id

@@ -618,37 +618,7 @@ class CrashFixStabilityTest {
 
   @Test
   fun standbyModeAndUpdateDownloadError_workDeterministically() {
-    // 10 Standby clock styles + 5 color moods + Khmer date & 12h/24h clock parts
-    assertEquals(10, com.example.ui.screens.StandbyClockStyle.entries.size)
-    assertEquals(
-      com.example.ui.screens.StandbyClockStyle.MINECRAFT,
-      com.example.ui.screens.StandbyClockStyle.fromId("minecraft")
-    )
-    assertEquals(
-      com.example.ui.screens.StandbyClockStyle.ROUND,
-      com.example.ui.screens.StandbyClockStyle.fromId("round")
-    )
-    assertEquals(5, com.example.ui.screens.StandbyColorMood.entries.size)
-    assertEquals("mint", com.example.ui.screens.StandbyColorMood.DEFAULT_ID)
-    assertEquals(
-      com.example.ui.screens.StandbyColorMood.MINT,
-      com.example.ui.screens.StandbyColorMood.fromId(null)
-    )
-    assertEquals(
-      com.example.ui.screens.StandbyColorMood.AUTO,
-      com.example.ui.screens.StandbyColorMood.fromId("auto")
-    )
-    assertEquals(
-      com.example.ui.screens.StandbyColorMood.LOFI,
-      com.example.ui.screens.StandbyColorMood.fromId("lofi")
-    )
-    assertEquals(3, com.example.ui.screens.StandbyLayout.entries.size)
-    assertEquals(com.example.ui.screens.StandbyLayout.SPLIT, com.example.ui.screens.StandbyLayout.fromId(null))
-    assertEquals(com.example.ui.screens.StandbyLayout.POSTER, com.example.ui.screens.StandbyLayout.fromId("poster"))
-    assertEquals(com.example.ui.screens.StandbyLayout.LYRICS, com.example.ui.screens.StandbyLayout.fromId("lyrics"))
-    assertEquals("standby_layout", com.example.data.PreferencesManager.STANDBY_LAYOUT.name)
-    val khmerDate = com.example.ui.screens.formatKhmerStandbyDate(1763942400000L)
-    assertTrue("Khmer date chip should contain Khmer weekday prefix", khmerDate.contains("ថ្ងៃ"))
+    assertEquals("auto_music_enabled", com.example.data.PreferencesManager.AUTO_MUSIC_ENABLED.name)
 
     // UpdateDownloadErrorKind, 30s cooldown on HTTP 404 & release-pinned checksum URL derivation
     val installed = com.example.data.InstalledAppInfo("com.aurix.music", "2.3.1", 20301L, emptySet())
@@ -1766,10 +1736,8 @@ class CrashFixStabilityTest {
       if (java.io.File(dir, "src/main/java").exists()) dir else java.io.File(dir, "app")
     }
     val settingsSrc = java.io.File(projectRoot, "src/main/java/com/example/ui/screens/SettingsScreen.kt").readText()
-    val drivingSrc = java.io.File(projectRoot, "src/main/java/com/example/ui/screens/DrivingModeScreen.kt").readText()
     val manifestSrc = java.io.File(projectRoot, "src/main/AndroidManifest.xml").readText()
     assertTrue("SettingsScreen must include live search bar", settingsSrc.contains("settings_search_input"))
-    assertTrue("DrivingModeScreen must keep screen awake and support BackHandler", drivingSrc.contains("FLAG_KEEP_SCREEN_ON") && drivingSrc.contains("BackHandler"))
     assertFalse("Must NOT declare BLUETOOTH_CONNECT permission", manifestSrc.contains("BLUETOOTH_CONNECT"))
 
     // 6. Release 2.4.5: Media3 Session lockscreen controls, Bluetooth & wired headphones output, and Dynamic Island

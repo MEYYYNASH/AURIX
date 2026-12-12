@@ -626,14 +626,6 @@ class PlaybackService : MediaSessionService() {
   }
 
   private fun startCrossfadeMonitor() {
-    serviceScope.launch {
-      GymWorkoutController.gymVolumeMultiplier.collect { targetMult ->
-        val player = mainPlayer ?: return@collect
-        if (!isCrossfadingNow) {
-          runCatching { player.volume = targetMult.coerceIn(0.15f, 1.0f) }
-        }
-      }
-    }
     monitorJob?.cancel()
     monitorJob = serviceScope.launch {
       while (isActive) {

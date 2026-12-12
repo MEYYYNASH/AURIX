@@ -167,13 +167,12 @@ fun SettingsScreen(
   onWidgetShowLikeButtonChanged: (Boolean) -> Unit = {},
   onWidgetShowLyricsChanged: (Boolean) -> Unit = {},
   onApplyGlassStyleToAll: (com.example.widget.WidgetGlassStyle) -> Unit = {},
-  onOpenStandby: () -> Unit = {},
-  onOpenDrivingMode: () -> Unit = {},
-  onOpenGymMode: () -> Unit = {},
+  isDesktopMode: Boolean = false,
+  onToggleDesktopMode: () -> Unit = {},
+  autoMusicEnabled: Boolean = true,
+  onAutoMusicEnabledChanged: (Boolean) -> Unit = {},
   onOpenDownloads: () -> Unit = {},
   onOpenMonthlyRecap: () -> Unit = {},
-  standbyAutoLaunch: Boolean = false,
-  onStandbyAutoLaunchChanged: (Boolean) -> Unit = {},
   onUnlockDeveloperMode: () -> Unit = {},
   onDeveloperModeEnabledChanged: (Boolean) -> Unit = {},
   onOpenCurrentSongLyricsEditor: () -> Unit = {},
@@ -224,12 +223,12 @@ fun SettingsScreen(
   val showAudioSection = matchesSection("audio pro eq equalizer bluetooth headphones speaker loudness normalization bass boost virtualizer crossfade dj visualizer navigation bar dynamic background blur dim glass motion youtube clean hidden blocked playback សំឡេង តុល្យភាព ប៊្លូធូស លំនឹង")
   val showLyricsSection = matchesSection("lyrics animation khmer font dangrek kantumruy koulen noto sync ទំនុកច្រៀង អក្សរ ខ្មែរ")
   val showWidgetsSection = matchesSection("widget home screen glass style now playing cover mini វិដ្ជិត")
-  val showStandbySection = matchesSection("standby clock charging bedside gyro sleep timer ម៉ោង គេង")
+  val showDesktopEngineSection = matchesSection("desktop studio pc mode widescreen auto music engine queue recommendations ម៉ាស៊ីន កុំព្យូទ័រ")
   val showLanguageSection = matchesSection("language english khmer locale ភាសា ខ្មែរ អង់គ្លេស")
   val showDeveloperSection = developerModeUnlocked && matchesSection("developer custom lyrics lrc editor debug កែ")
   val showAboutSection = matchesSection("about build version license aurix orbi mascot lab អំពី កំណែ")
   val anySectionVisible = showUpdateSection || showThemeSection || showAudioSection || showLyricsSection ||
-    showWidgetsSection || showStandbySection || showLanguageSection || showDeveloperSection || showAboutSection
+    showWidgetsSection || showDesktopEngineSection || showLanguageSection || showDeveloperSection || showAboutSection
 
   val isPresetAccent = remember(currentAccentHex) {
     accents.any { (hex, _) ->
@@ -351,8 +350,7 @@ fun SettingsScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
           ) {
             val quickItems = listOf(
-              Triple(Icons.Rounded.FitnessCenter, "Gym Mode", "settings_open_gym_mode" to onOpenGymMode),
-              Triple(Icons.Rounded.DirectionsCar, stringResource(id = R.string.settings_quick_driving), "settings_open_driving_mode" to onOpenDrivingMode),
+              Triple(Icons.Rounded.DesktopWindows, if (isDesktopMode) "Exit PC" else "Desktop", "settings_toggle_desktop_mode" to onToggleDesktopMode),
               Triple(Icons.Rounded.GraphicEq, stringResource(id = R.string.settings_quick_audio_pro), "settings_open_audio_pro" to { showEqualizerSheet = true }),
               Triple(Icons.Rounded.DownloadForOffline, stringResource(id = R.string.settings_quick_downloads), "settings_open_downloads" to onOpenDownloads),
               Triple(Icons.Rounded.AutoAwesome, stringResource(id = R.string.settings_quick_recap), "settings_open_recap" to onOpenMonthlyRecap)
@@ -1282,49 +1280,39 @@ fun SettingsScreen(
     }
     }
 
-    // Standby Mode Glass Card (Bedside & Charging Player + Optional Auto-Open Toggle)
-    if (showStandbySection) {
+    // Desktop Studio Mode & Auto Music Engine Card
+    if (showDesktopEngineSection) {
     item {
       GlassCard(darkTheme = darkTheme, cornerRadius = 24.dp, modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.fillMaxWidth()) {
           Row(
             modifier = Modifier
               .fillMaxWidth()
-              .clickable { onOpenStandby() }
+              .clickable { onToggleDesktopMode() }
               .padding(horizontal = 18.dp, vertical = 16.dp)
-              .testTag("settings_standby_row"),
+              .testTag("settings_desktop_mode_row"),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
           ) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
               Text(
-                text = stringResource(id = R.string.standby_title),
+                text = "Desktop Studio Mode",
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, lineHeight = 24.sp),
                 color = MaterialTheme.colorScheme.onSurface
               )
               Text(
-                text = stringResource(id = R.string.standby_subtitle),
+                text = if (isDesktopMode) "Active · 3-pane studio with live queue, lyrics & transport dock"
+                  else "Switch to widescreen studio layout with sidebar & live inspector",
                 style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
               )
             }
             Spacer(modifier = Modifier.width(12.dp))
-            Box(
-              modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(
-                  Brush.linearGradient(listOf(Color(0xFF6366F1).copy(alpha = 0.24f), Color(0xFF22D3EE).copy(alpha = 0.22f)))
-                ),
-              contentAlignment = Alignment.Center
-            ) {
-              Icon(
-                imageVector = Icons.Rounded.Schedule,
-                contentDescription = stringResource(id = R.string.standby_open_cd),
-                tint = Color(0xFF43C7F4),
-                modifier = Modifier.size(22.dp)
-              )
-            }
+            Switch(
+              checked = isDesktopMode,
+              onCheckedChange = { onToggleDesktopMode() },
+              modifier = Modifier.testTag("settings_desktop_mode_switch")
+            )
           }
 
           HorizontalDivider(
@@ -1335,29 +1323,29 @@ fun SettingsScreen(
           Row(
             modifier = Modifier
               .fillMaxWidth()
-              .clickable { onStandbyAutoLaunchChanged(!standbyAutoLaunch) }
+              .clickable { onAutoMusicEnabledChanged(!autoMusicEnabled) }
               .padding(horizontal = 18.dp, vertical = 14.dp)
-              .testTag("settings_standby_auto_launch_row"),
+              .testTag("settings_auto_music_row"),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
           ) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
               Text(
-                text = stringResource(id = R.string.standby_auto_launch_title),
+                text = "Auto Music Queue Engine",
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onSurface
               )
               Text(
-                text = stringResource(id = R.string.standby_auto_launch_subtitle),
+                text = "Automatically play next similar songs, avoid repeats, and generate a continuous queue",
                 style = MaterialTheme.typography.bodySmall.copy(lineHeight = 17.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
               )
             }
             Spacer(modifier = Modifier.width(12.dp))
             Switch(
-              checked = standbyAutoLaunch,
-              onCheckedChange = onStandbyAutoLaunchChanged,
-              modifier = Modifier.testTag("settings_standby_auto_launch_switch")
+              checked = autoMusicEnabled,
+              onCheckedChange = onAutoMusicEnabledChanged,
+              modifier = Modifier.testTag("settings_auto_music_switch")
             )
           }
         }

@@ -157,8 +157,6 @@ fun NowPlayingSheet(
   lyricsAnimationStyle: com.example.lyrics.LyricsAnimationStyle = com.example.lyrics.LyricsAnimationStyle.SLIDE_UP,
   developerModeEnabled: Boolean = false,
   onOpenLyricsEditor: (() -> Unit)? = null,
-  onOpenStandby: () -> Unit = {},
-  onOpenDrivingMode: (() -> Unit)? = null,
   onEditTrackInfo: ((Song) -> Unit)? = null,
   orbiMood: OrbiMood = OrbiMood.CLASSIC_IDLE,
   orbiTheme: OrbiCompanionTheme = OrbiCompanionTheme.CLASSIC,
@@ -842,20 +840,6 @@ fun NowPlayingSheet(
                 )
               }
 
-              IconButton(
-                onClick = onOpenStandby,
-                modifier = Modifier
-                  .minimumInteractiveComponentSize()
-                  .testTag("np_open_standby_button")
-              ) {
-                Icon(
-                  imageVector = Icons.Rounded.Schedule,
-                  contentDescription = stringResource(id = R.string.standby_open_cd),
-                  tint = Color.White.copy(alpha = 0.85f),
-                  modifier = Modifier.size(20.dp)
-                )
-              }
-
               val isExternalRoute = audioOutputInfo.route != com.example.playback.AudioOutputRoute.SPEAKER
               val outputIcon = when (audioOutputInfo.route) {
                 com.example.playback.AudioOutputRoute.BLUETOOTH -> Icons.Rounded.BluetoothAudio
@@ -1139,8 +1123,6 @@ fun NowPlayingSheet(
         onAddToAlbum = onAddToAlbum?.let { cb -> { cb(song) } },
         onPlayNext = onPlayNextSong?.let { cb -> { cb(song) } },
         onAddToQueue = onAddToQueueSong?.let { cb -> { cb(song) } },
-        onOpenStandby = onOpenStandby,
-        onOpenDrivingMode = onOpenDrivingMode,
         onOpenOrbiCompanion = onOpenOrbiCompanion,
         onEditTrackInfo = onEditTrackInfo?.let { cb -> { cb(song) } },
         onEditLyrics = if (developerModeEnabled) onOpenLyricsEditor else null,

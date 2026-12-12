@@ -69,8 +69,6 @@ fun SongDetailsSheet(
   onAddToAlbum: (() -> Unit)? = null,
   onPlayNext: (() -> Unit)? = null,
   onAddToQueue: (() -> Unit)? = null,
-  onOpenStandby: (() -> Unit)? = null,
-  onOpenDrivingMode: (() -> Unit)? = null,
   onOpenOrbiCompanion: (() -> Unit)? = null,
   onEditTrackInfo: (() -> Unit)? = null,
   onEditLyrics: (() -> Unit)? = null,
@@ -315,34 +313,6 @@ fun SongDetailsSheet(
                 onClick = {
                   onDismiss()
                   onAddToAlbum()
-                }
-              )
-            )
-          }
-          if (onOpenStandby != null) {
-            add(
-              SheetActionSpec(
-                icon = Icons.Rounded.Schedule,
-                label = stringResource(id = R.string.standby_title),
-                active = false,
-                testTag = "details_standby_button",
-                onClick = {
-                  onDismiss()
-                  onOpenStandby()
-                }
-              )
-            )
-          }
-          if (onOpenDrivingMode != null) {
-            add(
-              SheetActionSpec(
-                icon = Icons.Rounded.DirectionsCar,
-                label = stringResource(id = R.string.driving_mode_title),
-                active = false,
-                testTag = "details_driving_mode_button",
-                onClick = {
-                  onDismiss()
-                  onOpenDrivingMode()
                 }
               )
             )

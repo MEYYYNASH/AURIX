@@ -33,14 +33,6 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data
-                    android:scheme="aurix"
-                    android:host="gym" />
-            </intent-filter>
         </activity>
 
         <!-- 1. Classic Orbi Launcher Icon (Enabled by default) -->
@@ -135,14 +127,6 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MEDIA_BUTTON" />
-            </intent-filter>
-        </receiver>
-
-        <receiver
-            android:name=".playback.GymCommandReceiver"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="com.example.aurix.ACTION_GYM_COMMAND" />
             </intent-filter>
         </receiver>
 

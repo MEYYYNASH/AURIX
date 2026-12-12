@@ -1,12 +1,13 @@
 {
-  "versionName": "2.7.1",
-  "versionCode": 20701,
+  "versionName": "2.7.2",
+  "versionCode": 20702,
   "releaseDate": "2026-12-12",
-  "releaseTimestampMs": 1797088807000,
-  "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.7.1/AURIX-v2.7.1.apk",
-  "sha256": "c386d11641e19e90b253de5f1842bc1821856b766273090c6933f75820e30d3b",
+  "releaseTimestampMs": 1797111000000,
+  "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.7.2/AURIX-v2.7.2.apk",
+  "sha256": "a92d15d1245b6aa40b1f00fae335699a2cc19e8f815bfd30eb31936a79285459",
   "mandatory": false,
   "notes": [
+    "Music Engine, Auto Music Continuous Queue & Redesigned Desktop Studio (v2.7.2): Removed Gym Mode, Car/Driving Mode, and Standby Mode for a cleaner app; rebuilt Desktop Studio Mode with adaptive matte-frosted 3-pane layout, non-clipping responsive insets, 3-tab Engine Inspector (Queue, Lyrics, For You), and full transport dock; and added the unified Music Engine Hub (live Now Playing scrubber, 4-tab Recommended For You across History, Similar Artists/Genres, Trending, and Personalized Playlists, plus Auto Music non-repeating continuous queue generation)",
     "Unified Clean Floating Pill Navigation & Release Build Fix (v2.7.1): Removed all 8 legacy cluttered navigation bar styles and rebuilt one razor-sharp matte-frosted floating pill dock aligned with the Mini-Player, featuring filled/outlined icon morphing, 120Hz spring active pill expansion, real backdrop blur, and a reliable JDK 21 CI release build pipeline",
     "New Player Skins, Glowing Synced Lyrics, Sideways Landscape Mode & Gym Connect (v2.7.0): Added 4 Now Playing skins (Pop Sticker, Full-Bleed, Arc Halo, Classic Glass), glowing synced lyrics, landscape 3-column Studio mode, Home Trending charts, Universal Spotify/Multi-Platform link importer, and Gym Mode rest-timer audio ducking",
     "Zero-Allocation GPU Lens Layer & Unified 120Hz Click/Drag Engine (v2.5.4): Moved the Liquid-Glass lens into its own hardware-accelerated graphicsLayer (translationX, scaleX, scaleY) with zero per-frame Shader/Brush/clipPath allocations, unified touch-down and release settling into a single continuous withFrameNanos spring loop (zero Animatable handoff or coroutine restart stutter), and streamlined top-level tab crossfades so clicking or dragging (\u1791\u17b6\u1789) on the navigation bar is 100% stutter-free",
@@ -27,5 +28,5 @@
     "Proportional Widget Lyrics & Reliable Release Verification (v2.1.6): Calibrated Home Screen Lyrics widget text sizes and launcher column widths for balanced 1:1 proportions across Small, Wide, and Large widgets (plus live preview); fixed OTA release APK SHA-256 verification against GitHub Release checksum assets",
     "Bundled Full-Unicode Khmer Fonts & Redesigned Glass Widgets (v2.1.5): Real full-Unicode Khmer & Latin .ttf fonts (Dangrek, Kantumruy Pro, Koulen, Noto Sans Khmer, Outfit, Inter) across app & widgets, fixed Khmer line-height clipping, and redesigned AURIX cosmic glass widgets"
   ],
-  "releasePageUrl": "https://github.com/MEYYYNASH/AURIX/releases/tag/v2.7.1"
+  "releasePageUrl": "https://github.com/MEYYYNASH/AURIX/releases/tag/v2.7.2"
 }

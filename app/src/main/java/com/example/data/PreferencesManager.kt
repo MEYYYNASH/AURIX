@@ -108,15 +108,9 @@ class PreferencesManager(private val context: Context) {
     val WIDGET_SHOW_LIKE_BUTTON = booleanPreferencesKey("widget_show_like_button")
     val WIDGET_SHOW_LYRICS = booleanPreferencesKey("widget_show_lyrics")
 
-    // Orbi Companion & Ambient Standby Mode keys
+    // Orbi Companion & Auto Music Engine keys
     val ORBI_COMPANION_THEME = stringPreferencesKey("orbi_companion_theme")
-    val STANDBY_VINYL_STYLE = booleanPreferencesKey("standby_vinyl_style")
-    val STANDBY_CLOCK_STYLE = stringPreferencesKey("standby_clock_style")
-    val STANDBY_USE_24H = booleanPreferencesKey("standby_use_24h")
-    val STANDBY_MOOD = stringPreferencesKey("standby_mood")
-    val STANDBY_LAYOUT = stringPreferencesKey("standby_layout")
-    val STANDBY_GYRO_ENABLED = booleanPreferencesKey("standby_gyro_enabled")
-    val STANDBY_AUTO_LAUNCH = booleanPreferencesKey("standby_auto_launch")
+    val AUTO_MUSIC_ENABLED = booleanPreferencesKey("auto_music_enabled")
     val KHMER_LYRICS_FONT = stringPreferencesKey("khmer_lyrics_font")
     val DJ_AUTO_MIX_ENABLED = booleanPreferencesKey("dj_auto_mix_enabled")
 
@@ -227,26 +221,8 @@ class PreferencesManager(private val context: Context) {
   val orbiCompanionTheme: Flow<String> = safeDataFlow.map { prefs ->
     prefs[ORBI_COMPANION_THEME] ?: "aurora"
   }
-  val standbyVinylStyle: Flow<Boolean> = safeDataFlow.map { prefs ->
-    prefs[STANDBY_VINYL_STYLE] ?: true
-  }
-  val standbyClockStyle: Flow<String> = safeDataFlow.map { prefs ->
-    prefs[STANDBY_CLOCK_STYLE] ?: "thin"
-  }
-  val standbyUse24h: Flow<Boolean> = safeDataFlow.map { prefs ->
-    prefs[STANDBY_USE_24H] ?: true
-  }
-  val standbyMood: Flow<String> = safeDataFlow.map { prefs ->
-    prefs[STANDBY_MOOD] ?: com.example.ui.screens.StandbyColorMood.DEFAULT_ID
-  }
-  val standbyLayout: Flow<String> = safeDataFlow.map { prefs ->
-    com.example.ui.screens.StandbyLayout.fromId(prefs[STANDBY_LAYOUT]).id
-  }
-  val standbyGyroEnabled: Flow<Boolean> = safeDataFlow.map { prefs ->
-    prefs[STANDBY_GYRO_ENABLED] ?: true
-  }
-  val standbyAutoLaunch: Flow<Boolean> = safeDataFlow.map { prefs ->
-    prefs[STANDBY_AUTO_LAUNCH] ?: false
+  val autoMusicEnabled: Flow<Boolean> = safeDataFlow.map { prefs ->
+    prefs[AUTO_MUSIC_ENABLED] ?: true
   }
   val widgetStyle: Flow<String> = safeDataFlow.map { prefs ->
     com.example.widget.WidgetStyle.fromId(prefs[WIDGET_STYLE]).id
@@ -532,46 +508,9 @@ class PreferencesManager(private val context: Context) {
     }
   }
 
-  suspend fun setStandbyVinylStyle(isVinyl: Boolean) {
+  suspend fun setAutoMusicEnabled(enabled: Boolean) {
     context.dataStore.edit { prefs ->
-      prefs[STANDBY_VINYL_STYLE] = isVinyl
-    }
-  }
-
-  suspend fun setStandbyClockStyle(styleId: String) {
-    context.dataStore.edit { prefs ->
-      prefs[STANDBY_CLOCK_STYLE] = styleId
-    }
-  }
-
-  suspend fun setStandbyUse24h(use24h: Boolean) {
-    context.dataStore.edit { prefs ->
-      prefs[STANDBY_USE_24H] = use24h
-    }
-  }
-
-  suspend fun setStandbyMood(moodId: String) {
-    context.dataStore.edit { prefs ->
-      prefs[STANDBY_MOOD] = moodId
-    }
-  }
-
-  suspend fun setStandbyLayout(layoutId: String) {
-    val normalized = com.example.ui.screens.StandbyLayout.fromId(layoutId).id
-    context.dataStore.edit { prefs ->
-      prefs[STANDBY_LAYOUT] = normalized
-    }
-  }
-
-  suspend fun setStandbyGyroEnabled(enabled: Boolean) {
-    context.dataStore.edit { prefs ->
-      prefs[STANDBY_GYRO_ENABLED] = enabled
-    }
-  }
-
-  suspend fun setStandbyAutoLaunch(enabled: Boolean) {
-    context.dataStore.edit { prefs ->
-      prefs[STANDBY_AUTO_LAUNCH] = enabled
+      prefs[AUTO_MUSIC_ENABLED] = enabled
     }
   }
 
