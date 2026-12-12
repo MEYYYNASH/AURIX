@@ -21,9 +21,8 @@ import com.example.ui.screens.AlbumTrackListSection
 import com.example.ui.screens.AurixBrandLogo
 import com.example.ui.screens.AurixLaunchOverlay
 import com.example.ui.screens.FormatOptionRow
+import com.example.ui.screens.AurixCleanDock
 import com.example.ui.screens.LibraryScreen
-import com.example.ui.screens.LiquidBlurSplitTabBar
-import com.example.ui.screens.LiquidGlassTabBar
 import com.example.ui.screens.MiniPlayer
 import com.example.ui.screens.OrbitLoader
 import com.example.ui.screens.PlayShuffleRow
@@ -161,16 +160,11 @@ class StartupStabilityTest {
             reducedMotion = true,
             onDismissed = {}
           )
-          LiquidBlurSplitTabBar(
+          AurixCleanDock(
             tabs = sampleTabs,
             selectedIndex = 0,
             onSelect = {},
-            reducedMotion = true
-          )
-          LiquidGlassTabBar(
-            tabs = sampleTabs,
-            selectedIndex = 0,
-            onSelect = {},
+            darkTheme = true,
             reducedMotion = true
           )
           MiniPlayer(

@@ -34,6 +34,10 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -464,7 +468,6 @@ private fun AurixMainShell(
   val isAlbumDownloaded by viewModel.isAlbumDownloaded.collectAsStateWithLifecycle()
   var albumDetailSong by remember { mutableStateOf<com.example.model.Song?>(null) }
   var songForAlbumPicker by remember { mutableStateOf<com.example.model.Song?>(null) }
-  var showNavPreviewSheet by remember { mutableStateOf(false) }
   var showDownloadQueueSheet by remember { mutableStateOf(false) }
   var showCustomLyricsEditor by remember { mutableStateOf(false) }
   var showWidgetCustomizer by remember { mutableStateOf(false) }
@@ -601,7 +604,6 @@ private fun AurixMainShell(
   val selectedPlaylistTrackIds by viewModel.selectedPlaylistTrackIds.collectAsStateWithLifecycle()
   val autoCleanYoutubeTitles by viewModel.autoCleanYoutubeTitles.collectAsStateWithLifecycle()
   val nowPlayingVisualizerEnabled by viewModel.nowPlayingVisualizerEnabled.collectAsStateWithLifecycle()
-  val navStyle by viewModel.navStyle.collectAsStateWithLifecycle()
   val navGlassTheme by viewModel.navGlassTheme.collectAsStateWithLifecycle()
   val navGlassBlur by viewModel.navGlassBlur.collectAsStateWithLifecycle()
   val smartRecommendations by viewModel.smartRecommendations.collectAsStateWithLifecycle()
@@ -1498,7 +1500,6 @@ private fun AurixMainShell(
               crossfadeSettings = crossfadeSettings,
               hiddenSongsCount = hiddenSongIds.size,
               blockedArtistsCount = blockedArtists.size,
-              navStyle = navStyle,
               appLyricsAnimStyle = appLyricsAnimStyle,
               widgetLyricsAnimStyle = widgetLyricsAnimStyle,
               khmerLyricsFont = khmerLyricsFont,
@@ -1506,7 +1507,6 @@ private fun AurixMainShell(
               activeNowPlayingWidgetStyle = activeNowPlayingWidgetStyle,
               dynamicAlbumTheme = dynamicAlbumTheme,
               albumDynamicPalette = albumDynamicPalette,
-              onOpenNavPreview = { showNavPreviewSheet = true },
               onOpenWidgetCustomizer = { showWidgetCustomizer = true },
               onOpenStandby = { showAmbientStandby = true },
               onOpenDrivingMode = { showDrivingMode = true },
@@ -1525,10 +1525,26 @@ private fun AurixMainShell(
         // Bottom Floating MiniPlayer + Liquid Glass Navigation Bar (hidden when Create Album sheet is open or in PC Studio Mode)
         val screens = remember { listOf(Screen.Home, Screen.Search, Screen.Library, Screen.Settings) }
         val navTabs = listOf(
-          TabItem(stringResource(id = R.string.nav_home), Screen.Home.icon),
-          TabItem(stringResource(id = R.string.nav_search), Screen.Search.icon),
-          TabItem(stringResource(id = R.string.nav_library), Screen.Library.icon),
-          TabItem(stringResource(id = R.string.nav_settings), Screen.Settings.icon)
+          TabItem(
+            label = stringResource(id = R.string.nav_home),
+            icon = Icons.Rounded.Home,
+            inactiveIcon = Icons.Outlined.Home
+          ),
+          TabItem(
+            label = stringResource(id = R.string.nav_search),
+            icon = Icons.Rounded.Search,
+            inactiveIcon = Icons.Outlined.Search
+          ),
+          TabItem(
+            label = stringResource(id = R.string.nav_library),
+            icon = Icons.Rounded.Folder,
+            inactiveIcon = Icons.Outlined.Folder
+          ),
+          TabItem(
+            label = stringResource(id = R.string.nav_settings),
+            icon = Icons.Rounded.Settings,
+            inactiveIcon = Icons.Outlined.Settings
+          )
         )
         val selectedIndex = screens.indexOf(currentScreen).coerceAtLeast(0)
         val sampledSongArtColors = rememberArtworkColors(
@@ -1649,9 +1665,7 @@ private fun AurixMainShell(
                 com.example.playback.GymWorkoutController.launchPartnerGymApp(context)
               }
             )
-            val activeNavStyleEnum = AurixNavStyle.fromId(navStyle)
-            // When the user selects the video-inspired Morph Mini-Player Dock, the Mini-Player is built directly into the morphing navigation bar!
-            val showTopFloatingMiniPlayer = currentSong != null && activeNavStyleEnum != AurixNavStyle.MORPH_PLAYER
+            val showTopFloatingMiniPlayer = currentSong != null
 
             // Pure GPU-composited slide-up + scale-in (no expandVertically/shrinkVertically layout thrash at 120Hz)
             AnimatedVisibility(
@@ -1712,32 +1726,13 @@ private fun AurixMainShell(
               }
             }
 
-            AurixCustomNavigationDock(
-              navStyleId = navStyle,
+            AurixCleanDock(
               tabs = navTabs,
               selectedIndex = selectedIndex,
               onSelect = { index -> currentScreen = screens[index] },
-              currentSong = currentSong ?: retainedSheetSong,
-              isPlaying = isPlaying,
-              hasLyrics = (currentSong ?: retainedSheetSong)?.id?.let { it in verifiedLyricsIds } == true,
-              positionFlow = viewModel.currentPosition,
-              durationMs = durationMs,
-              reducedMotion = reducedMotion,
-              ambientColors = tabBarAmbient,
-              darkThemeOverride = darkTheme,
-              glassThemeId = navGlassTheme,
-              glassBlurPx = navGlassBlur,
-              onPlayPauseClick = { viewModel.togglePlayPause() },
-              onNextTrackClick = { viewModel.nextTrack() },
-              onPreviousTrackClick = { viewModel.previousTrack() },
-              onFavoriteClick = { (currentSong ?: retainedSheetSong)?.let { viewModel.toggleFavorite(it) } },
-              onOpenNowPlaying = {
-                if ((currentSong ?: retainedSheetSong) != null) {
-                  showNowPlaying = true
-                }
-              },
-              onOpenEqualizerOrStandby = { showAmbientStandby = true },
-              onTogglePcDesktopMode = { pcDesktopModeOverride = !isPcDesktopMode }
+              darkTheme = darkTheme,
+              amoledTheme = amoledTheme,
+              reducedMotion = reducedMotion
             )
           }
         }
@@ -2211,26 +2206,7 @@ private fun AurixMainShell(
         WhatsNewBottomSheet(
           reducedMotion = reducedMotion,
           onOpenUpdatesTab = { currentScreen = Screen.Settings },
-          onPreviewNavigation = { showNavPreviewSheet = true },
           onDismiss = { viewModel.dismissWhatsNewSheet() }
-        )
-      }
-
-      if (showNavPreviewSheet) {
-        val isPcActive = pcDesktopModeOverride ?: (LocalConfiguration.current.screenWidthDp >= 840)
-        NavigationPreviewBottomSheet(
-          currentNavStyle = navStyle,
-          currentGlassThemeId = navGlassTheme,
-          currentGlassBlurPx = navGlassBlur,
-          currentSong = currentSong,
-          darkTheme = darkTheme,
-          reducedMotion = reducedMotion,
-          isPcDesktopMode = isPcActive,
-          onTogglePcDesktopMode = { pcDesktopModeOverride = !isPcActive },
-          onApplyNavStyle = { viewModel.setNavStyle(it) },
-          onApplyGlassTheme = { viewModel.setNavGlassTheme(it) },
-          onApplyGlassBlur = { viewModel.setNavGlassBlur(it) },
-          onDismiss = { showNavPreviewSheet = false }
         )
       }
 
@@ -2589,7 +2565,6 @@ private fun AurixSettingsScreenDestination(
   crossfadeSettings: com.example.playback.CrossfadeSettings,
   hiddenSongsCount: Int,
   blockedArtistsCount: Int,
-  navStyle: String,
   appLyricsAnimStyle: com.example.lyrics.LyricsAnimationStyle,
   widgetLyricsAnimStyle: com.example.lyrics.LyricsAnimationStyle,
   khmerLyricsFont: com.example.ui.theme.KhmerLyricsFont,
@@ -2597,7 +2572,6 @@ private fun AurixSettingsScreenDestination(
   activeNowPlayingWidgetStyle: com.example.widget.NowPlayingWidgetStyle,
   dynamicAlbumTheme: Boolean,
   albumDynamicPalette: com.example.ui.theme.AlbumDynamicPalette?,
-  onOpenNavPreview: () -> Unit,
   onOpenWidgetCustomizer: () -> Unit,
   onOpenStandby: () -> Unit,
   onOpenDrivingMode: () -> Unit,
@@ -2670,8 +2644,6 @@ private fun AurixSettingsScreenDestination(
     onClearHiddenAndBlocked = { viewModel.clearHiddenAndBlocked() },
     logoState = logoState,
     onStartUpdateLogoIntro = { viewModel.startUpdateLogoIntro() },
-    navStyle = navStyle,
-    onOpenNavPreview = onOpenNavPreview,
     nowPlayingVisualizerEnabled = nowPlayingVisualizerEnabled,
     onNowPlayingVisualizerChanged = { viewModel.setNowPlayingVisualizerEnabled(it) },
     autoCleanYoutubeTitles = autoCleanYoutubeTitles,
