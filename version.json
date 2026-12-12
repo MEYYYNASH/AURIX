@@ -2,9 +2,9 @@
   "versionName": "2.7.2",
   "versionCode": 20702,
   "releaseDate": "2026-12-12",
-  "releaseTimestampMs": 1797111000000,
+  "releaseTimestampMs": 1797112728000,
   "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.7.2/AURIX-v2.7.2.apk",
-  "sha256": "a92d15d1245b6aa40b1f00fae335699a2cc19e8f815bfd30eb31936a79285459",
+  "sha256": "b6b7247adfc49583bbc94ac71d97216e58f6a1fc6771c18d7f34f8dd0f8a2efc",
   "mandatory": false,
   "notes": [
     "Music Engine, Auto Music Continuous Queue & Redesigned Desktop Studio (v2.7.2): Removed Gym Mode, Car/Driving Mode, and Standby Mode for a cleaner app; rebuilt Desktop Studio Mode with adaptive matte-frosted 3-pane layout, non-clipping responsive insets, 3-tab Engine Inspector (Queue, Lyrics, For You), and full transport dock; and added the unified Music Engine Hub (live Now Playing scrubber, 4-tab Recommended For You across History, Similar Artists/Genres, Trending, and Personalized Playlists, plus Auto Music non-repeating continuous queue generation)",
