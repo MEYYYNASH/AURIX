@@ -123,7 +123,7 @@ fun SettingsScreen(
   onClearHiddenAndBlocked: () -> Unit = {},
   logoState: UpdateLogoState = UpdateLogoState.Idle,
   onStartUpdateLogoIntro: () -> Unit = {},
-  navStyle: String = AurixNavStyle.CLASSIC.id,
+  navStyle: String = AurixNavStyle.SPLIT_SEARCH_ORB.id,
   onOpenNavPreview: () -> Unit = {},
   nowPlayingVisualizerEnabled: Boolean = true,
   onNowPlayingVisualizerChanged: (Boolean) -> Unit = {},
@@ -171,6 +171,7 @@ fun SettingsScreen(
   onApplyGlassStyleToAll: (com.example.widget.WidgetGlassStyle) -> Unit = {},
   onOpenStandby: () -> Unit = {},
   onOpenDrivingMode: () -> Unit = {},
+  onOpenGymMode: () -> Unit = {},
   onOpenDownloads: () -> Unit = {},
   onOpenMonthlyRecap: () -> Unit = {},
   standbyAutoLaunch: Boolean = false,
@@ -181,7 +182,9 @@ fun SettingsScreen(
   onDeleteCustomLyrics: (String) -> Unit = {},
   dynamicAlbumTheme: Boolean = true,
   onDynamicAlbumThemeChanged: (Boolean) -> Unit = {},
-  albumDynamicPalette: com.example.ui.theme.AlbumDynamicPalette? = null
+  albumDynamicPalette: com.example.ui.theme.AlbumDynamicPalette? = null,
+  playerSkinId: String = AurixPlayerSkin.CLASSIC.id,
+  onSelectPlayerSkin: (String) -> Unit = {}
 ) {
   val context = LocalContext.current
   LaunchedEffect(Unit) {
@@ -201,6 +204,7 @@ fun SettingsScreen(
   var showEqualizerSheet by remember { mutableStateOf(false) }
   var showCrossfadeSheet by remember { mutableStateOf(false) }
   var showCustomAccentSheet by remember { mutableStateOf(false) }
+  var showPlayerSkinSheet by remember { mutableStateOf(false) }
   var showOrbiShowcaseSheet by remember { mutableStateOf(false) }
   var showResetDynamicBgConfirmDialog by remember { mutableStateOf(false) }
   var showLyricsAnimationSheet by remember { mutableStateOf(false) }
@@ -349,6 +353,7 @@ fun SettingsScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
           ) {
             val quickItems = listOf(
+              Triple(Icons.Rounded.FitnessCenter, "Gym Mode", "settings_open_gym_mode" to onOpenGymMode),
               Triple(Icons.Rounded.DirectionsCar, stringResource(id = R.string.settings_quick_driving), "settings_open_driving_mode" to onOpenDrivingMode),
               Triple(Icons.Rounded.GraphicEq, stringResource(id = R.string.settings_quick_audio_pro), "settings_open_audio_pro" to { showEqualizerSheet = true }),
               Triple(Icons.Rounded.DownloadForOffline, stringResource(id = R.string.settings_quick_downloads), "settings_open_downloads" to onOpenDownloads),
@@ -370,7 +375,7 @@ fun SettingsScreen(
                   .testTag(tag)
               ) {
                 Column(
-                  modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
+                  modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
                   horizontalAlignment = Alignment.CenterHorizontally,
                   verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
@@ -507,6 +512,67 @@ fun SettingsScreen(
                 Modifier
               }
             )
+          }
+
+          // Now Playing Player Skin Selector ("Pick Your Player" — Pop, Full-Bleed, Arc, Classic)
+          val activePlayerSkin = remember(playerSkinId) { AurixPlayerSkin.fromId(playerSkinId) }
+          Surface(
+            onClick = { showPlayerSkinSheet = true },
+            shape = RoundedCornerShape(18.dp),
+            color = if (darkTheme) Color.White.copy(alpha = 0.06f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+            border = androidx.compose.foundation.BorderStroke(
+              1.dp,
+              MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)
+            ),
+            modifier = Modifier
+              .fillMaxWidth()
+              .testTag("settings_pick_player_skin_row")
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.weight(1f)
+              ) {
+                Box(
+                  contentAlignment = Alignment.Center,
+                  modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
+                ) {
+                  Icon(
+                    imageVector = Icons.Rounded.Palette,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                  )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                  Text(
+                    text = "Now Playing Player Style",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface
+                  )
+                  Text(
+                    text = "${activePlayerSkin.title} · Pop, Full-Bleed, Arc & Sideways",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                  )
+                }
+              }
+              Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = "Choose Player Skin",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+              )
+            }
           }
 
           Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1755,6 +1821,15 @@ fun SettingsScreen(
         showCustomAccentSheet = false
       },
       onDismiss = { showCustomAccentSheet = false }
+    )
+  }
+
+  if (showPlayerSkinSheet) {
+    PlayerSkinPickerBottomSheet(
+      currentSkin = AurixPlayerSkin.fromId(playerSkinId),
+      darkTheme = darkTheme,
+      onSelectSkin = { chosen -> onSelectPlayerSkin(chosen.id) },
+      onDismiss = { showPlayerSkinSheet = false }
     )
   }
 

@@ -239,6 +239,11 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
     SharingStarted.Eagerly,
     com.example.ui.theme.KhmerLyricsFont.DEFAULT_ID
   )
+  val playerSkin: StateFlow<String> = prefsManager.playerSkin.stateIn(
+    viewModelScope,
+    SharingStarted.Eagerly,
+    "pop"
+  )
   val developerModeUnlocked: StateFlow<Boolean> = prefsManager.developerModeUnlocked.stateIn(
     viewModelScope,
     SharingStarted.Eagerly,
@@ -269,7 +274,7 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
   val moodFlowEnabled: StateFlow<Boolean> = prefsManager.moodFlowEnabled
     .stateIn(viewModelScope, SharingStarted.Eagerly, true)
   val navStyle: StateFlow<String> = prefsManager.navStyle
-    .stateIn(viewModelScope, SharingStarted.Eagerly, "classic")
+    .stateIn(viewModelScope, SharingStarted.Eagerly, "split_search_orb")
   val navGlassTheme: StateFlow<String> = prefsManager.navGlassTheme
     .stateIn(viewModelScope, SharingStarted.Eagerly, "system")
   val navGlassBlur: StateFlow<Float> = prefsManager.navGlassBlur
@@ -1848,6 +1853,37 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
   fun handleNotificationIntent(intent: Intent?) {
     if (intent == null) return
     try {
+      if (com.example.playback.GymWorkoutController.handleExternalGymIntent(getApplication(), intent)) {
+        _pendingNotificationNav.value = NotificationNavTarget(
+          screenRoute = "gym_mode",
+          libraryTab = 0
+        )
+        return
+      }
+      if (intent.action == Intent.ACTION_SEND && intent.type == "text/plain") {
+        val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
+        if (sharedText.isNotBlank()) {
+          intent.removeExtra(Intent.EXTRA_TEXT)
+          importExternalLinkOrText(sharedText, switchToLinkMode = true)
+          _pendingNotificationNav.value = NotificationNavTarget(
+            screenRoute = "search_link_import",
+            libraryTab = 0
+          )
+          return
+        }
+      }
+      if (intent.action == Intent.ACTION_VIEW) {
+        val dataUrl = intent.dataString?.trim().orEmpty()
+        if (dataUrl.isNotBlank() && UniversalMusicLinkImporter.detectPlatform(dataUrl) != null) {
+          importExternalLinkOrText(dataUrl, switchToLinkMode = true)
+          _pendingNotificationNav.value = NotificationNavTarget(
+            screenRoute = "search_link_import",
+            libraryTab = 0
+          )
+          return
+        }
+      }
+
       val openScreen = intent.getStringExtra(AppNotificationHelper.EXTRA_OPEN_SCREEN)
       val updateAction = intent.getStringExtra(AppNotificationHelper.EXTRA_UPDATE_ACTION)
       val libraryTab = intent.getIntExtra(AppNotificationHelper.EXTRA_OPEN_LIBRARY_TAB, 0)
@@ -2245,17 +2281,24 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
     )
   }
 
+  private var playlistBackgroundResolveJob: Job? = null
+
   fun analyzeYoutubeUrl() {
-    val rawUrl = _youtubeUrl.value.trim()
-    if (rawUrl.isBlank()) {
-      _youtubeError.value = "Paste a YouTube song or playlist URL first."
+    val rawInput = _youtubeUrl.value.trim()
+    if (rawInput.isBlank()) {
+      _youtubeError.value = "Paste a Spotify, YouTube, Apple Music, Deezer, SoundCloud link or song list first."
       return
     }
-    if (!rawUrl.contains("youtube.com", ignoreCase = true) && !rawUrl.contains("youtu.be", ignoreCase = true)) {
-      _youtubeError.value = "Enter a valid YouTube URL (youtube.com or youtu.be)."
+    val cleanedInput = UniversalMusicLinkImporter.extractCleanInputOrUrl(rawInput)
+    val platform = UniversalMusicLinkImporter.detectPlatform(cleanedInput)
+
+    // If it's not a YouTube link, route to UniversalMusicLinkImporter (Spotify, Deezer, Apple Music, SoundCloud, Direct Audio, or multi-line Tracklist/CSV/M3U)
+    if (platform != MusicImportPlatform.YOUTUBE) {
+      analyzeUniversalLinkOrTracklist(cleanedInput)
       return
     }
 
+    val rawUrl = cleanedInput.replace("music.youtube.com", "www.youtube.com", ignoreCase = true)
     if (YoutubeExtractor.isDirectPlaylistUrl(rawUrl)) {
       analyzeYoutubePlaylistUrl(rawUrl)
       return
@@ -2360,11 +2403,116 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
     }
   }
 
+  fun importExternalLinkOrText(input: String, switchToLinkMode: Boolean = true) {
+    val clean = input.trim()
+    if (clean.isBlank()) return
+    if (switchToLinkMode) {
+      setSearchMode("youtube_url")
+    }
+    _youtubeUrl.value = clean
+    analyzeYoutubeUrl()
+  }
+
+  private fun analyzeUniversalLinkOrTracklist(rawInput: String, customTitle: String? = null) {
+    youtubeAnalyzeJob?.cancel()
+    playlistBackgroundResolveJob?.cancel()
+    youtubeAnalyzeJob = viewModelScope.launch {
+      _isAnalyzingYoutube.value = true
+      _youtubeError.value = null
+      _youtubeAnalysis.value = null
+      _rawYoutubePlaylist.value = null
+      _playlistSelectionMode.value = false
+      _selectedPlaylistTrackIds.value = emptySet()
+      _selectedYoutubeFormatId.value = null
+      _youtubeDownloadState.value = YoutubeDownloadState.Idle
+
+      try {
+        val outcome = if (!customTitle.isNullOrBlank() && UniversalMusicLinkImporter.isMultiLineTracklistOrCsvOrM3u(rawInput)) {
+          UniversalMusicLinkImporter.importTracklistText(rawInput, customTitle)
+        } else {
+          UniversalMusicLinkImporter.importFromInput(rawInput)
+        }
+
+        when (outcome) {
+          is UniversalImportOutcome.SingleTrack -> {
+            _youtubeAnalysis.value = outcome.analysis
+            _selectedYoutubeFormatId.value = outcome.analysis.formats.firstOrNull()?.id
+          }
+          is UniversalImportOutcome.PlaylistOrAlbum -> {
+            _rawYoutubePlaylist.value = outcome.playlist
+            startBackgroundResolveForImportedPlaylist(outcome.playlist)
+          }
+          is UniversalImportOutcome.Error -> {
+            _youtubeError.value = outcome.message
+          }
+        }
+      } catch (ce: CancellationException) {
+        throw ce
+      } catch (t: Throwable) {
+        val msg = "Unable to import from this link. Check your network connection and verify the link is public."
+        _youtubeError.value = msg
+        reportError("Music Link Import Failed", t, msg)
+      } finally {
+        _isAnalyzingYoutube.value = false
+      }
+    }
+  }
+
+  fun importTracklistOrCsvContent(rawContent: String, customPlaylistTitle: String? = null) {
+    val clean = rawContent.trim()
+    if (clean.isBlank()) return
+    setSearchMode("youtube_url")
+    _youtubeUrl.value = customPlaylistTitle?.takeIf { it.isNotBlank() } ?: "Imported Music List"
+    analyzeUniversalLinkOrTracklist(clean, customPlaylistTitle)
+  }
+
+  private fun startBackgroundResolveForImportedPlaylist(initialPlaylist: YoutubePlaylistResult) {
+    playlistBackgroundResolveJob?.cancel()
+    val unresolvedIndices = initialPlaylist.tracks.mapIndexedNotNull { index, song ->
+      if (UniversalMusicLinkImporter.isUnresolvedSearchStreamUrl(song.streamUrl)) index else null
+    }
+    if (unresolvedIndices.isEmpty()) return
+
+    playlistBackgroundResolveJob = viewModelScope.launch(Dispatchers.IO) {
+      for (idx in unresolvedIndices) {
+        val currentPl = _rawYoutubePlaylist.value ?: break
+        if (currentPl.playlistId != initialPlaylist.playlistId) break
+        val targetSong = currentPl.tracks.getOrNull(idx) ?: continue
+        if (!UniversalMusicLinkImporter.isUnresolvedSearchStreamUrl(targetSong.streamUrl)) continue
+
+        val matched = runCatching {
+          UniversalMusicLinkImporter.resolveBestYoutubeVideoForTrack(
+            title = targetSong.title,
+            artist = targetSong.artist,
+            targetDurationSec = targetSong.durationSeconds
+          )
+        }.getOrNull() ?: continue
+
+        val updatedSong = targetSong.copy(
+          streamUrl = "https://www.youtube.com/watch?v=${matched.videoId}",
+          artworkUrl = targetSong.artworkUrl.ifBlank { matched.thumbnailUrl },
+          durationSeconds = targetSong.durationSeconds.takeIf { it > 0L } ?: matched.durationSeconds,
+          fullDurationSeconds = targetSong.fullDurationSeconds.takeIf { it > 0L } ?: matched.durationSeconds
+        )
+        _rawYoutubePlaylist.update { pl ->
+          if (pl == null || pl.playlistId != initialPlaylist.playlistId) pl
+          else {
+            val nextTracks = pl.tracks.toMutableList()
+            if (idx in nextTracks.indices) {
+              nextTracks[idx] = updatedSong
+            }
+            pl.copy(tracks = nextTracks)
+          }
+        }
+      }
+    }
+  }
+
   fun openPlaylistFromUrl(playlistUrl: String) {
     val cleanUrl = playlistUrl.trim()
     if (cleanUrl.isBlank()) return
     _youtubeUrl.value = cleanUrl
-    analyzeYoutubePlaylistUrl(cleanUrl)
+    analyzeYoutubeUrl()
   }
 
   private fun analyzeYoutubePlaylistUrl(rawUrl: String) {
@@ -2675,7 +2823,8 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
   }
 
   private fun isUnresolvedYoutubeWatchUrl(song: Song): Boolean {
-    return song.id.startsWith("yt_") &&
+    if (UniversalMusicLinkImporter.isUnresolvedSearchStreamUrl(song.streamUrl)) return true
+    return (song.id.startsWith("yt_") || song.streamUrl.contains("youtube.com/watch", ignoreCase = true)) &&
       (song.streamUrl.contains("youtube.com/watch", ignoreCase = true) ||
         song.streamUrl.contains("youtu.be/", ignoreCase = true))
   }
@@ -2707,21 +2856,46 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
     return extracted
   }
 
-  fun openYoutubeFormatSheet(song: Song) {
-    val videoId = if (song.id.startsWith("yt_")) {
-      song.id.removePrefix("yt_")
-    } else {
-      YoutubeExtractor.extractVideoId(song.streamUrl)
+  private suspend fun resolveSongYoutubeVideoId(song: Song): String? {
+    if (UniversalMusicLinkImporter.isUnresolvedSearchStreamUrl(song.streamUrl)) {
+      return UniversalMusicLinkImporter.resolveBestYoutubeVideoForTrack(
+        title = song.title,
+        artist = song.artist,
+        targetDurationSec = song.durationSeconds
+      )?.videoId
     }
-    if (videoId.isNullOrBlank()) {
+    val fromStream = YoutubeExtractor.extractVideoId(song.streamUrl)
+    if (!fromStream.isNullOrBlank()) return fromStream
+    if (song.id.startsWith("yt_") && !song.id.startsWith("yt_sp_")) {
+      return song.id.removePrefix("yt_")
+    }
+    return null
+  }
+
+  fun openYoutubeFormatSheet(song: Song) {
+    val immediateVideoId = if (!UniversalMusicLinkImporter.isUnresolvedSearchStreamUrl(song.streamUrl)) {
+      YoutubeExtractor.extractVideoId(song.streamUrl)
+        ?: song.id.takeIf { it.startsWith("yt_") && !it.startsWith("yt_sp_") }?.removePrefix("yt_")
+    } else null
+
+    if (immediateVideoId.isNullOrBlank() && !UniversalMusicLinkImporter.isUnresolvedSearchStreamUrl(song.streamUrl)) {
       downloadSong(getApplication(), song)
       return
     }
 
     formatSheetJob?.cancel()
-    _formatSheetState.value = YoutubeFormatSheetState.Loading(song = song, videoId = videoId)
+    _formatSheetState.value = YoutubeFormatSheetState.Loading(song = song, videoId = immediateVideoId ?: song.id)
     formatSheetJob = viewModelScope.launch {
       try {
+        val videoId = immediateVideoId ?: resolveSongYoutubeVideoId(song)
+        if (videoId.isNullOrBlank()) {
+          _formatSheetState.value = YoutubeFormatSheetState.Error(
+            song = song,
+            videoId = song.id,
+            message = "Could not find a matching audio stream for \"${song.title}\"."
+          )
+          return@launch
+        }
         val extracted = getOrExtractYoutubeData(videoId)
         val formats = extracted?.audioFormats.orEmpty()
         if (extracted == null || formats.isEmpty()) {
@@ -2756,7 +2930,7 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
       } catch (_: Throwable) {
         _formatSheetState.value = YoutubeFormatSheetState.Error(
           song = song,
-          videoId = videoId,
+          videoId = immediateVideoId ?: song.id,
           message = "Unable to load formats. Check your connection."
         )
       }
@@ -3705,10 +3879,10 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
       playResolveJob?.cancel()
       _rawCurrentSong.value = song
       _resolvingSongId.value = song.id
-      val videoId = song.id.removePrefix("yt_")
       playResolveJob = viewModelScope.launch {
         try {
-          val extracted = getOrExtractYoutubeData(videoId)
+          val videoId = resolveSongYoutubeVideoId(song)
+          val extracted = if (!videoId.isNullOrBlank()) getOrExtractYoutubeData(videoId) else null
           val bestFmt = pickBestPlayableFormat(extracted?.audioFormats.orEmpty())
           if (bestFmt == null) {
             _resolvingSongId.value = null
@@ -5931,6 +6105,12 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
   fun setAutoLibraryCleanerEnabled(enabled: Boolean) {
     safeLaunch(notifyUser = false) {
       prefsManager.setAutoLibraryCleanerEnabled(enabled)
+    }
+  }
+
+  fun setPlayerSkin(skinId: String) {
+    safeLaunch(notifyUser = false) {
+      prefsManager.setPlayerSkin(skinId)
     }
   }
 

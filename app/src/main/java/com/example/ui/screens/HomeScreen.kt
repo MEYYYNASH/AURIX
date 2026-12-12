@@ -148,9 +148,14 @@ fun HomeScreen(
   onToggleDjAutoMix: (Boolean) -> Unit = {},
   onOpenSmartPlaylist: (SmartPlaylist) -> Unit = {},
   onStartDjMix: (SmartPlaylist) -> Unit = {},
+  activePlayerSkinId: String = AurixPlayerSkin.POP.id,
+  onSelectPlayerSkin: (String) -> Unit = {},
+  onApplyVideoThemePreset: (VideoThemePreset) -> Unit = {},
   onSongClick: (Song, List<Song>) -> Unit,
   onFavoriteClick: (Song) -> Unit
 ) {
+  var homeVideoTab by rememberSaveable { mutableStateOf(0) }
+  var showHomeSkinPicker by remember { mutableStateOf(false) }
   var selectedNewFilter by rememberSaveable { mutableStateOf(NewForYouFilter.ALL) }
   var showQuickAccessSection by rememberSaveable { mutableStateOf(true) }
   var showArtistMixesSection by rememberSaveable { mutableStateOf(true) }
@@ -264,23 +269,23 @@ fun HomeScreen(
           }
 
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val iconBg = if (darkTheme) Color(0xFF151F30) else Color.White.copy(alpha = 0.85f)
-            val iconBorder = if (darkTheme) Color(0xFF273348) else Color.White
+            val iconBg = if (darkTheme) Color(0xFF151F30) else Color.White.copy(alpha = 0.88f)
+            val iconBorder = if (darkTheme) Color(0xFF273348) else Color.Black.copy(alpha = 0.08f)
 
             IconButton(
-              onClick = onOpenInsights,
+              onClick = { showHomeSkinPicker = true },
               modifier = Modifier
                 .minimumInteractiveComponentSize()
                 .size(44.dp)
                 .clip(CircleShape)
                 .background(iconBg)
                 .border(1.dp, iconBorder, CircleShape)
-                .testTag("home_insights_header_button")
+                .testTag("home_skin_picker_header_button")
             ) {
               Icon(
-                imageVector = Icons.Rounded.GraphicEq,
-                contentDescription = stringResource(id = R.string.insights_pill_title),
-                tint = AurixTealAccent,
+                imageVector = Icons.Rounded.Palette,
+                contentDescription = "Pick Player Skin",
+                tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(20.dp)
               )
             }
@@ -338,7 +343,57 @@ fun HomeScreen(
         }
       }
 
-      // Continue Listening Instant Resume Banner (shown whenever listening history exists)
+      // Clean 2-Pill Home Switcher ("For You" | "Community & Mixes" — Video 00:01–00:04)
+      item {
+        VideoHomeTabPills(
+          selectedTab = homeVideoTab,
+          darkTheme = darkTheme,
+          onSelectTab = { homeVideoTab = it }
+        )
+      }
+
+      // Clean 2x2 Quick Playlist Grid (Liked Songs, My Songs, Recently Played, + Create playlist — Video 00:01–00:04)
+      item {
+        VideoHomeQuickPlaylistGrid(
+          favoritesCount = favoritesCount,
+          localSongsCount = localSongsCount,
+          recentArtworkUrl = recentlyPlayed.firstOrNull()?.artworkUrl,
+          darkTheme = darkTheme,
+          onOpenLikedSongs = { onOpenLibraryTab(1) },
+          onOpenMySongs = { onOpenLibraryTab(0) },
+          onOpenRecent = { onOpenLibraryTab(2) },
+          onCreateOrImportPlaylist = onOpenAlbum
+        )
+      }
+
+      // Live 1-Tap "Every Theme · Pick Your Player" Bar (Pop Cream, Violet Dark, Neon Lime, Glass Blue)
+      item {
+        VideoThemeAndSkinQuickStrip(
+          activePlayerSkinId = activePlayerSkinId,
+          darkTheme = darkTheme,
+          onApplyPreset = onApplyVideoThemePreset,
+          onOpenPlayerSkinPicker = { showHomeSkinPicker = true }
+        )
+      }
+
+      if (homeVideoTab == 0) {
+        // Ranked Trending Chart immediately visible on For You (Video 00:01–00:04)
+        item {
+          VideoRankedTrendingChartSection(
+            songs = trendingSongs,
+            isLoading = isLoadingFeatured,
+            selectedFeed = selectedFeed,
+            currentSongId = currentSong?.id,
+            isPlaying = isPlaying,
+            darkTheme = darkTheme,
+            onSelectFeed = onSelectFeed,
+            onRefresh = onRefreshDailyFeed,
+            onSongClick = onSongClick,
+            onFavoriteClick = onFavoriteClick
+          )
+        }
+      } else {
+      // Continue Listening Instant Resume Banner (shown in Community & Mixes tab)
       val latestPlay = recentPlayEntries.firstOrNull()
       if (latestPlay != null) {
         item {
@@ -1113,6 +1168,16 @@ fun HomeScreen(
           }
         }
       }
+      } // end Community & Mixes tab branch
+    }
+
+    if (showHomeSkinPicker) {
+      PlayerSkinPickerBottomSheet(
+        currentSkin = AurixPlayerSkin.fromId(activePlayerSkinId),
+        darkTheme = darkTheme,
+        onSelectSkin = { chosen -> onSelectPlayerSkin(chosen.id) },
+        onDismiss = { showHomeSkinPicker = false }
+      )
     }
   }
 }

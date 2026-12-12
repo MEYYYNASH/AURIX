@@ -353,7 +353,11 @@ fun SearchScreen(
   onClearPlaylistTrackSelection: () -> Unit = {},
   onDownloadSelectedPlaylistTracks: () -> Unit = {},
   onSaveSelectedPlaylistTracks: () -> Unit = {},
-  onCancelPlaylistDownloads: () -> Unit = {}
+  onCancelPlaylistDownloads: () -> Unit = {},
+  onImportTracklistOrCsvContent: (String, String?) -> Unit = { rawText, _ ->
+    onYoutubeUrlChanged(rawText)
+    onAnalyzeYoutube()
+  }
 ) {
   val context = LocalContext.current
   val keyboardController = LocalSoftwareKeyboardController.current
@@ -601,6 +605,7 @@ fun SearchScreen(
             onSongClick = onSongClick,
             onFavoriteClick = onFavoriteClick,
             onTrackDownloadClick = onYoutubeSongDownloadClick,
+            onImportTracklistOrCsvContent = onImportTracklistOrCsvContent,
             onReportError = onReportError,
             context = context
           )
@@ -1012,6 +1017,7 @@ private fun YoutubeLinkGlassPane(
   onSongClick: (Song, List<Song>) -> Unit,
   onFavoriteClick: (Song) -> Unit,
   onTrackDownloadClick: (Song) -> Unit,
+  onImportTracklistOrCsvContent: (String, String?) -> Unit = { _, _ -> },
   onReportError: (String, Throwable?) -> Unit = { _, _ -> },
   context: Context
 ) {
@@ -1021,8 +1027,19 @@ private fun YoutubeLinkGlassPane(
   val inputBorder = if (darkTheme) Color.White.copy(alpha = 0.22f) else Color.White
   val pasteBg = if (darkTheme) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.85f)
   var showYoutubeGuide by rememberSaveable { mutableStateOf(false) }
+  var showBulkTracklistModal by rememberSaveable { mutableStateOf(false) }
   val effectiveReduceMotion = rememberSelectEffectiveReduceMotion(reducedMotion)
   val lazyListState = rememberLazyListState()
+
+  if (showBulkTracklistModal) {
+    TracklistAndFileImportModalSheet(
+      darkTheme = darkTheme,
+      onImportTracklistOrUrl = { rawText, customTitle ->
+        onImportTracklistOrCsvContent(rawText, customTitle)
+      },
+      onDismiss = { showBulkTracklistModal = false }
+    )
+  }
 
   // Hold selected track IDs for 380ms on close so checkmarks and counter remain intact until close finishes
   var displayedSelectedTrackIds by remember { mutableStateOf(selectedPlaylistTrackIds) }
@@ -1270,7 +1287,27 @@ private fun YoutubeLinkGlassPane(
               )
             }
           }
+
+          // Supported Platforms Badges (Spotify, YouTube, Apple Music, Deezer, SoundCloud) + Bulk Tracklist / CSV / M3U File button
+          UniversalLinkPlatformBadgesRow(
+            currentInput = youtubeUrl,
+            darkTheme = darkTheme,
+            reducedMotion = reducedMotion,
+            onOpenBulkTracklistModal = { showBulkTracklistModal = true }
+          )
         }
+      }
+    }
+
+    if (!isAnalyzingYoutube && youtubePlaylist == null && youtubeAnalysis == null) {
+      item {
+        CuratedSpotifyPlaylistsQuickRow(
+          darkTheme = darkTheme,
+          onSelectPresetUrl = { presetUrl ->
+            onYoutubeUrlChanged(presetUrl)
+            onOpenPlaylistUrl(presetUrl)
+          }
+        )
       }
     }
 

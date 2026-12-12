@@ -55,6 +55,13 @@ enum class AurixNavStyle(
   val descEn: String,
   val descKm: String
 ) {
+  SPLIT_SEARCH_ORB(
+    id = "split_search_orb",
+    displayNameEn = "Split Glass + Search Orb",
+    displayNameKm = "កញ្ចក់បំបែក + ប៊ូតុងស្វែងរកមូល",
+    descEn = "Frosted glass 3-tab pill with crisp labels + detached circular Search orb (ZYX video style)",
+    descKm = "របារកញ្ចក់ព្រិល ៣ ផ្ទាំងមានអក្សរច្បាស់ + ប៊ូតុងស្វែងរករាងមូលដាច់ដោយឡែកដូចក្នុងវីដេអូ"
+  ),
   CLASSIC(
     id = "classic",
     displayNameEn = "Liquid Glass Lens",
@@ -107,7 +114,7 @@ enum class AurixNavStyle(
 
   companion object {
     fun fromId(id: String?): AurixNavStyle =
-      entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: CLASSIC
+      entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: SPLIT_SEARCH_ORB
   }
 }
 

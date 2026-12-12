@@ -169,7 +169,9 @@ fun NowPlayingSheet(
   autoPlayOnHeadphoneConnect: Boolean = false,
   onToggleAutoPlayOnHeadphoneConnect: (Boolean) -> Unit = {},
   floatingMiniLyricsEnabled: Boolean = false,
-  onToggleFloatingMiniLyrics: (Boolean) -> Unit = {}
+  onToggleFloatingMiniLyrics: (Boolean) -> Unit = {},
+  playerSkinId: String = AurixPlayerSkin.CLASSIC.id,
+  onSelectPlayerSkin: (String) -> Unit = {}
 ) {
   BackHandler { onClose() }
   LaunchedEffect(song.id) {
@@ -188,8 +190,11 @@ fun NowPlayingSheet(
   var showMediaOutput by remember { mutableStateOf(false) }
   var showQueue by remember { mutableStateOf(false) }
   var showSleepSpeed by remember { mutableStateOf(false) }
+  var showSkinPicker by remember { mutableStateOf(false) }
+  var forceSidewaysMode by rememberSaveable { mutableStateOf(false) }
   var showControlsExtras by rememberSaveable { mutableStateOf(false) }
   var dynamicControlsBlur by rememberSaveable { mutableStateOf(true) }
+  val activeSkin = remember(playerSkinId) { AurixPlayerSkin.fromId(playerSkinId) }
 
   val (c1, c2) = rememberArtworkColors(song.artworkUrl, song.title)
 
@@ -207,7 +212,127 @@ fun NowPlayingSheet(
       .clickable(interactionSource = rootInteraction, indication = null) {}
   ) {
     val maxDetailsSheetHeight = (maxHeight * 0.55f).coerceAtLeast(300.dp)
+    val isNaturalLandscape = maxWidth > maxHeight
+    val isSidewaysActive = isNaturalLandscape || forceSidewaysMode
     val bgCustom = LocalDynamicBgCustomization.current
+
+    if (isSidewaysActive) {
+      SidewaysLandscapeStudioPlayer(
+        song = song,
+        isPlaying = isPlaying,
+        currentPositionMs = currentPositionMs,
+        durationMs = durationMs,
+        lyricsResult = lyricsResult,
+        lyricOffsetMs = lyricOffsetMs,
+        skin = activeSkin,
+        c1 = c1,
+        c2 = c2,
+        reducedMotion = reducedMotion,
+        onPlayPause = onPlayPause,
+        onNext = onNext,
+        onPrevious = onPrevious,
+        onSeek = onSeek,
+        onFavorite = onFavorite,
+        onLineClick = onLineClick,
+        onRetryLyrics = onRetryLyrics,
+        onOpenSkinPicker = { showSkinPicker = true },
+        onExitSideways = {
+          if (forceSidewaysMode) forceSidewaysMode = false else onClose()
+        },
+        onClose = onClose
+      )
+    } else if (activeSkin == AurixPlayerSkin.POP) {
+      PopNeoBrutalistPlayerStage(
+        song = song,
+        isPlaying = isPlaying,
+        currentPositionMs = currentPositionMs,
+        durationMs = durationMs,
+        lyricsResult = lyricsResult,
+        lyricOffsetMs = lyricOffsetMs,
+        showLyrics = showLyrics,
+        shuffleEnabled = shuffleEnabled,
+        repeatEnabled = repeatEnabled,
+        reducedMotion = reducedMotion,
+        onToggleLyrics = { showLyrics = it },
+        onPlayPause = onPlayPause,
+        onNext = onNext,
+        onPrevious = onPrevious,
+        onToggleShuffle = onToggleShuffle,
+        onToggleRepeat = onToggleRepeat,
+        onSeek = onSeek,
+        onFavorite = onFavorite,
+        onLineClick = onLineClick,
+        onRetryLyrics = onRetryLyrics,
+        onOpenSkinPicker = { showSkinPicker = true },
+        onToggleSideways = { forceSidewaysMode = true },
+        onOpenQueue = { showQueue = true },
+        onOpenEqualizer = { showEqualizer = true },
+        onOpenDetails = { showDetails = true },
+        onClose = onClose
+      )
+    } else if (activeSkin == AurixPlayerSkin.IMMERSIVE) {
+      FullBleedImmersivePlayerStage(
+        song = song,
+        isPlaying = isPlaying,
+        currentPositionMs = currentPositionMs,
+        durationMs = durationMs,
+        lyricsResult = lyricsResult,
+        lyricOffsetMs = lyricOffsetMs,
+        showLyrics = showLyrics,
+        shuffleEnabled = shuffleEnabled,
+        repeatEnabled = repeatEnabled,
+        c1 = c1,
+        c2 = c2,
+        reducedMotion = reducedMotion,
+        onToggleLyrics = { showLyrics = it },
+        onPlayPause = onPlayPause,
+        onNext = onNext,
+        onPrevious = onPrevious,
+        onToggleShuffle = onToggleShuffle,
+        onToggleRepeat = onToggleRepeat,
+        onSeek = onSeek,
+        onFavorite = onFavorite,
+        onLineClick = onLineClick,
+        onRetryLyrics = onRetryLyrics,
+        onOpenSkinPicker = { showSkinPicker = true },
+        onToggleSideways = { forceSidewaysMode = true },
+        onOpenQueue = { showQueue = true },
+        onOpenEqualizer = { showEqualizer = true },
+        onOpenDetails = { showDetails = true },
+        onClose = onClose
+      )
+    } else if (activeSkin == AurixPlayerSkin.ARC) {
+      ArcHaloPlayerStage(
+        song = song,
+        isPlaying = isPlaying,
+        currentPositionMs = currentPositionMs,
+        durationMs = durationMs,
+        lyricsResult = lyricsResult,
+        lyricOffsetMs = lyricOffsetMs,
+        showLyrics = showLyrics,
+        shuffleEnabled = shuffleEnabled,
+        repeatEnabled = repeatEnabled,
+        c1 = c1,
+        c2 = c2,
+        reducedMotion = reducedMotion,
+        onToggleLyrics = { showLyrics = it },
+        onPlayPause = onPlayPause,
+        onNext = onNext,
+        onPrevious = onPrevious,
+        onToggleShuffle = onToggleShuffle,
+        onToggleRepeat = onToggleRepeat,
+        onSeek = onSeek,
+        onFavorite = onFavorite,
+        onLineClick = onLineClick,
+        onRetryLyrics = onRetryLyrics,
+        onOpenSkinPicker = { showSkinPicker = true },
+        onToggleSideways = { forceSidewaysMode = true },
+        onOpenQueue = { showQueue = true },
+        onOpenEqualizer = { showEqualizer = true },
+        onOpenDetails = { showDetails = true },
+        onClose = onClose
+      )
+    } else {
     // Isolated 120Hz GPU backdrop (downsampled 160px art + graphicsLayer-only drift — 0 recompositions of NowPlayingSheet)
     NowPlayingDynamicBackdrop(
       song = song,
@@ -259,7 +384,7 @@ fun NowPlayingSheet(
                   .background(if (selected) Color.White.copy(alpha = 0.26f) else Color.Transparent)
                   .clickable { showLyrics = lyricsTab }
                   .testTag(if (lyricsTab) "np_tab_lyrics" else "np_tab_player")
-                  .padding(horizontal = 18.dp, vertical = 8.dp)
+                  .padding(horizontal = 16.dp, vertical = 8.dp)
               ) {
                 Text(
                   text = label,
@@ -271,11 +396,25 @@ fun NowPlayingSheet(
           }
         }
 
-        IconButton(
-          onClick = { showDetails = true },
-          modifier = Modifier.minimumInteractiveComponentSize().testTag("np_details_button")
-        ) {
-          Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(id = R.string.np_details_cd), tint = Color.White)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          IconButton(
+            onClick = { forceSidewaysMode = true },
+            modifier = Modifier.size(40.dp).testTag("np_sideways_toggle_button")
+          ) {
+            Icon(Icons.Rounded.ScreenRotation, contentDescription = "Sideways Mode", tint = Color.White.copy(alpha = 0.90f), modifier = Modifier.size(20.dp))
+          }
+          IconButton(
+            onClick = { showSkinPicker = true },
+            modifier = Modifier.size(40.dp).testTag("np_skin_picker_button")
+          ) {
+            Icon(Icons.Rounded.Palette, contentDescription = "Pick Player Skin", tint = Color.White.copy(alpha = 0.90f), modifier = Modifier.size(20.dp))
+          }
+          IconButton(
+            onClick = { showDetails = true },
+            modifier = Modifier.size(40.dp).testTag("np_details_button")
+          ) {
+            Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(id = R.string.np_details_cd), tint = Color.White)
+          }
         }
       }
 
@@ -955,6 +1094,16 @@ fun NowPlayingSheet(
           }
         }
       }
+    }
+    } // end Classic Glass skin branch
+
+    if (showSkinPicker) {
+      PlayerSkinPickerBottomSheet(
+        currentSkin = activeSkin,
+        darkTheme = isSystemInDarkTheme() || activeSkin != AurixPlayerSkin.POP,
+        onSelectSkin = { chosen -> onSelectPlayerSkin(chosen.id) },
+        onDismiss = { showSkinPicker = false }
+      )
     }
 
     if (showDetails) {

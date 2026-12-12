@@ -77,7 +77,7 @@ class PreferencesManager(private val context: Context) {
     val LAST_SEEN_VERSION_CODE = longPreferencesKey("last_seen_version_code")
     val UPDATE_DOWNLOAD_META = stringPreferencesKey("update_download_meta")
     val MOOD_FLOW_ENABLED = booleanPreferencesKey("mood_flow_enabled")
-    val NAV_STYLE = stringPreferencesKey("nav_style")
+    val NAV_STYLE = stringPreferencesKey("nav_style_v2")
     val NAV_GLASS_THEME = stringPreferencesKey("nav_glass_theme_v2")
     val NAV_GLASS_BLUR = floatPreferencesKey("nav_glass_blur")
     val AUTO_CLEAN_YOUTUBE_TITLES = booleanPreferencesKey("auto_clean_youtube_titles")
@@ -137,6 +137,9 @@ class PreferencesManager(private val context: Context) {
     val AUTO_PLAY_ON_HEADPHONE_CONNECT = booleanPreferencesKey("auto_play_on_headphone_connect")
     val FLOATING_MINI_LYRICS_ENABLED = booleanPreferencesKey("floating_mini_lyrics_enabled")
     val AUTO_LIBRARY_CLEANER_ENABLED = booleanPreferencesKey("auto_library_cleaner_enabled")
+
+    // Now Playing Player Skin (v2.7.0 — classic, pop, immersive, arc)
+    val PLAYER_SKIN = stringPreferencesKey("now_playing_player_skin")
 
     fun decodeRecentSearches(raw: String?): List<String> {
       if (raw.isNullOrBlank()) return emptyList()
@@ -210,7 +213,7 @@ class PreferencesManager(private val context: Context) {
   val lastSeenVersionCode: Flow<Long> = safeDataFlow.map { prefs -> prefs[LAST_SEEN_VERSION_CODE] ?: 0L }
   val updateDownloadMeta: Flow<String> = safeDataFlow.map { prefs -> prefs[UPDATE_DOWNLOAD_META] ?: "" }
   val moodFlowEnabled: Flow<Boolean> = safeDataFlow.map { prefs -> prefs[MOOD_FLOW_ENABLED] ?: true }
-  val navStyle: Flow<String> = safeDataFlow.map { prefs -> prefs[NAV_STYLE] ?: "classic" }
+  val navStyle: Flow<String> = safeDataFlow.map { prefs -> prefs[NAV_STYLE] ?: "split_search_orb" }
   val navGlassTheme: Flow<String> = safeDataFlow.map { prefs -> prefs[NAV_GLASS_THEME] ?: "system" }
   val navGlassBlur: Flow<Float> = safeDataFlow.map { prefs -> (prefs[NAV_GLASS_BLUR] ?: 22f).coerceIn(0f, 40f) }
   val autoCleanYoutubeTitles: Flow<Boolean> = safeDataFlow.map { prefs -> prefs[AUTO_CLEAN_YOUTUBE_TITLES] ?: true }
@@ -283,6 +286,9 @@ class PreferencesManager(private val context: Context) {
   }
   val autoLibraryCleanerEnabled: Flow<Boolean> = safeDataFlow.map { prefs ->
     prefs[AUTO_LIBRARY_CLEANER_ENABLED] ?: true
+  }
+  val playerSkin: Flow<String> = safeDataFlow.map { prefs ->
+    prefs[PLAYER_SKIN] ?: "pop"
   }
 
   val widgetCustomizerConfig: Flow<com.example.widget.WidgetCustomizerConfig> = safeDataFlow.map { prefs ->
@@ -651,5 +657,9 @@ class PreferencesManager(private val context: Context) {
 
   suspend fun setAutoLibraryCleanerEnabled(enabled: Boolean) {
     context.dataStore.edit { prefs -> prefs[AUTO_LIBRARY_CLEANER_ENABLED] = enabled }
+  }
+
+  suspend fun setPlayerSkin(skinId: String) {
+    context.dataStore.edit { prefs -> prefs[PLAYER_SKIN] = skinId }
   }
 }

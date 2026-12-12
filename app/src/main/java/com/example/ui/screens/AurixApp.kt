@@ -472,8 +472,18 @@ private fun AurixMainShell(
   var showAmbientStandby by remember { mutableStateOf(false) }
   var showMonthlyRecapStory by remember { mutableStateOf(false) }
   var showDrivingMode by remember { mutableStateOf(false) }
+  var showGymMode by remember { mutableStateOf(false) }
+  val gymWorkoutState by com.example.playback.GymWorkoutController.state.collectAsStateWithLifecycle()
+  val installedGymApps = remember(context) { com.example.playback.GymWorkoutController.scanInstalledGymApps(context) }
+  LaunchedEffect(gymWorkoutState.isSessionActive) {
+    while (gymWorkoutState.isSessionActive) {
+      kotlinx.coroutines.delay(1000L)
+      com.example.playback.GymWorkoutController.onOneSecondTick(context)
+    }
+  }
   var showMediaOutputSheet by remember { mutableStateOf(false) }
   var showEqualizerFromIsland by remember { mutableStateOf(false) }
+  var pcDesktopModeOverride by remember { mutableStateOf<Boolean?>(null) }
   var editingTrackInfoSong by remember { mutableStateOf<com.example.model.Song?>(null) }
   val monthlyRecap by viewModel.monthlyRecap.collectAsStateWithLifecycle()
   val audioOutputInfo by viewModel.audioOutputInfo.collectAsStateWithLifecycle()
@@ -504,6 +514,7 @@ private fun AurixMainShell(
   val autoPlayOnHeadphoneConnect by viewModel.autoPlayOnHeadphoneConnect.collectAsStateWithLifecycle()
   val floatingMiniLyricsEnabled by viewModel.floatingMiniLyricsEnabled.collectAsStateWithLifecycle()
   val autoLibraryCleanerEnabled by viewModel.autoLibraryCleanerEnabled.collectAsStateWithLifecycle()
+  val playerSkinId by viewModel.playerSkin.collectAsStateWithLifecycle()
   val activeStandbyClockStyle = remember(standbyClockStyleId) { StandbyClockStyle.fromId(standbyClockStyleId) }
   val activeStandbyMood = remember(standbyMoodId) { StandbyColorMood.fromId(standbyMoodId) }
   val activeStandbyLayout = remember(standbyLayoutId) { StandbyLayout.fromId(standbyLayoutId) }
@@ -686,6 +697,14 @@ private fun AurixMainShell(
         showNowPlaying = false
         showWidgetCustomizer = true
       }
+      "search_link_import" -> {
+        currentScreen = Screen.Search
+        showNowPlaying = false
+      }
+      "gym_mode" -> {
+        showGymMode = true
+        showNowPlaying = false
+      }
       else -> {
         showNowPlaying = false
       }
@@ -814,10 +833,25 @@ private fun AurixMainShell(
           )
         }
 
+        val isPcDesktopMode = pcDesktopModeOverride ?: (LocalConfiguration.current.screenWidthDp >= 840)
+        var pcStagePadding by remember {
+          mutableStateOf(PaddingValues(start = 188.dp, top = 64.dp, end = 252.dp, bottom = 92.dp))
+        }
         val topTabs = remember { listOf(Screen.Home, Screen.Search, Screen.Library, Screen.Settings) }
+
         AnimatedContent(
           targetState = currentScreen,
-          modifier = Modifier.fillMaxSize(),
+          modifier = if (isPcDesktopMode) {
+            Modifier
+              .fillMaxSize()
+              .padding(pcStagePadding)
+              .graphicsLayer {
+                clip = true
+                shape = RoundedCornerShape(22.dp)
+              }
+          } else {
+            Modifier.fillMaxSize()
+          },
           transitionSpec = {
             if (reducedMotion) {
               fadeIn(snap()) togetherWith fadeOut(snap())
@@ -958,6 +992,14 @@ private fun AurixMainShell(
               onToggleDjAutoMix = { enabled -> viewModel.setDjAutoMixEnabled(enabled) },
               onOpenSmartPlaylist = { sp -> currentScreen = Screen.PlaylistDetail(sp.id) },
               onStartDjMix = { sp -> viewModel.playSmartPlaylist(sp, enableDjMix = true) },
+              activePlayerSkinId = playerSkinId,
+              onSelectPlayerSkin = { viewModel.setPlayerSkin(it) },
+              onApplyVideoThemePreset = { preset ->
+                viewModel.setDynamicAlbumTheme(false)
+                viewModel.setThemeMode(preset.themeMode)
+                viewModel.setAccentColor(preset.accentHex)
+                viewModel.setPlayerSkin(preset.playerSkinId)
+              },
               onSongClick = { song, queue -> viewModel.playSong(song, queue) },
               onFavoriteClick = { viewModel.toggleFavorite(it) }
             )
@@ -1356,18 +1398,9 @@ private fun AurixMainShell(
               onResetCover = { viewModel.resetAlbumCover(activeAlbumInfo.albumId) },
               onBackClick = { currentScreen = albumReturnScreen }
             )
-            is Screen.Search -> SearchScreen(
-              searchMode = searchMode,
-              searchQuery = searchQuery,
-              searchResults = searchResults,
-              isSearching = isSearching,
-              searchError = searchError,
-              youtubeUrl = youtubeUrl,
-              youtubeAnalysis = youtubeAnalysis,
-              selectedYoutubeFormatId = selectedYoutubeFormatId,
-              youtubeDownloadState = youtubeDownloadState,
-              isAnalyzingYoutube = isAnalyzingYoutube,
-              youtubeError = youtubeError,
+            is Screen.Search -> AurixSearchScreenDestination(
+              viewModel = viewModel,
+              context = context,
               currentSong = currentSong,
               isPlaying = isPlaying,
               darkTheme = darkTheme,
@@ -1377,59 +1410,17 @@ private fun AurixMainShell(
               resolvingSongId = resolvingSongId,
               formatSheetState = formatSheetState,
               verifiedLyricsIds = verifiedLyricsIds,
-              onCheckLyrics = { viewModel.ensureLyricsVerified(it) },
-              onSearchModeChanged = { viewModel.setSearchMode(it) },
-              onSearchQueryChanged = { viewModel.search(it) },
-              onYoutubeUrlChanged = { viewModel.setYoutubeUrl(it) },
-              onAnalyzeYoutube = { viewModel.analyzeYoutubeUrl() },
-              onSelectYoutubeFormat = { viewModel.selectYoutubeFormat(it) },
-              onDownloadYoutube = { viewModel.downloadAnalyzedTrack(context) },
-              onPlayAnalyzedYoutube = { viewModel.playAnalyzedYoutubeTrack() },
+              downloadQueueItems = downloadQueueItems,
               onOpenMySongs = {
                 libraryTab = 0
                 currentScreen = Screen.Library
               },
-              onSongClick = { song, queue -> viewModel.playSong(song, queue) },
-              onFavoriteClick = { viewModel.toggleFavorite(it) },
-              onDownloadClick = { viewModel.downloadSong(context, it) },
-              onYoutubeSongDownloadClick = { viewModel.openYoutubeFormatSheet(it) },
-              onCloseFormatSheet = { viewModel.closeYoutubeFormatSheet() },
-              onSelectFormatSheetOption = { viewModel.selectFormatSheetOption(it) },
-              onPlayFromFormatSheet = { viewModel.playFromFormatSheet() },
-              onDownloadFromFormatSheet = { viewModel.downloadFromFormatSheet(context) },
-              onRetryFormatSheet = {
-                val errState = formatSheetState as? YoutubeFormatSheetState.Error
-                if (errState != null) {
-                  viewModel.openYoutubeFormatSheet(errState.song)
-                }
-              },
-              searchUiState = searchUiState,
-              onClearSearch = { viewModel.clearSearch() },
-              onRetrySearch = { viewModel.retrySearch() },
-              onImmediateSearch = { viewModel.search(it, immediate = true) },
-              onReportError = { title, err -> viewModel.reportError(title, err) },
-              youtubePlaylist = youtubePlaylist,
-              onPlayPlaylist = { shuffle -> viewModel.playLoadedPlaylist(shuffle) },
-              onDownloadPlaylist = { viewModel.downloadLoadedPlaylist(context) },
-              onSavePlaylist = { viewModel.saveLoadedPlaylist() },
               onOpenSavedPlaylistAlbum = { albumId ->
                 viewModel.openAlbum(albumId)
                 albumReturnScreen = Screen.Search
                 currentScreen = Screen.Album
               },
-              onOpenPlaylistUrl = { url -> viewModel.openPlaylistFromUrl(url) },
-              onClearYoutubeResult = { viewModel.clearYoutubeLinkResult() },
-              downloadQueueItems = downloadQueueItems,
-              onOpenDownloadQueue = { showDownloadQueueSheet = true },
-              playlistSelectionMode = playlistSelectionMode,
-              selectedPlaylistTrackIds = selectedPlaylistTrackIds,
-              onTogglePlaylistSelectionMode = { viewModel.togglePlaylistSelectionMode() },
-              onTogglePlaylistTrackSelection = { viewModel.togglePlaylistTrackSelection(it) },
-              onSelectAllPlaylistTracks = { viewModel.selectAllPlaylistTracks() },
-              onClearPlaylistTrackSelection = { viewModel.clearPlaylistTrackSelection() },
-              onDownloadSelectedPlaylistTracks = { viewModel.downloadSelectedPlaylistTracks(context) },
-              onSaveSelectedPlaylistTracks = { viewModel.saveSelectedPlaylistTracks() },
-              onCancelPlaylistDownloads = { viewModel.cancelLoadedPlaylistDownloads(context) }
+              onOpenDownloadQueue = { showDownloadQueueSheet = true }
             )
             is Screen.Library -> LibraryScreen(
               localSongs = localSongs,
@@ -1478,6 +1469,10 @@ private fun AurixMainShell(
               autoLibraryCleanerEnabled = autoLibraryCleanerEnabled,
               onToggleAutoLibraryCleaner = { viewModel.setAutoLibraryCleanerEnabled(it) },
               onRunLibraryCleaner = { viewModel.cleanLibraryFromReport(it) },
+              onOpenSpotifyOrLinkImporter = {
+                viewModel.setSearchMode("youtube_url")
+                currentScreen = Screen.Search
+              },
               onSongClick = { song ->
                 val listQueue = when (libraryTab) {
                   0 -> localSongs
@@ -1488,115 +1483,99 @@ private fun AurixMainShell(
               },
               onFavoriteClick = { viewModel.toggleFavorite(it) }
             )
-            is Screen.Settings -> SettingsScreen(
+            is Screen.Settings -> AurixSettingsScreenDestination(
+              viewModel = viewModel,
               currentTheme = themeMode,
               currentAccentHex = accentHex,
               currentLanguage = currentLanguage,
               dynamicBg = dynamicBg,
               reducedMotion = reducedMotion,
               darkTheme = darkTheme,
-              hasCurrentSong = currentSong != null,
-              githubOwner = githubOwner,
-              githubRepo = githubRepo,
+              currentSong = currentSong,
+              isPlaying = isPlaying,
               updateUiState = updateUiState,
-              onGithubOwnerChanged = { viewModel.setGithubOwner(it) },
-              onGithubRepoChanged = { viewModel.setGithubRepo(it) },
-              onCheckUpdate = { viewModel.checkForUpdates(it) },
-              onDownloadOrInstallUpdate = { viewModel.downloadAndInstallUpdate(it) },
-              onPauseDownload = { viewModel.pauseUpdateDownload() },
-              onCancelDownload = { viewModel.cancelUpdateDownload() },
-              onRetryUpdate = { viewModel.retryUpdateAction() },
-              onOpenInstallSettings = { viewModel.openUnknownAppsSettings() },
-              onRestartApp = { viewModel.restartApp(it) },
-              onOpenGitHubRepo = { viewModel.openGitHubRepo(it) },
-              onThemeChanged = { viewModel.setThemeMode(it) },
-              onAccentChanged = { viewModel.setAccentColor(it) },
-              onLanguageChanged = { viewModel.setLanguage(it) },
-              onDynamicBgChanged = { viewModel.setDynamicBg(it) },
-              onReducedMotionChanged = { viewModel.setReducedMotion(it) },
               equalizerState = equalizerState,
-              onToggleEqualizer = { viewModel.setEqualizerEnabled(it) },
-              onSelectEqPreset = { viewModel.selectEqualizerPreset(it) },
-              onEqBandLevelChanged = { idx, level -> viewModel.setEqualizerBandLevel(idx, level) },
-              onEqBassBoostChanged = { viewModel.setBassBoostStrength(it) },
-              onEqVirtualizerChanged = { viewModel.setVirtualizerStrength(it) },
-              onResetEq = { viewModel.resetEqualizer() },
-              onToggleLoudnessNorm = { viewModel.setLoudnessNormEnabled(it) },
-              onLoudnessTargetGainChanged = { viewModel.setLoudnessTargetGainMb(it) },
-              onToggleAutoBtEq = { viewModel.setAutoSwitchBluetoothEq(it) },
-              onSelectRoutePreset = { route, preset -> viewModel.setEqRoutePreset(route, preset) },
               crossfadeSettings = crossfadeSettings,
-              onCrossfadeSecondsChanged = { viewModel.setCrossfadeSeconds(it) },
-              onCrossfadeManualSkipChanged = { viewModel.setCrossfadeManualSkip(it) },
               hiddenSongsCount = hiddenSongIds.size,
               blockedArtistsCount = blockedArtists.size,
-              onClearHiddenAndBlocked = { viewModel.clearHiddenAndBlocked() },
-              logoState = logoState,
-              onStartUpdateLogoIntro = { viewModel.startUpdateLogoIntro() },
               navStyle = navStyle,
-              onOpenNavPreview = { showNavPreviewSheet = true },
-              nowPlayingVisualizerEnabled = nowPlayingVisualizerEnabled,
-              onNowPlayingVisualizerChanged = { viewModel.setNowPlayingVisualizerEnabled(it) },
-              autoCleanYoutubeTitles = autoCleanYoutubeTitles,
-              onAutoCleanYoutubeTitlesChanged = { viewModel.setAutoCleanYoutubeTitles(it) },
-              dynamicBgDim = dynamicBgDim,
-              dynamicBgGlass = dynamicBgGlass,
-              dynamicBgBlur = dynamicBgBlur,
-              onDynamicBgDimChanged = { viewModel.setDynamicBgDim(it) },
-              onDynamicBgGlassChanged = { viewModel.setDynamicBgGlass(it) },
-              onDynamicBgBlurChanged = { viewModel.setDynamicBgBlur(it) },
-              onDynamicBgSliderReleased = { viewModel.onDynamicBgSliderReleased() },
-              onResetDynamicBgCustomization = { viewModel.resetDynamicBgCustomization() },
-              appLyricsAnim = appLyricsAnimStyle,
-              widgetLyricsAnim = widgetLyricsAnimStyle,
+              appLyricsAnimStyle = appLyricsAnimStyle,
+              widgetLyricsAnimStyle = widgetLyricsAnimStyle,
               khmerLyricsFont = khmerLyricsFont,
-              onSelectLyricsAnimBoth = { viewModel.setLyricsAnimBoth(it) },
-              onSelectLyricsAnimApp = { viewModel.setLyricsAnimApp(it) },
-              onSelectLyricsAnimWidget = { viewModel.setLyricsAnimWidget(it) },
-              onSelectKhmerLyricsFont = { viewModel.setKhmerLyricsFont(it) },
-              developerModeUnlocked = developerModeUnlocked,
-              developerModeEnabled = developerModeEnabled,
-              customLyricsList = allCustomLyrics,
-              customLyricsDraftCount = customLyricsDraftCount,
-              currentSongTitle = currentSong?.title,
-              currentSongArtist = currentSong?.artist,
-              currentSongArtworkUrl = currentSong?.artworkUrl,
-              isPlaying = isPlaying,
-              widgetCustomizerConfig = widgetCustomizerConfig,
-              widgetStyle = activeWidgetStyle,
-              onSelectWidgetStyle = { viewModel.setWidgetStyle(it.id) },
+              activeWidgetStyle = activeWidgetStyle,
+              activeNowPlayingWidgetStyle = activeNowPlayingWidgetStyle,
+              dynamicAlbumTheme = dynamicAlbumTheme,
+              albumDynamicPalette = albumDynamicPalette,
+              onOpenNavPreview = { showNavPreviewSheet = true },
               onOpenWidgetCustomizer = { showWidgetCustomizer = true },
-              nowPlayingWidgetStyle = activeNowPlayingWidgetStyle,
-              widgetMatchSystemTheme = widgetMatchSystemTheme,
-              widgetShowLikeButton = widgetShowLikeButton,
-              widgetShowLyrics = widgetShowLyrics,
-              onSelectNowPlayingWidgetStyle = { viewModel.setNowPlayingWidgetStyle(it) },
-              onWidgetMatchSystemThemeChanged = { viewModel.setWidgetMatchSystemTheme(it) },
-              onWidgetShowLikeButtonChanged = { viewModel.setWidgetShowLikeButton(it) },
-              onWidgetShowLyricsChanged = { viewModel.setWidgetShowLyrics(it) },
-              onApplyGlassStyleToAll = { viewModel.applyGlassStyleToAllWidgets(it) },
               onOpenStandby = { showAmbientStandby = true },
               onOpenDrivingMode = { showDrivingMode = true },
+              onOpenGymMode = { showGymMode = true },
               onOpenDownloads = { showDownloadQueueSheet = true },
               onOpenMonthlyRecap = { showMonthlyRecapStory = true },
-              standbyAutoLaunch = standbyAutoLaunch,
-              onStandbyAutoLaunchChanged = { viewModel.setStandbyAutoLaunch(it) },
-              onUnlockDeveloperMode = { viewModel.unlockDeveloperMode() },
-              onDeveloperModeEnabledChanged = { viewModel.setDeveloperModeEnabled(it) },
               onOpenCurrentSongLyricsEditor = {
                 if (currentSong != null) {
                   showCustomLyricsEditor = true
                 }
-              },
-              onDeleteCustomLyrics = { songId -> viewModel.deleteCustomLyrics(songId) },
-              dynamicAlbumTheme = dynamicAlbumTheme,
-              onDynamicAlbumThemeChanged = { viewModel.setDynamicAlbumTheme(it) },
-              albumDynamicPalette = albumDynamicPalette
+              }
             )
           }
         }
 
-        val hideBottomDockForSheet = currentScreen is Screen.Library && isLibraryCreateAlbumOpen
+        // Bottom Floating MiniPlayer + Liquid Glass Navigation Bar (hidden when Create Album sheet is open or in PC Studio Mode)
+        val screens = remember { listOf(Screen.Home, Screen.Search, Screen.Library, Screen.Settings) }
+        val navTabs = listOf(
+          TabItem(stringResource(id = R.string.nav_home), Screen.Home.icon),
+          TabItem(stringResource(id = R.string.nav_search), Screen.Search.icon),
+          TabItem(stringResource(id = R.string.nav_library), Screen.Library.icon),
+          TabItem(stringResource(id = R.string.nav_settings), Screen.Settings.icon)
+        )
+        val selectedIndex = screens.indexOf(currentScreen).coerceAtLeast(0)
+        val sampledSongArtColors = rememberArtworkColors(
+          artworkUrl = (currentSong ?: retainedSheetSong)?.artworkUrl.orEmpty(),
+          fallbackTitle = (currentSong ?: retainedSheetSong)?.title.orEmpty()
+        )
+        val songArtColors = if ((currentSong ?: retainedSheetSong) != null) sampledSongArtColors else null
+        val tabBarAmbient = if ((dynamicBg || dynamicAlbumTheme) && !amoledTheme) songArtColors else null
+
+        if (isPcDesktopMode) {
+          AurixPcDesktopStudioShell(
+            tabs = navTabs,
+            selectedIndex = selectedIndex,
+            onSelectTab = { index -> currentScreen = screens[index] },
+            currentSong = currentSong ?: retainedSheetSong,
+            isPlaying = isPlaying,
+            shuffleEnabled = shuffleEnabled,
+            repeatEnabled = repeatEnabled,
+            positionFlow = viewModel.currentPosition,
+            durationMs = durationMs,
+            lyricsResult = lyrics,
+            lyricOffsetMs = lyricOffsetMs,
+            ambientColors = tabBarAmbient,
+            darkTheme = darkTheme,
+            glassThemeId = navGlassTheme,
+            glassBlurPx = navGlassBlur,
+            reducedMotion = reducedMotion,
+            onPlayPause = { viewModel.togglePlayPause() },
+            onNext = { viewModel.nextTrack() },
+            onPrevious = { viewModel.previousTrack() },
+            onToggleShuffle = { viewModel.toggleShuffle() },
+            onToggleRepeat = { viewModel.toggleRepeat() },
+            onFavoriteClick = { (currentSong ?: retainedSheetSong)?.let { viewModel.toggleFavorite(it) } },
+            onSeekTo = { targetMs -> viewModel.seekTo(targetMs) },
+            onOpenFullNowPlaying = {
+              if ((currentSong ?: retainedSheetSong) != null) {
+                showNowPlaying = true
+              }
+            },
+            onOpenEqualizer = { showEqualizerFromIsland = true },
+            onOpenStandby = { showAmbientStandby = true },
+            onExitPcMode = { pcDesktopModeOverride = false },
+            onCenterStagePaddingChanged = { pcStagePadding = it }
+          )
+        }
+
+        val hideBottomDockForSheet = (currentScreen is Screen.Library && isLibraryCreateAlbumOpen) || isPcDesktopMode
 
         // Subtle atmospheric gradient scrim so scrolling list rows fade gracefully behind the floating dock
         val targetScrimBase = if (currentScreen is Screen.Album) {
@@ -1640,16 +1619,6 @@ private fun AurixMainShell(
           )
         }
 
-        // Bottom Floating MiniPlayer + Liquid Glass Navigation Bar (hidden when Create Album sheet is open)
-        val screens = remember { listOf(Screen.Home, Screen.Search, Screen.Library, Screen.Settings) }
-        val navTabs = listOf(
-          TabItem(stringResource(id = R.string.nav_home), Screen.Home.icon),
-          TabItem(stringResource(id = R.string.nav_search), Screen.Search.icon),
-          TabItem(stringResource(id = R.string.nav_library), Screen.Library.icon),
-          TabItem(stringResource(id = R.string.nav_settings), Screen.Settings.icon)
-        )
-        val selectedIndex = screens.indexOf(currentScreen).coerceAtLeast(0)
-
         AnimatedVisibility(
           visible = !hideBottomDockForSheet,
           modifier = Modifier.align(Alignment.BottomCenter),
@@ -1662,6 +1631,24 @@ private fun AurixMainShell(
               .padding(bottom = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally
           ) {
+            FloatingGymWorkoutHudPill(
+              gymState = gymWorkoutState,
+              accentColor = MaterialTheme.colorScheme.primary,
+              onOpenGymMode = { showGymMode = true },
+              onToggleSetOrRest = {
+                if (gymWorkoutState.isRestTimerRunning) {
+                  com.example.playback.GymWorkoutController.skipRestAndStartNextSet(context)
+                } else {
+                  com.example.playback.GymWorkoutController.startRestInterval(context = context)
+                }
+              },
+              onTriggerPrDrop = {
+                com.example.playback.GymWorkoutController.triggerPrDropMode(context)
+              },
+              onLaunchPartnerGymApp = {
+                com.example.playback.GymWorkoutController.launchPartnerGymApp(context)
+              }
+            )
             val activeNavStyleEnum = AurixNavStyle.fromId(navStyle)
             // When the user selects the video-inspired Morph Mini-Player Dock, the Mini-Player is built directly into the morphing navigation bar!
             val showTopFloatingMiniPlayer = currentSong != null && activeNavStyleEnum != AurixNavStyle.MORPH_PLAYER
@@ -1725,13 +1712,6 @@ private fun AurixMainShell(
               }
             }
 
-            val sampledSongArtColors = rememberArtworkColors(
-              artworkUrl = (currentSong ?: retainedSheetSong)?.artworkUrl.orEmpty(),
-              fallbackTitle = (currentSong ?: retainedSheetSong)?.title.orEmpty()
-            )
-            val songArtColors = if ((currentSong ?: retainedSheetSong) != null) sampledSongArtColors else null
-            val tabBarAmbient = if ((dynamicBg || dynamicAlbumTheme) && !amoledTheme) songArtColors else null
-
             AurixCustomNavigationDock(
               navStyleId = navStyle,
               tabs = navTabs,
@@ -1756,7 +1736,8 @@ private fun AurixMainShell(
                   showNowPlaying = true
                 }
               },
-              onOpenEqualizerOrStandby = { showAmbientStandby = true }
+              onOpenEqualizerOrStandby = { showAmbientStandby = true },
+              onTogglePcDesktopMode = { pcDesktopModeOverride = !isPcDesktopMode }
             )
           }
         }
@@ -1907,7 +1888,9 @@ private fun AurixMainShell(
             autoPlayOnHeadphoneConnect = autoPlayOnHeadphoneConnect,
             onToggleAutoPlayOnHeadphoneConnect = { viewModel.setAutoPlayOnHeadphoneConnect(it) },
             floatingMiniLyricsEnabled = floatingMiniLyricsEnabled,
-            onToggleFloatingMiniLyrics = { viewModel.setFloatingMiniLyricsEnabled(it) }
+            onToggleFloatingMiniLyrics = { viewModel.setFloatingMiniLyricsEnabled(it) },
+            playerSkinId = playerSkinId,
+            onSelectPlayerSkin = { viewModel.setPlayerSkin(it) }
           )
         }
       }
@@ -2234,6 +2217,7 @@ private fun AurixMainShell(
       }
 
       if (showNavPreviewSheet) {
+        val isPcActive = pcDesktopModeOverride ?: (LocalConfiguration.current.screenWidthDp >= 840)
         NavigationPreviewBottomSheet(
           currentNavStyle = navStyle,
           currentGlassThemeId = navGlassTheme,
@@ -2241,6 +2225,8 @@ private fun AurixMainShell(
           currentSong = currentSong,
           darkTheme = darkTheme,
           reducedMotion = reducedMotion,
+          isPcDesktopMode = isPcActive,
+          onTogglePcDesktopMode = { pcDesktopModeOverride = !isPcActive },
           onApplyNavStyle = { viewModel.setNavStyle(it) },
           onApplyGlassTheme = { viewModel.setNavGlassTheme(it) },
           onApplyGlassBlur = { viewModel.setNavGlassBlur(it) },
@@ -2296,6 +2282,68 @@ private fun AurixMainShell(
           onToggleShuffle = { viewModel.toggleShuffle() },
           onToggleDjAutoMix = { viewModel.setDjAutoMixEnabled(!crossfadeSettings.djAutoMixEnabled) },
           onClose = { showDrivingMode = false }
+        )
+      }
+
+      if (showGymMode) {
+        GymModeScreen(
+          gymState = gymWorkoutState,
+          installedGymApps = installedGymApps,
+          song = currentSong,
+          isPlaying = isPlaying,
+          audioOutputInfo = audioOutputInfo,
+          accentColor = MaterialTheme.colorScheme.primary,
+          onStartWorkout = {
+            com.example.playback.GymWorkoutController.startWorkoutSession()
+            if (!isPlaying && currentSong != null) {
+              viewModel.togglePlayPause()
+            }
+          },
+          onStopWorkout = { com.example.playback.GymWorkoutController.stopWorkoutSession() },
+          onStartActiveSet = { com.example.playback.GymWorkoutController.startActiveSet(context, advanceSetCounter = true) },
+          onStartRestInterval = { sec -> com.example.playback.GymWorkoutController.startRestInterval(sec, context) },
+          onSkipRestAndStartNextSet = { com.example.playback.GymWorkoutController.skipRestAndStartNextSet(context) },
+          onAdjustRestSeconds = { delta -> com.example.playback.GymWorkoutController.adjustRestTimerSeconds(delta) },
+          onSelectRestPresetSeconds = { sec -> com.example.playback.GymWorkoutController.setRestPresetSeconds(sec) },
+          onTriggerPrDrop = {
+            com.example.playback.GymWorkoutController.triggerPrDropMode(context)
+            if (!isPlaying && currentSong != null) {
+              viewModel.togglePlayPause()
+            }
+          },
+          onSelectEnergyProfile = { profile ->
+            com.example.playback.GymWorkoutController.selectEnergyProfile(profile)
+            viewModel.setPlaybackSpeed(profile.recommendedSpeed)
+          },
+          onSelectPartnerGymApp = { pkg, name ->
+            com.example.playback.GymWorkoutController.selectPartnerGymApp(pkg, name)
+          },
+          onSetCustomPartnerPackage = { pkg ->
+            com.example.playback.GymWorkoutController.setCustomPartnerPackage(pkg)
+          },
+          onLaunchPartnerGymApp = {
+            val launched = com.example.playback.GymWorkoutController.launchPartnerGymApp(context)
+            if (!launched) {
+              android.widget.Toast.makeText(
+                context,
+                "App not installed on this device yet — enter your gym app's Android package name or use the Bridge API.",
+                android.widget.Toast.LENGTH_SHORT
+              ).show()
+            }
+          },
+          onToggleAutoDuckDuringRest = { com.example.playback.GymWorkoutController.setAutoDuckMusicDuringRest(it) },
+          onToggleAutoEquipGymEq = { com.example.playback.GymWorkoutController.setAutoEquipGymEq(it) },
+          onQuickPlayGymMix = { query ->
+            showGymMode = false
+            currentScreen = Screen.Search
+            viewModel.setSearchMode("youtube_search")
+            viewModel.search(query, immediate = true)
+          },
+          onPlayPause = { viewModel.togglePlayPause() },
+          onNext = { viewModel.nextTrack() },
+          onPrevious = { viewModel.previousTrack() },
+          onToggleFavorite = { currentSong?.let { viewModel.toggleFavorite(it) } },
+          onClose = { showGymMode = false }
         )
       }
 
@@ -2416,4 +2464,269 @@ fun parseHexColor(hex: String, darkTheme: Boolean = false): Color {
   } catch (e: Exception) {
     if (darkTheme) AccentBlueDark else AccentBlue
   }
+}
+
+@Composable
+private fun AurixSearchScreenDestination(
+  viewModel: AurixViewModel,
+  context: android.content.Context,
+  currentSong: com.example.model.Song?,
+  isPlaying: Boolean,
+  darkTheme: Boolean,
+  reducedMotion: Boolean,
+  songDownloadProgress: Map<String, Float>,
+  downloadedSongIds: Set<String>,
+  resolvingSongId: String?,
+  formatSheetState: YoutubeFormatSheetState,
+  verifiedLyricsIds: Set<String>,
+  downloadQueueItems: List<com.example.data.DownloadQueueItem>,
+  onOpenMySongs: () -> Unit,
+  onOpenSavedPlaylistAlbum: (String) -> Unit,
+  onOpenDownloadQueue: () -> Unit
+) {
+  val searchMode by viewModel.searchMode.collectAsStateWithLifecycle()
+  val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+  val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
+  val isSearching by viewModel.isSearching.collectAsStateWithLifecycle()
+  val searchError by viewModel.searchError.collectAsStateWithLifecycle()
+  val searchUiState by viewModel.searchUiState.collectAsStateWithLifecycle()
+  val youtubeUrl by viewModel.youtubeUrl.collectAsStateWithLifecycle()
+  val youtubeAnalysis by viewModel.youtubeAnalysis.collectAsStateWithLifecycle()
+  val youtubePlaylist by viewModel.youtubePlaylist.collectAsStateWithLifecycle()
+  val selectedYoutubeFormatId by viewModel.selectedYoutubeFormatId.collectAsStateWithLifecycle()
+  val youtubeDownloadState by viewModel.youtubeDownloadState.collectAsStateWithLifecycle()
+  val isAnalyzingYoutube by viewModel.isAnalyzingYoutube.collectAsStateWithLifecycle()
+  val youtubeError by viewModel.youtubeError.collectAsStateWithLifecycle()
+  val playlistSelectionMode by viewModel.playlistSelectionMode.collectAsStateWithLifecycle()
+  val selectedPlaylistTrackIds by viewModel.selectedPlaylistTrackIds.collectAsStateWithLifecycle()
+
+  SearchScreen(
+    searchMode = searchMode,
+    searchQuery = searchQuery,
+    searchResults = searchResults,
+    isSearching = isSearching,
+    searchError = searchError,
+    youtubeUrl = youtubeUrl,
+    youtubeAnalysis = youtubeAnalysis,
+    selectedYoutubeFormatId = selectedYoutubeFormatId,
+    youtubeDownloadState = youtubeDownloadState,
+    isAnalyzingYoutube = isAnalyzingYoutube,
+    youtubeError = youtubeError,
+    currentSong = currentSong,
+    isPlaying = isPlaying,
+    darkTheme = darkTheme,
+    reducedMotion = reducedMotion,
+    songDownloadProgress = songDownloadProgress,
+    downloadedSongIds = downloadedSongIds,
+    resolvingSongId = resolvingSongId,
+    formatSheetState = formatSheetState,
+    verifiedLyricsIds = verifiedLyricsIds,
+    onCheckLyrics = { viewModel.ensureLyricsVerified(it) },
+    onSearchModeChanged = { viewModel.setSearchMode(it) },
+    onSearchQueryChanged = { viewModel.search(it) },
+    onYoutubeUrlChanged = { viewModel.setYoutubeUrl(it) },
+    onAnalyzeYoutube = { viewModel.analyzeYoutubeUrl() },
+    onSelectYoutubeFormat = { viewModel.selectYoutubeFormat(it) },
+    onDownloadYoutube = { viewModel.downloadAnalyzedTrack(context) },
+    onPlayAnalyzedYoutube = { viewModel.playAnalyzedYoutubeTrack() },
+    onOpenMySongs = onOpenMySongs,
+    onSongClick = { song, queue -> viewModel.playSong(song, queue) },
+    onFavoriteClick = { viewModel.toggleFavorite(it) },
+    onDownloadClick = { viewModel.downloadSong(context, it) },
+    onYoutubeSongDownloadClick = { viewModel.openYoutubeFormatSheet(it) },
+    onCloseFormatSheet = { viewModel.closeYoutubeFormatSheet() },
+    onSelectFormatSheetOption = { viewModel.selectFormatSheetOption(it) },
+    onPlayFromFormatSheet = { viewModel.playFromFormatSheet() },
+    onDownloadFromFormatSheet = { viewModel.downloadFromFormatSheet(context) },
+    onRetryFormatSheet = {
+      val errState = formatSheetState as? YoutubeFormatSheetState.Error
+      if (errState != null) {
+        viewModel.openYoutubeFormatSheet(errState.song)
+      }
+    },
+    searchUiState = searchUiState,
+    onClearSearch = { viewModel.clearSearch() },
+    onRetrySearch = { viewModel.retrySearch() },
+    onImmediateSearch = { viewModel.search(it, immediate = true) },
+    onReportError = { title, err -> viewModel.reportError(title, err) },
+    youtubePlaylist = youtubePlaylist,
+    onPlayPlaylist = { shuffle -> viewModel.playLoadedPlaylist(shuffle) },
+    onDownloadPlaylist = { viewModel.downloadLoadedPlaylist(context) },
+    onSavePlaylist = { viewModel.saveLoadedPlaylist() },
+    onOpenSavedPlaylistAlbum = onOpenSavedPlaylistAlbum,
+    onOpenPlaylistUrl = { url -> viewModel.openPlaylistFromUrl(url) },
+    onClearYoutubeResult = { viewModel.clearYoutubeLinkResult() },
+    downloadQueueItems = downloadQueueItems,
+    onOpenDownloadQueue = onOpenDownloadQueue,
+    playlistSelectionMode = playlistSelectionMode,
+    selectedPlaylistTrackIds = selectedPlaylistTrackIds,
+    onTogglePlaylistSelectionMode = { viewModel.togglePlaylistSelectionMode() },
+    onTogglePlaylistTrackSelection = { viewModel.togglePlaylistTrackSelection(it) },
+    onSelectAllPlaylistTracks = { viewModel.selectAllPlaylistTracks() },
+    onClearPlaylistTrackSelection = { viewModel.clearPlaylistTrackSelection() },
+    onDownloadSelectedPlaylistTracks = { viewModel.downloadSelectedPlaylistTracks(context) },
+    onSaveSelectedPlaylistTracks = { viewModel.saveSelectedPlaylistTracks() },
+    onCancelPlaylistDownloads = { viewModel.cancelLoadedPlaylistDownloads(context) },
+    onImportTracklistOrCsvContent = { rawText, customTitle ->
+      viewModel.importTracklistOrCsvContent(rawText, customTitle)
+    }
+  )
+}
+
+@Composable
+private fun AurixSettingsScreenDestination(
+  viewModel: AurixViewModel,
+  currentTheme: String,
+  currentAccentHex: String,
+  currentLanguage: String,
+  dynamicBg: Boolean,
+  reducedMotion: Boolean,
+  darkTheme: Boolean,
+  currentSong: com.example.model.Song?,
+  isPlaying: Boolean,
+  updateUiState: com.example.data.UpdateUiState,
+  equalizerState: com.example.playback.EqualizerUiState,
+  crossfadeSettings: com.example.playback.CrossfadeSettings,
+  hiddenSongsCount: Int,
+  blockedArtistsCount: Int,
+  navStyle: String,
+  appLyricsAnimStyle: com.example.lyrics.LyricsAnimationStyle,
+  widgetLyricsAnimStyle: com.example.lyrics.LyricsAnimationStyle,
+  khmerLyricsFont: com.example.ui.theme.KhmerLyricsFont,
+  activeWidgetStyle: com.example.widget.WidgetStyle,
+  activeNowPlayingWidgetStyle: com.example.widget.NowPlayingWidgetStyle,
+  dynamicAlbumTheme: Boolean,
+  albumDynamicPalette: com.example.ui.theme.AlbumDynamicPalette?,
+  onOpenNavPreview: () -> Unit,
+  onOpenWidgetCustomizer: () -> Unit,
+  onOpenStandby: () -> Unit,
+  onOpenDrivingMode: () -> Unit,
+  onOpenGymMode: () -> Unit,
+  onOpenDownloads: () -> Unit,
+  onOpenMonthlyRecap: () -> Unit,
+  onOpenCurrentSongLyricsEditor: () -> Unit
+) {
+  val githubOwner by viewModel.githubOwner.collectAsStateWithLifecycle()
+  val githubRepo by viewModel.githubRepo.collectAsStateWithLifecycle()
+  val logoState by viewModel.logoState.collectAsStateWithLifecycle()
+  val nowPlayingVisualizerEnabled by viewModel.nowPlayingVisualizerEnabled.collectAsStateWithLifecycle()
+  val autoCleanYoutubeTitles by viewModel.autoCleanYoutubeTitles.collectAsStateWithLifecycle()
+  val dynamicBgDim by viewModel.dynamicBgDim.collectAsStateWithLifecycle()
+  val dynamicBgGlass by viewModel.dynamicBgGlass.collectAsStateWithLifecycle()
+  val dynamicBgBlur by viewModel.dynamicBgBlur.collectAsStateWithLifecycle()
+  val developerModeUnlocked by viewModel.developerModeUnlocked.collectAsStateWithLifecycle()
+  val developerModeEnabled by viewModel.developerModeEnabled.collectAsStateWithLifecycle()
+  val allCustomLyrics by viewModel.allCustomLyrics.collectAsStateWithLifecycle()
+  val customLyricsDraftCount by viewModel.customLyricsDraftCount.collectAsStateWithLifecycle()
+  val widgetCustomizerConfig by viewModel.widgetCustomizerConfig.collectAsStateWithLifecycle()
+  val widgetMatchSystemTheme by viewModel.widgetMatchSystemTheme.collectAsStateWithLifecycle()
+  val widgetShowLikeButton by viewModel.widgetShowLikeButton.collectAsStateWithLifecycle()
+  val widgetShowLyrics by viewModel.widgetShowLyrics.collectAsStateWithLifecycle()
+  val standbyAutoLaunch by viewModel.standbyAutoLaunch.collectAsStateWithLifecycle()
+  val playerSkinId by viewModel.playerSkin.collectAsStateWithLifecycle()
+
+  SettingsScreen(
+    currentTheme = currentTheme,
+    currentAccentHex = currentAccentHex,
+    currentLanguage = currentLanguage,
+    dynamicBg = dynamicBg,
+    reducedMotion = reducedMotion,
+    darkTheme = darkTheme,
+    hasCurrentSong = currentSong != null,
+    githubOwner = githubOwner,
+    githubRepo = githubRepo,
+    updateUiState = updateUiState,
+    onGithubOwnerChanged = { viewModel.setGithubOwner(it) },
+    onGithubRepoChanged = { viewModel.setGithubRepo(it) },
+    onCheckUpdate = { viewModel.checkForUpdates(it) },
+    onDownloadOrInstallUpdate = { viewModel.downloadAndInstallUpdate(it) },
+    onPauseDownload = { viewModel.pauseUpdateDownload() },
+    onCancelDownload = { viewModel.cancelUpdateDownload() },
+    onRetryUpdate = { viewModel.retryUpdateAction() },
+    onOpenInstallSettings = { viewModel.openUnknownAppsSettings() },
+    onRestartApp = { viewModel.restartApp(it) },
+    onOpenGitHubRepo = { viewModel.openGitHubRepo(it) },
+    onThemeChanged = { viewModel.setThemeMode(it) },
+    onAccentChanged = { viewModel.setAccentColor(it) },
+    onLanguageChanged = { viewModel.setLanguage(it) },
+    onDynamicBgChanged = { viewModel.setDynamicBg(it) },
+    onReducedMotionChanged = { viewModel.setReducedMotion(it) },
+    equalizerState = equalizerState,
+    onToggleEqualizer = { viewModel.setEqualizerEnabled(it) },
+    onSelectEqPreset = { viewModel.selectEqualizerPreset(it) },
+    onEqBandLevelChanged = { idx, level -> viewModel.setEqualizerBandLevel(idx, level) },
+    onEqBassBoostChanged = { viewModel.setBassBoostStrength(it) },
+    onEqVirtualizerChanged = { viewModel.setVirtualizerStrength(it) },
+    onResetEq = { viewModel.resetEqualizer() },
+    onToggleLoudnessNorm = { viewModel.setLoudnessNormEnabled(it) },
+    onLoudnessTargetGainChanged = { viewModel.setLoudnessTargetGainMb(it) },
+    onToggleAutoBtEq = { viewModel.setAutoSwitchBluetoothEq(it) },
+    onSelectRoutePreset = { route, preset -> viewModel.setEqRoutePreset(route, preset) },
+    crossfadeSettings = crossfadeSettings,
+    onCrossfadeSecondsChanged = { viewModel.setCrossfadeSeconds(it) },
+    onCrossfadeManualSkipChanged = { viewModel.setCrossfadeManualSkip(it) },
+    hiddenSongsCount = hiddenSongsCount,
+    blockedArtistsCount = blockedArtistsCount,
+    onClearHiddenAndBlocked = { viewModel.clearHiddenAndBlocked() },
+    logoState = logoState,
+    onStartUpdateLogoIntro = { viewModel.startUpdateLogoIntro() },
+    navStyle = navStyle,
+    onOpenNavPreview = onOpenNavPreview,
+    nowPlayingVisualizerEnabled = nowPlayingVisualizerEnabled,
+    onNowPlayingVisualizerChanged = { viewModel.setNowPlayingVisualizerEnabled(it) },
+    autoCleanYoutubeTitles = autoCleanYoutubeTitles,
+    onAutoCleanYoutubeTitlesChanged = { viewModel.setAutoCleanYoutubeTitles(it) },
+    dynamicBgDim = dynamicBgDim,
+    dynamicBgGlass = dynamicBgGlass,
+    dynamicBgBlur = dynamicBgBlur,
+    onDynamicBgDimChanged = { viewModel.setDynamicBgDim(it) },
+    onDynamicBgGlassChanged = { viewModel.setDynamicBgGlass(it) },
+    onDynamicBgBlurChanged = { viewModel.setDynamicBgBlur(it) },
+    onDynamicBgSliderReleased = { viewModel.onDynamicBgSliderReleased() },
+    onResetDynamicBgCustomization = { viewModel.resetDynamicBgCustomization() },
+    appLyricsAnim = appLyricsAnimStyle,
+    widgetLyricsAnim = widgetLyricsAnimStyle,
+    khmerLyricsFont = khmerLyricsFont,
+    onSelectLyricsAnimBoth = { viewModel.setLyricsAnimBoth(it) },
+    onSelectLyricsAnimApp = { viewModel.setLyricsAnimApp(it) },
+    onSelectLyricsAnimWidget = { viewModel.setLyricsAnimWidget(it) },
+    onSelectKhmerLyricsFont = { viewModel.setKhmerLyricsFont(it) },
+    developerModeUnlocked = developerModeUnlocked,
+    developerModeEnabled = developerModeEnabled,
+    customLyricsList = allCustomLyrics,
+    customLyricsDraftCount = customLyricsDraftCount,
+    currentSongTitle = currentSong?.title,
+    currentSongArtist = currentSong?.artist,
+    currentSongArtworkUrl = currentSong?.artworkUrl,
+    isPlaying = isPlaying,
+    widgetCustomizerConfig = widgetCustomizerConfig,
+    widgetStyle = activeWidgetStyle,
+    onSelectWidgetStyle = { viewModel.setWidgetStyle(it.id) },
+    onOpenWidgetCustomizer = onOpenWidgetCustomizer,
+    nowPlayingWidgetStyle = activeNowPlayingWidgetStyle,
+    widgetMatchSystemTheme = widgetMatchSystemTheme,
+    widgetShowLikeButton = widgetShowLikeButton,
+    widgetShowLyrics = widgetShowLyrics,
+    onSelectNowPlayingWidgetStyle = { viewModel.setNowPlayingWidgetStyle(it) },
+    onWidgetMatchSystemThemeChanged = { viewModel.setWidgetMatchSystemTheme(it) },
+    onWidgetShowLikeButtonChanged = { viewModel.setWidgetShowLikeButton(it) },
+    onWidgetShowLyricsChanged = { viewModel.setWidgetShowLyrics(it) },
+    onApplyGlassStyleToAll = { viewModel.applyGlassStyleToAllWidgets(it) },
+    onOpenStandby = onOpenStandby,
+    onOpenDrivingMode = onOpenDrivingMode,
+    onOpenGymMode = onOpenGymMode,
+    onOpenDownloads = onOpenDownloads,
+    onOpenMonthlyRecap = onOpenMonthlyRecap,
+    standbyAutoLaunch = standbyAutoLaunch,
+    onStandbyAutoLaunchChanged = { viewModel.setStandbyAutoLaunch(it) },
+    onUnlockDeveloperMode = { viewModel.unlockDeveloperMode() },
+    onDeveloperModeEnabledChanged = { viewModel.setDeveloperModeEnabled(it) },
+    onOpenCurrentSongLyricsEditor = onOpenCurrentSongLyricsEditor,
+    onDeleteCustomLyrics = { songId -> viewModel.deleteCustomLyrics(songId) },
+    dynamicAlbumTheme = dynamicAlbumTheme,
+    onDynamicAlbumThemeChanged = { viewModel.setDynamicAlbumTheme(it) },
+    albumDynamicPalette = albumDynamicPalette,
+    playerSkinId = playerSkinId,
+    onSelectPlayerSkin = { viewModel.setPlayerSkin(it) }
+  )
 }

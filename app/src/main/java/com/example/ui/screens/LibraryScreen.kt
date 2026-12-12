@@ -217,6 +217,7 @@ fun LibraryScreen(
   autoLibraryCleanerEnabled: Boolean = true,
   onToggleAutoLibraryCleaner: (Boolean) -> Unit = {},
   onRunLibraryCleaner: (LibraryScanReport) -> Unit = {},
+  onOpenSpotifyOrLinkImporter: (() -> Unit)? = null,
   onSongClick: (Song) -> Unit,
   onFavoriteClick: (Song) -> Unit
 ) {
@@ -439,6 +440,36 @@ fun LibraryScreen(
                     text = issueCount.toString(),
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
                     color = MaterialTheme.colorScheme.primary
+                  )
+                }
+              }
+            }
+
+            if (onOpenSpotifyOrLinkImporter != null) {
+              Surface(
+                onClick = onOpenSpotifyOrLinkImporter,
+                shape = CircleShape,
+                color = SpotifyBrandGreen.copy(alpha = if (darkTheme) 0.22f else 0.16f),
+                border = BorderStroke(1.dp, SpotifyBrandGreen.copy(alpha = 0.55f)),
+                modifier = Modifier
+                  .height(38.dp)
+                  .testTag("library_spotify_import_button")
+              ) {
+                Row(
+                  modifier = Modifier.padding(horizontal = 11.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                  Icon(
+                    imageVector = Icons.Rounded.AutoAwesome,
+                    contentDescription = "Import from Spotify or Link",
+                    tint = SpotifyBrandGreen,
+                    modifier = Modifier.size(16.dp)
+                  )
+                  Text(
+                    text = "Spotify",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                    color = SpotifyBrandGreen
                   )
                 }
               }

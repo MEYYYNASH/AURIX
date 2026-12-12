@@ -524,9 +524,23 @@ fun AurixCustomNavigationDock(
   onPreviousTrackClick: () -> Unit = {},
   onFavoriteClick: () -> Unit = {},
   onOpenNowPlaying: () -> Unit = {},
-  onOpenEqualizerOrStandby: () -> Unit = {}
+  onOpenEqualizerOrStandby: () -> Unit = {},
+  onTogglePcDesktopMode: (() -> Unit)? = null
 ) {
   when (AurixNavStyle.fromId(navStyleId)) {
+    AurixNavStyle.SPLIT_SEARCH_ORB -> {
+      SplitGlassSearchOrbNavBar(
+        tabs = tabs,
+        selectedIndex = selectedIndex,
+        onSelect = onSelect,
+        modifier = modifier,
+        reducedMotion = reducedMotion,
+        ambientColors = ambientColors,
+        darkThemeOverride = darkThemeOverride,
+        glassThemeId = glassThemeId,
+        glassBlurPx = glassBlurPx
+      )
+    }
     AurixNavStyle.CLASSIC -> {
       LiquidGlassTabBar(
         tabs = tabs,
@@ -575,6 +589,7 @@ fun AurixCustomNavigationDock(
         onFavoriteClick = onFavoriteClick,
         onOpenNowPlaying = onOpenNowPlaying,
         onOpenEqualizerOrStandby = onOpenEqualizerOrStandby,
+        onTogglePcDesktopMode = onTogglePcDesktopMode,
         modifier = modifier
       )
     }
@@ -786,6 +801,7 @@ fun MorphingMiniPlayerNavBar(
   onFavoriteClick: () -> Unit,
   onOpenNowPlaying: () -> Unit,
   onOpenEqualizerOrStandby: () -> Unit,
+  onTogglePcDesktopMode: (() -> Unit)? = null,
   modifier: Modifier = Modifier
 ) {
   if (tabs.isEmpty()) return
@@ -1274,6 +1290,25 @@ fun MorphingMiniPlayerNavBar(
                   tint = visuals.activeContentColor,
                   modifier = Modifier.size(16.dp)
                 )
+              }
+              if (onTogglePcDesktopMode != null) {
+                IconButton(
+                  onClick = {
+                    performTick()
+                    triggerWaterSuctionClose(false)
+                    onTogglePcDesktopMode()
+                  },
+                  modifier = Modifier
+                    .size(34.dp)
+                    .testTag("morph_nav_toggle_pc_mode")
+                ) {
+                  Icon(
+                    imageVector = Icons.Rounded.DesktopWindows,
+                    contentDescription = "Launch PC Desktop Studio Mode",
+                    tint = visuals.activeContentColor,
+                    modifier = Modifier.size(16.dp)
+                  )
+                }
               }
             }
           }

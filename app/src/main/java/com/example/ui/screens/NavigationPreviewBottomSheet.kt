@@ -50,13 +50,15 @@ fun NavigationPreviewBottomSheet(
   currentSong: Song?,
   darkTheme: Boolean,
   reducedMotion: Boolean,
+  isPcDesktopMode: Boolean = false,
+  onTogglePcDesktopMode: (() -> Unit)? = null,
   onApplyNavStyle: (String) -> Unit,
   onApplyGlassTheme: (String) -> Unit = {},
   onApplyGlassBlur: (Float) -> Unit = {},
   onDismiss: () -> Unit
 ) {
   var previewStyle by remember(currentNavStyle) {
-    mutableStateOf(currentNavStyle.ifBlank { AurixNavStyle.CLASSIC.id })
+    mutableStateOf(currentNavStyle.ifBlank { AurixNavStyle.SPLIT_SEARCH_ORB.id })
   }
   var selectedGlassTheme by remember(currentGlassThemeId) {
     mutableStateOf(LiquidGlassNavTheme.fromId(currentGlassThemeId))
@@ -190,9 +192,9 @@ fun NavigationPreviewBottomSheet(
           )
           Text(
             text = if (isKhmer) {
-              "ជ្រើសរើសម៉ូដរបារ Navigation ទាំង ៧ (រួមទាំងម៉ូដបម្លែង Mini-Player ដូចវីដេអូ)"
+              "ជ្រើសរើសម៉ូដរបារ Navigation ទាំង ៧ ឬបើកទម្រង់ PC Desktop Studio"
             } else {
-              "Choose from 7 customizable Navigation Docks (including the Morphing Mini-Player Dock)"
+              "Choose from 7 customizable Navigation Docks or launch PC Desktop Studio Mode"
             },
             style = MaterialTheme.typography.bodySmall.copy(lineHeight = 17.sp),
             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -212,19 +214,122 @@ fun NavigationPreviewBottomSheet(
         }
       }
 
-      // 7 Customizable Navigation Bar Style Cards (2-column grid + full-width featured Video Morph card)
+      // 1-Tap PC Desktop Studio Mode Launcher Banner
+      if (onTogglePcDesktopMode != null) {
+        Surface(
+          onClick = {
+            onTogglePcDesktopMode()
+            onDismiss()
+          },
+          shape = RoundedCornerShape(18.dp),
+          color = if (isPcDesktopMode) {
+            MaterialTheme.colorScheme.primaryContainer
+          } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+          },
+          border = BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.primary.copy(alpha = if (isPcDesktopMode) 0.65f else 0.32f)
+          ),
+          modifier = Modifier
+            .fillMaxWidth()
+            .testTag("nav_preview_toggle_pc_mode")
+        ) {
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+          ) {
+            Box(
+              modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+              contentAlignment = Alignment.Center
+            ) {
+              Icon(
+                imageVector = if (isPcDesktopMode) Icons.Rounded.Smartphone else Icons.Rounded.DesktopWindows,
+                contentDescription = "PC Desktop Studio Mode",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp)
+              )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+              ) {
+                Text(
+                  text = if (isKhmer) "AURIX PC Desktop Studio" else "AURIX PC Desktop Studio",
+                  style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                  color = MaterialTheme.colorScheme.onSurface
+                )
+                Surface(
+                  shape = RoundedCornerShape(6.dp),
+                  color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                ) {
+                  Text(
+                    text = if (isPcDesktopMode) "ACTIVE" else "PC / DEKSTOP",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                      fontWeight = FontWeight.ExtraBold,
+                      fontSize = 9.sp
+                    ),
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                  )
+                }
+              }
+              Text(
+                text = if (isKhmer) {
+                  if (isPcDesktopMode) "ចុចដើម្បីត្រឡប់ទៅទម្រង់ទូរស័ព្ទ (Phone View)"
+                  else "បើកផ្ទាំង ៣ ជួរដូចកុំព្យូទ័រ (Sidebar + ឆាកកណ្ដាល + ឌីសវិល និងអក្សរចម្រៀងផ្ទាល់)"
+                } else {
+                  if (isPcDesktopMode) "Tap to return to Phone View"
+                  else "3-Pane Widescreen PC Layout (Left Rail + Main Stage + Live Vinyl & Lyrics Inspector + Keyboard Shortcuts)"
+                },
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp, lineHeight = 15.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+              )
+            }
+            Icon(
+              imageVector = Icons.Rounded.ArrowForwardIos,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.primary,
+              modifier = Modifier.size(14.dp)
+            )
+          }
+        }
+      }
+
+      // 8 Customizable Navigation Bar Style Cards (4 balanced 2-column rows)
       Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-          text = if (isKhmer) "ម៉ូដរបារខាងក្រោម (៧ ម៉ូដ)" else "Navigation Bar Styles (7 Styles)",
+          text = if (isKhmer) "ម៉ូដរបារខាងក្រោម (៨ ម៉ូដ)" else "Navigation Bar Styles (8 Styles)",
           style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
           color = MaterialTheme.colorScheme.onSurface
         )
 
-        // Featured Row: Classic Liquid Glass & Morph Mini-Player Dock (Video style)
+        // Row 1 (Featured): Split Glass + Search Orb & Liquid Glass Lens
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+          val splitOrb = AurixNavStyle.SPLIT_SEARCH_ORB
+          NavStyleOptionCard(
+            title = if (isKhmer) splitOrb.displayNameKm else splitOrb.displayNameEn,
+            description = if (isKhmer) splitOrb.descKm else splitOrb.descEn,
+            icon = Icons.Rounded.Search,
+            isSelected = previewStyle == splitOrb.id,
+            isActiveApplied = currentNavStyle == splitOrb.id,
+            badgeText = "NEW",
+            modifier = Modifier
+              .weight(1f)
+              .testTag("nav_preview_option_split_search_orb"),
+            onClick = { previewStyle = splitOrb.id }
+          )
+
           val classic = AurixNavStyle.CLASSIC
           NavStyleOptionCard(
             title = if (isKhmer) classic.displayNameKm else classic.displayNameEn,
@@ -237,7 +342,13 @@ fun NavigationPreviewBottomSheet(
               .testTag("nav_preview_option_classic"),
             onClick = { previewStyle = classic.id }
           )
+        }
 
+        // Row 2: Morph Mini-Player Dock & Color Expanding Pill
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
           val morph = AurixNavStyle.MORPH_PLAYER
           NavStyleOptionCard(
             title = if (isKhmer) morph.displayNameKm else morph.displayNameEn,
@@ -245,19 +356,13 @@ fun NavigationPreviewBottomSheet(
             icon = Icons.Rounded.Album,
             isSelected = previewStyle == morph.id,
             isActiveApplied = currentNavStyle == morph.id,
-            badgeText = "VIDEO",
+            badgeText = "DOCK",
             modifier = Modifier
               .weight(1f)
               .testTag("nav_preview_option_morph_player"),
             onClick = { previewStyle = morph.id }
           )
-        }
 
-        // Row 2: Color Expanding Pill & Mono Split Capsule
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
           val expanding = AurixNavStyle.EXPANDING_PILL
           NavStyleOptionCard(
             title = if (isKhmer) expanding.displayNameKm else expanding.displayNameEn,
@@ -270,7 +375,13 @@ fun NavigationPreviewBottomSheet(
               .testTag("nav_preview_option_expanding_pill"),
             onClick = { previewStyle = expanding.id }
           )
+        }
 
+        // Row 3: Mono Split Capsule & Center Studio Dock
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
           val splitCap = AurixNavStyle.SPLIT_CAPSULE
           NavStyleOptionCard(
             title = if (isKhmer) splitCap.displayNameKm else splitCap.displayNameEn,
@@ -283,13 +394,7 @@ fun NavigationPreviewBottomSheet(
               .testTag("nav_preview_option_split_capsule"),
             onClick = { previewStyle = splitCap.id }
           )
-        }
 
-        // Row 3: Center Studio Dock & Modular Bubble Dock
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
           val studio = AurixNavStyle.CENTER_STUDIO
           NavStyleOptionCard(
             title = if (isKhmer) studio.displayNameKm else studio.displayNameEn,
@@ -302,7 +407,13 @@ fun NavigationPreviewBottomSheet(
               .testTag("nav_preview_option_center_studio"),
             onClick = { previewStyle = studio.id }
           )
+        }
 
+        // Row 4: Modular Bubble Dock & Liquid Frosted Split Blur
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
           val bubble = AurixNavStyle.BUBBLE_DOCK
           NavStyleOptionCard(
             title = if (isKhmer) bubble.displayNameKm else bubble.displayNameEn,
@@ -315,21 +426,20 @@ fun NavigationPreviewBottomSheet(
               .testTag("nav_preview_option_bubble_dock"),
             onClick = { previewStyle = bubble.id }
           )
-        }
 
-        // Row 4: Liquid Frosted Split Blur
-        val blur = AurixNavStyle.BLUR
-        NavStyleOptionCard(
-          title = if (isKhmer) blur.displayNameKm else blur.displayNameEn,
-          description = if (isKhmer) blur.descKm else blur.descEn,
-          icon = Icons.Rounded.BlurCircular,
-          isSelected = previewStyle == blur.id,
-          isActiveApplied = currentNavStyle == blur.id,
-          modifier = Modifier
-            .fillMaxWidth()
-            .testTag("nav_preview_option_blur"),
-          onClick = { previewStyle = blur.id }
-        )
+          val blur = AurixNavStyle.BLUR
+          NavStyleOptionCard(
+            title = if (isKhmer) blur.displayNameKm else blur.displayNameEn,
+            description = if (isKhmer) blur.descKm else blur.descEn,
+            icon = Icons.Rounded.BlurCircular,
+            isSelected = previewStyle == blur.id,
+            isActiveApplied = currentNavStyle == blur.id,
+            modifier = Modifier
+              .weight(1f)
+              .testTag("nav_preview_option_blur"),
+            onClick = { previewStyle = blur.id }
+          )
+        }
       }
 
       // Liquid-Glass Themes: App Theme (System), Ocean, Sunset, Aurora, Midnight, Sakura

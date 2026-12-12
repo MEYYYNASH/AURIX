@@ -1,0 +1,1910 @@
+package com.example.ui.screens
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.example.model.LyricLine
+import com.example.model.LyricsResult
+import com.example.model.Song
+import com.example.ui.theme.HeartRed
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.roundToLong
+import kotlin.math.sin
+
+/**
+ * Selectable Now Playing Player Skins ("PICK YOUR PLAYER" — AURIX v2.7.0):
+ * - CLASSIC: AURIX's signature Liquid Glass ambient player
+ * - POP: Neo-brutalist Pop sticker design with ink-black borders, hard offset drop shadows & neon lime active lyrics
+ * - IMMERSIVE: Full-bleed edge-to-edge editorial artwork melting smoothly into deep color-matched controls
+ * - ARC: Curved circular arc portrait with interactive Canvas arc scrubber & glowing atmospheric lyrics
+ */
+enum class AurixPlayerSkin(
+  val id: String,
+  val title: String,
+  val subtitle: String,
+  val badge: String
+) {
+  CLASSIC(
+    id = "classic",
+    title = "Classic Glass",
+    subtitle = "Liquid glass aura & beat visualizer",
+    badge = "AURIX"
+  ),
+  POP(
+    id = "pop",
+    title = "Pop Sticker",
+    subtitle = "Crisp ink borders, hard shadows & neon lime lyrics",
+    badge = "NEW"
+  ),
+  IMMERSIVE(
+    id = "immersive",
+    title = "Full-Bleed",
+    subtitle = "Edge-to-edge cover art & luminous glow lyrics",
+    badge = "CLEAN"
+  ),
+  ARC(
+    id = "arc",
+    title = "Arc Halo",
+    subtitle = "Curved artwork frame & interactive arc scrubber",
+    badge = "STUDIO"
+  );
+
+  companion object {
+    fun fromId(id: String?): AurixPlayerSkin =
+      entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: CLASSIC
+  }
+}
+
+private val PopInk = Color(0xFF111216)
+private val PopLime = Color(0xFFD9FF4A)
+private val PopLilacBg = Color(0xFFEBE2F6)
+private val PopCreamCard = Color(0xFFF9F7F2)
+private val PopSubText = Color(0xFF4F4B58)
+
+/**
+ * Helper modifier drawing crisp Neo-Brutalist hard offset shadows (no blurry muddiness).
+ */
+private fun Modifier.neoBrutalistShadow(
+  cornerRadius: Dp = 20.dp,
+  offsetX: Dp = 4.dp,
+  offsetY: Dp = 4.dp,
+  shadowColor: Color = PopInk
+): Modifier = this.drawBehind {
+  val rx = cornerRadius.toPx()
+  drawRoundRect(
+    color = shadowColor,
+    topLeft = Offset(offsetX.toPx(), offsetY.toPx()),
+    size = size,
+    cornerRadius = CornerRadius(rx, rx)
+  )
+}
+
+/**
+ * Glowing & Pop-Sticker Synced Lyrics list shared across Pop, Full-Bleed, Arc, and Sideways studio modes.
+ */
+@Composable
+fun GlowingSyncedLyricsPane(
+  lyricsResult: LyricsResult?,
+  currentPositionMs: Long,
+  lyricOffsetMs: Long,
+  skin: AurixPlayerSkin,
+  glowColor: Color,
+  reducedMotion: Boolean,
+  onLineClick: (Long) -> Unit,
+  onRetryLyrics: () -> Unit,
+  compactMode: Boolean = false,
+  modifier: Modifier = Modifier
+) {
+  val syncedLines: List<LyricLine> = lyricsResult?.synced.orEmpty()
+  val plainText = lyricsResult?.plain.orEmpty()
+  val effectivePos = (currentPositionMs + lyricOffsetMs).coerceAtLeast(0L)
+  val activeIndex = remember(syncedLines, effectivePos) {
+    if (syncedLines.isEmpty()) -1
+    else syncedLines.indexOfLast { it.timestampMs <= effectivePos + 160L }
+  }
+  val listState = rememberLazyListState()
+
+  LaunchedEffect(activeIndex) {
+    if (activeIndex >= 0 && syncedLines.isNotEmpty()) {
+      val target = (activeIndex - 2).coerceAtLeast(0)
+      if (reducedMotion) {
+        listState.scrollToItem(target)
+      } else {
+        listState.animateScrollToItem(target)
+      }
+    }
+  }
+
+  val isPop = skin == AurixPlayerSkin.POP
+  val isArc = skin == AurixPlayerSkin.ARC
+  val inactiveColor = if (isPop) PopInk.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.36f)
+  val activeTextColor = if (isPop) PopInk else Color.White
+
+  if (syncedLines.isEmpty() && plainText.isBlank()) {
+    Box(
+      modifier = modifier.fillMaxSize(),
+      contentAlignment = Alignment.Center
+    ) {
+      Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.padding(24.dp)
+      ) {
+        Icon(
+          imageVector = Icons.Rounded.Lyrics,
+          contentDescription = null,
+          tint = if (isPop) PopInk.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.65f),
+          modifier = Modifier.size(34.dp)
+        )
+        Text(
+          text = "No synced lyrics yet",
+          style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+          color = if (isPop) PopInk else Color.White
+        )
+        OutlinedButton(
+          onClick = onRetryLyrics,
+          border = BorderStroke(
+            if (isPop) 2.dp else 1.dp,
+            if (isPop) PopInk else Color.White.copy(alpha = 0.35f)
+          ),
+          shape = RoundedCornerShape(14.dp)
+        ) {
+          Text(
+            text = "Search Lyrics",
+            color = if (isPop) PopInk else Color.White,
+            fontWeight = FontWeight.Bold
+          )
+        }
+      }
+    }
+    return
+  }
+
+  if (syncedLines.isEmpty()) {
+    val plainLines = remember(plainText) {
+      plainText.lines().map { it.trim() }.filter { it.isNotEmpty() }
+    }
+    LazyColumn(
+      modifier = modifier.fillMaxSize(),
+      contentPadding = PaddingValues(vertical = 20.dp, horizontal = 8.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+      itemsIndexed(plainLines) { _, line ->
+        Text(
+          text = line,
+          style = MaterialTheme.typography.titleMedium.copy(
+            fontSize = if (compactMode) 16.sp else 19.sp,
+            fontWeight = FontWeight.SemiBold,
+            lineHeight = if (compactMode) 24.sp else 28.sp
+          ),
+          color = if (isPop) PopInk.copy(alpha = 0.86f) else Color.White.copy(alpha = 0.86f),
+          textAlign = if (isArc) TextAlign.Center else TextAlign.Start,
+          modifier = Modifier.fillMaxWidth()
+        )
+      }
+    }
+    return
+  }
+
+  LazyColumn(
+    state = listState,
+    modifier = modifier.fillMaxSize(),
+    contentPadding = PaddingValues(vertical = if (compactMode) 18.dp else 32.dp, horizontal = 4.dp),
+    verticalArrangement = Arrangement.spacedBy(if (compactMode) 10.dp else 14.dp)
+  ) {
+    itemsIndexed(syncedLines, key = { idx, item -> "${idx}_${item.timestampMs}" }) { index, line ->
+      val isActive = index == activeIndex
+      val scale by animateFloatAsState(
+        targetValue = if (isActive) 1.03f else 0.96f,
+        animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.82f, stiffness = 420f),
+        label = "glow_lyric_scale"
+      )
+      val textColor by animateColorAsState(
+        targetValue = if (isActive) activeTextColor else inactiveColor,
+        animationSpec = if (reducedMotion) snap() else tween(220),
+        label = "glow_lyric_color"
+      )
+
+      if (isPop && isActive) {
+        // Signature Pop Neo-Brutalist Neon Lime Sticker Highlight Box (Video 00:15 & 00:19)
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .padding(end = 6.dp, bottom = 4.dp)
+            .neoBrutalistShadow(cornerRadius = 14.dp, offsetX = 4.dp, offsetY = 4.dp, shadowColor = PopInk)
+            .clip(RoundedCornerShape(14.dp))
+            .background(PopLime)
+            .border(2.dp, PopInk, RoundedCornerShape(14.dp))
+            .clickable { onLineClick(line.timestampMs) }
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+        ) {
+          Text(
+            text = line.text,
+            style = MaterialTheme.typography.titleMedium.copy(
+              fontSize = if (compactMode) 16.sp else 20.sp,
+              fontWeight = FontWeight.Black,
+              lineHeight = if (compactMode) 22.sp else 27.sp
+            ),
+            color = PopInk
+          )
+        }
+      } else {
+        // Radiant Glowing Lyrics (Video 00:14, 00:16, 00:17, 00:20, 00:21)
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clip(RoundedCornerShape(12.dp))
+            .clickable { onLineClick(line.timestampMs) }
+            .padding(horizontal = 6.dp, vertical = 4.dp)
+        ) {
+          Text(
+            text = line.text,
+            style = MaterialTheme.typography.titleLarge.copy(
+              fontSize = when {
+                compactMode && isActive -> 18.sp
+                compactMode -> 15.sp
+                isActive -> 23.sp
+                else -> 18.sp
+              },
+              fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.SemiBold,
+              lineHeight = when {
+                compactMode && isActive -> 25.sp
+                compactMode -> 21.sp
+                isActive -> 31.sp
+                else -> 25.sp
+              },
+              shadow = if (isActive && !isPop) {
+                Shadow(
+                  color = glowColor.copy(alpha = 0.85f),
+                  offset = Offset(0f, 0f),
+                  blurRadius = 26f
+                )
+              } else {
+                null
+              }
+            ),
+            color = textColor,
+            textAlign = if (isArc) TextAlign.Center else TextAlign.Start,
+            modifier = Modifier.fillMaxWidth()
+          )
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Interactive Curved Arc Progress Scrubber (Video 00:12–00:13 & 00:17).
+ * Draws a sleek concave/convex arc beneath the album art with a glowing draggable thumb.
+ */
+@Composable
+private fun CurvedArcProgressScrubber(
+  progress: Float,
+  accentColor: Color,
+  trackColor: Color,
+  onSeekFraction: (Float) -> Unit,
+  modifier: Modifier = Modifier
+) {
+  var dragFraction by remember { mutableStateOf<Float?>(null) }
+  val displayFraction = (dragFraction ?: progress).coerceIn(0f, 1f)
+
+  Canvas(
+    modifier = modifier
+      .fillMaxWidth()
+      .height(34.dp)
+      .pointerInput(Unit) {
+        detectTapGestures { offset ->
+          val frac = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+          onSeekFraction(frac)
+        }
+      }
+      .pointerInput(Unit) {
+        detectHorizontalDragGestures(
+          onDragEnd = {
+            dragFraction?.let { onSeekFraction(it) }
+            dragFraction = null
+          },
+          onDragCancel = { dragFraction = null },
+          onHorizontalDrag = { change, _ ->
+            change.consume()
+            val frac = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
+            dragFraction = frac
+          }
+        )
+      }
+  ) {
+    val padX = 18.dp.toPx()
+    val startX = padX
+    val endX = size.width - padX
+    val midX = size.width / 2f
+    val topY = 6.dp.toPx()
+    val sagY = size.height - 6.dp.toPx()
+
+    // Helper for quadratic Bezier point at t in [0..1]
+    fun bezierPoint(t: Float): Offset {
+      val inv = 1f - t
+      val x = inv * inv * startX + 2f * inv * t * midX + t * t * endX
+      val y = inv * inv * topY + 2f * inv * t * sagY + t * t * topY
+      return Offset(x, y)
+    }
+
+    val fullPath = Path().apply {
+      moveTo(startX, topY)
+      quadraticTo(midX, sagY, endX, topY)
+    }
+    drawPath(
+      path = fullPath,
+      color = trackColor,
+      style = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round)
+    )
+
+    // Active progress arc sampled cleanly
+    val steps = 40
+    val activePath = Path()
+    val maxStep = (steps * displayFraction).toInt().coerceAtLeast(1)
+    val firstPt = bezierPoint(0f)
+    activePath.moveTo(firstPt.x, firstPt.y)
+    for (i in 1..maxStep) {
+      val t = (i.toFloat() / steps.toFloat()).coerceAtMost(displayFraction)
+      val pt = bezierPoint(t)
+      activePath.lineTo(pt.x, pt.y)
+    }
+    drawPath(
+      path = activePath,
+      color = accentColor,
+      style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
+    )
+
+    // Glowing thumb along the arc
+    val thumb = bezierPoint(displayFraction)
+    drawCircle(
+      color = accentColor.copy(alpha = 0.35f),
+      radius = 11.dp.toPx(),
+      center = thumb
+    )
+    drawCircle(
+      color = Color.White,
+      radius = 5.5.dp.toPx(),
+      center = thumb
+    )
+  }
+}
+
+/**
+ * 1. POP NEO-BRUTALIST PLAYER SKIN ("MEET POP" — Video 00:08–00:10 & 00:15)
+ */
+@Composable
+fun PopNeoBrutalistPlayerStage(
+  song: Song,
+  isPlaying: Boolean,
+  currentPositionMs: Long,
+  durationMs: Long,
+  lyricsResult: LyricsResult?,
+  lyricOffsetMs: Long,
+  showLyrics: Boolean,
+  shuffleEnabled: Boolean,
+  repeatEnabled: Boolean,
+  reducedMotion: Boolean,
+  onToggleLyrics: (Boolean) -> Unit,
+  onPlayPause: () -> Unit,
+  onNext: () -> Unit,
+  onPrevious: () -> Unit,
+  onToggleShuffle: () -> Unit,
+  onToggleRepeat: () -> Unit,
+  onSeek: (Long) -> Unit,
+  onFavorite: () -> Unit,
+  onLineClick: (Long) -> Unit,
+  onRetryLyrics: () -> Unit,
+  onOpenSkinPicker: () -> Unit,
+  onToggleSideways: () -> Unit,
+  onOpenQueue: () -> Unit,
+  onOpenEqualizer: () -> Unit,
+  onOpenDetails: () -> Unit,
+  onClose: () -> Unit
+) {
+  val safeDuration = durationMs.coerceAtLeast(1L)
+  val progress = (currentPositionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
+
+  Box(
+    modifier = Modifier
+      .fillMaxSize()
+      .background(
+        Brush.verticalGradient(
+          colors = listOf(PopLilacBg, PopCreamCard)
+        )
+      )
+      .testTag("np_skin_pop_root")
+  ) {
+    Column(
+      modifier = Modifier
+        .fillMaxSize()
+        .windowInsetsPadding(WindowInsets.safeDrawing)
+        .padding(horizontal = 22.dp, vertical = 10.dp),
+      horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+      // Top Pop Header Bar
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+      ) {
+        PopSquareIconButton(
+          icon = Icons.Rounded.KeyboardArrowDown,
+          contentDescription = "Close Player",
+          onClick = onClose,
+          modifier = Modifier.testTag("np_close_button")
+        )
+
+        // Pop Pill Switch: Player | Lyrics
+        Row(
+          modifier = Modifier
+            .neoBrutalistShadow(cornerRadius = 16.dp, offsetX = 3.dp, offsetY = 3.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(PopCreamCard)
+            .border(2.dp, PopInk, RoundedCornerShape(16.dp))
+            .padding(3.dp),
+          horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+          listOf(false to "Player", true to "Lyrics").forEach { (isLyricsTab, label) ->
+            val selected = showLyrics == isLyricsTab
+            Box(
+              modifier = Modifier
+                .clip(RoundedCornerShape(12.dp))
+                .background(if (selected) PopLime else Color.Transparent)
+                .then(
+                  if (selected) Modifier.border(1.5.dp, PopInk, RoundedCornerShape(12.dp))
+                  else Modifier
+                )
+                .clickable { onToggleLyrics(isLyricsTab) }
+                .padding(horizontal = 14.dp, vertical = 7.dp)
+            ) {
+              Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Black),
+                color = PopInk
+              )
+            }
+          }
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          PopSquareIconButton(
+            icon = Icons.Rounded.ScreenRotation,
+            contentDescription = "Sideways Studio Mode",
+            onClick = onToggleSideways,
+            modifier = Modifier.testTag("np_sideways_toggle_button")
+          )
+          PopSquareIconButton(
+            icon = Icons.Rounded.Palette,
+            contentDescription = "Pick Player Skin",
+            containerColor = PopLime,
+            onClick = onOpenSkinPicker,
+            modifier = Modifier.testTag("np_skin_picker_button")
+          )
+        }
+      }
+
+      Spacer(Modifier.height(14.dp))
+
+      // Main Stage: Framed Pop Album Art OR Glowing Pop Sticker Lyrics
+      AnimatedContent(
+        targetState = showLyrics,
+        modifier = Modifier
+          .weight(1f)
+          .fillMaxWidth(),
+        transitionSpec = {
+          if (reducedMotion) fadeIn(snap()) togetherWith fadeOut(snap())
+          else fadeIn(tween(240)) togetherWith fadeOut(tween(180))
+        },
+        label = "pop_stage_content"
+      ) { lyricsMode ->
+        if (lyricsMode) {
+          Column(modifier = Modifier.fillMaxSize()) {
+            // Compact mini track banner above lyrics (Video 00:15)
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 10.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+              AsyncImage(
+                model = song.artworkUrl,
+                contentDescription = song.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                  .size(42.dp)
+                  .clip(RoundedCornerShape(10.dp))
+                  .border(2.dp, PopInk, RoundedCornerShape(10.dp))
+              )
+              Column(modifier = Modifier.weight(1f)) {
+                Text(
+                  text = song.title,
+                  style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Black),
+                  color = PopInk,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                  text = song.artist,
+                  style = MaterialTheme.typography.labelMedium,
+                  color = PopSubText,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis
+                )
+              }
+            }
+            GlowingSyncedLyricsPane(
+              lyricsResult = lyricsResult,
+              currentPositionMs = currentPositionMs,
+              lyricOffsetMs = lyricOffsetMs,
+              skin = AurixPlayerSkin.POP,
+              glowColor = PopLime,
+              reducedMotion = reducedMotion,
+              onLineClick = onLineClick,
+              onRetryLyrics = onRetryLyrics,
+              modifier = Modifier.weight(1f)
+            )
+          }
+        } else {
+          Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+          ) {
+            // Framed Pop Artwork Card with hard offset shadow (Video 00:09)
+            Box(
+              modifier = Modifier
+                .fillMaxWidth(0.90f)
+                .aspectRatio(1f)
+                .padding(end = 6.dp, bottom = 6.dp)
+                .neoBrutalistShadow(cornerRadius = 26.dp, offsetX = 6.dp, offsetY = 6.dp, shadowColor = PopInk)
+                .clip(RoundedCornerShape(26.dp))
+                .background(PopCreamCard)
+                .border(2.5.dp, PopInk, RoundedCornerShape(26.dp))
+            ) {
+              AsyncImage(
+                model = song.artworkUrl,
+                contentDescription = song.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+              )
+            }
+          }
+        }
+      }
+
+      Spacer(Modifier.height(14.dp))
+
+      // Track Title, Artist & Favorite Sticker Button
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+      ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+          Text(
+            text = song.title,
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Black),
+            color = PopInk,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+          )
+          Text(
+            text = song.artist,
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = PopSubText,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+          )
+        }
+        PopSquareIconButton(
+          icon = if (song.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+          contentDescription = "Favorite",
+          iconTint = if (song.isFavorite) HeartRed else PopInk,
+          containerColor = if (song.isFavorite) PopLime else PopCreamCard,
+          onClick = onFavorite
+        )
+      }
+
+      Spacer(Modifier.height(12.dp))
+
+      // Chunky Pop Neo-Brutalist Progress Bar
+      Column(modifier = Modifier.fillMaxWidth()) {
+        Slider(
+          value = progress,
+          onValueChange = { frac -> onSeek((frac * safeDuration).roundToLong()) },
+          colors = SliderDefaults.colors(
+            thumbColor = PopInk,
+            activeTrackColor = PopInk,
+            inactiveTrackColor = PopInk.copy(alpha = 0.16f)
+          ),
+          modifier = Modifier.fillMaxWidth()
+        )
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+          Text(
+            text = formatSkinTimeMs(currentPositionMs),
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+            color = PopSubText
+          )
+          Text(
+            text = formatSkinTimeMs(durationMs),
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+            color = PopSubText
+          )
+        }
+      }
+
+      Spacer(Modifier.height(10.dp))
+
+      // Signature Floating Pop Control Capsule (Video 00:09–00:10)
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(end = 5.dp, bottom = 5.dp)
+          .neoBrutalistShadow(cornerRadius = 22.dp, offsetX = 5.dp, offsetY = 5.dp, shadowColor = PopInk)
+          .clip(RoundedCornerShape(22.dp))
+          .background(PopCreamCard)
+          .border(2.2.dp, PopInk, RoundedCornerShape(22.dp))
+          .padding(horizontal = 10.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+      ) {
+        IconButton(
+          onClick = onToggleShuffle,
+          modifier = Modifier
+            .size(44.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (shuffleEnabled) PopLime else Color.Transparent)
+            .then(if (shuffleEnabled) Modifier.border(1.5.dp, PopInk, RoundedCornerShape(12.dp)) else Modifier)
+        ) {
+          Icon(Icons.Rounded.Shuffle, contentDescription = "Shuffle", tint = PopInk)
+        }
+
+        IconButton(
+          onClick = onPrevious,
+          modifier = Modifier
+            .size(48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .border(1.8.dp, PopInk, RoundedCornerShape(14.dp))
+        ) {
+          Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = PopInk, modifier = Modifier.size(28.dp))
+        }
+
+        Surface(
+          onClick = onPlayPause,
+          shape = RoundedCornerShape(16.dp),
+          color = PopInk,
+          modifier = Modifier
+            .width(68.dp)
+            .height(54.dp)
+            .testTag("np_pop_play_pause")
+        ) {
+          Box(contentAlignment = Alignment.Center) {
+            Icon(
+              imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+              contentDescription = if (isPlaying) "Pause" else "Play",
+              tint = PopLime,
+              modifier = Modifier.size(34.dp)
+            )
+          }
+        }
+
+        IconButton(
+          onClick = onNext,
+          modifier = Modifier
+            .size(48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .border(1.8.dp, PopInk, RoundedCornerShape(14.dp))
+        ) {
+          Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = PopInk, modifier = Modifier.size(28.dp))
+        }
+
+        IconButton(
+          onClick = onToggleRepeat,
+          modifier = Modifier
+            .size(44.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (repeatEnabled) PopLime else Color.Transparent)
+            .then(if (repeatEnabled) Modifier.border(1.5.dp, PopInk, RoundedCornerShape(12.dp)) else Modifier)
+        ) {
+          Icon(
+            imageVector = if (repeatEnabled) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+            contentDescription = "Repeat",
+            tint = PopInk
+          )
+        }
+      }
+
+      Spacer(Modifier.height(10.dp))
+
+      // Clean Minimal Utility Footer
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        TextButton(onClick = onOpenEqualizer) {
+          Icon(Icons.Rounded.Equalizer, contentDescription = null, tint = PopInk, modifier = Modifier.size(18.dp))
+          Spacer(Modifier.width(5.dp))
+          Text("Audio Pro", color = PopInk, fontWeight = FontWeight.Bold)
+        }
+        TextButton(onClick = onOpenQueue) {
+          Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null, tint = PopInk, modifier = Modifier.size(18.dp))
+          Spacer(Modifier.width(5.dp))
+          Text("Queue", color = PopInk, fontWeight = FontWeight.Bold)
+        }
+        TextButton(onClick = onOpenDetails) {
+          Icon(Icons.Rounded.MoreHoriz, contentDescription = null, tint = PopInk, modifier = Modifier.size(18.dp))
+          Spacer(Modifier.width(5.dp))
+          Text("More", color = PopInk, fontWeight = FontWeight.Bold)
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun PopSquareIconButton(
+  icon: androidx.compose.ui.graphics.vector.ImageVector,
+  contentDescription: String,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+  containerColor: Color = PopCreamCard,
+  iconTint: Color = PopInk
+) {
+  Box(
+    contentAlignment = Alignment.Center,
+    modifier = modifier
+      .size(42.dp)
+      .neoBrutalistShadow(cornerRadius = 13.dp, offsetX = 2.5.dp, offsetY = 2.5.dp, shadowColor = PopInk)
+      .clip(RoundedCornerShape(13.dp))
+      .background(containerColor)
+      .border(2.dp, PopInk, RoundedCornerShape(13.dp))
+      .clickable(onClick = onClick)
+  ) {
+    Icon(icon, contentDescription = contentDescription, tint = iconTint, modifier = Modifier.size(22.dp))
+  }
+}
+
+/**
+ * 2. FULL-BLEED EDITORIAL SKIN ("PICK YOUR PLAYER" — Video 00:11 & 00:14)
+ */
+@Composable
+fun FullBleedImmersivePlayerStage(
+  song: Song,
+  isPlaying: Boolean,
+  currentPositionMs: Long,
+  durationMs: Long,
+  lyricsResult: LyricsResult?,
+  lyricOffsetMs: Long,
+  showLyrics: Boolean,
+  shuffleEnabled: Boolean,
+  repeatEnabled: Boolean,
+  c1: Color,
+  c2: Color,
+  reducedMotion: Boolean,
+  onToggleLyrics: (Boolean) -> Unit,
+  onPlayPause: () -> Unit,
+  onNext: () -> Unit,
+  onPrevious: () -> Unit,
+  onToggleShuffle: () -> Unit,
+  onToggleRepeat: () -> Unit,
+  onSeek: (Long) -> Unit,
+  onFavorite: () -> Unit,
+  onLineClick: (Long) -> Unit,
+  onRetryLyrics: () -> Unit,
+  onOpenSkinPicker: () -> Unit,
+  onToggleSideways: () -> Unit,
+  onOpenQueue: () -> Unit,
+  onOpenEqualizer: () -> Unit,
+  onOpenDetails: () -> Unit,
+  onClose: () -> Unit
+) {
+  val deepBase = lerp(c1, Color(0xFF07080D), 0.72f)
+  val deepSecondary = lerp(c2, Color(0xFF0A0C14), 0.78f)
+  val safeDuration = durationMs.coerceAtLeast(1L)
+  val progress = (currentPositionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
+
+  Box(
+    modifier = Modifier
+      .fillMaxSize()
+      .background(Brush.verticalGradient(listOf(deepBase, deepSecondary)))
+      .testTag("np_skin_immersive_root")
+  ) {
+    // Full-Bleed Edge-to-Edge Top Artwork fading cleanly into the deep color stage (Video 00:11)
+    if (!showLyrics) {
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .fillMaxHeight(0.62f)
+      ) {
+        AsyncImage(
+          model = song.artworkUrl,
+          contentDescription = song.title,
+          contentScale = ContentScale.Crop,
+          modifier = Modifier.fillMaxSize()
+        )
+        Box(
+          modifier = Modifier
+            .fillMaxSize()
+            .background(
+              Brush.verticalGradient(
+                0.0f to Color.Black.copy(alpha = 0.34f),
+                0.28f to Color.Transparent,
+                0.65f to deepBase.copy(alpha = 0.55f),
+                1.0f to deepBase
+              )
+            )
+        )
+      }
+    } else {
+      // Glowing atmospheric backdrop behind Lyrics (Video 00:14)
+      Box(
+        modifier = Modifier
+          .fillMaxSize()
+          .background(
+            Brush.radialGradient(
+              colors = listOf(c1.copy(alpha = 0.45f), deepBase, Color(0xFF07080D)),
+              radius = 1200f
+            )
+          )
+      )
+    }
+
+    Column(
+      modifier = Modifier
+        .fillMaxSize()
+        .windowInsetsPadding(WindowInsets.safeDrawing)
+        .padding(horizontal = 22.dp, vertical = 10.dp)
+    ) {
+      // Top Frosted Header Bar
+      DarkSkinTopHeaderBar(
+        showLyrics = showLyrics,
+        onToggleLyrics = onToggleLyrics,
+        onOpenSkinPicker = onOpenSkinPicker,
+        onToggleSideways = onToggleSideways,
+        onClose = onClose
+      )
+
+      if (showLyrics) {
+        Spacer(Modifier.height(12.dp))
+        GlowingSyncedLyricsPane(
+          lyricsResult = lyricsResult,
+          currentPositionMs = currentPositionMs,
+          lyricOffsetMs = lyricOffsetMs,
+          skin = AurixPlayerSkin.IMMERSIVE,
+          glowColor = c1,
+          reducedMotion = reducedMotion,
+          onLineClick = onLineClick,
+          onRetryLyrics = onRetryLyrics,
+          modifier = Modifier
+            .weight(1f)
+            .fillMaxWidth()
+        )
+      } else {
+        Spacer(Modifier.weight(1f))
+      }
+
+      // Editorial Track Meta Row
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+      ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+          Text(
+            text = song.title,
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Black),
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+          )
+          Text(
+            text = song.artist,
+            style = MaterialTheme.typography.bodyMedium,
+            color = Color.White.copy(alpha = 0.72f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+          )
+        }
+        IconButton(onClick = onFavorite) {
+          Icon(
+            imageVector = if (song.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+            contentDescription = "Favorite",
+            tint = if (song.isFavorite) HeartRed else Color.White
+          )
+        }
+        IconButton(onClick = onOpenDetails) {
+          Icon(Icons.Rounded.MoreHoriz, contentDescription = "More", tint = Color.White)
+        }
+      }
+
+      Spacer(Modifier.height(8.dp))
+
+      // Clean Slim Scrubber
+      Slider(
+        value = progress,
+        onValueChange = { frac -> onSeek((frac * safeDuration).roundToLong()) },
+        colors = SliderDefaults.colors(
+          thumbColor = Color.White,
+          activeTrackColor = Color.White,
+          inactiveTrackColor = Color.White.copy(alpha = 0.22f)
+        ),
+        modifier = Modifier.fillMaxWidth()
+      )
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween
+      ) {
+        Text(formatSkinTimeMs(currentPositionMs), style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.65f))
+        Text(formatSkinTimeMs(durationMs), style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.65f))
+      }
+
+      Spacer(Modifier.height(10.dp))
+
+      // Spacious Clean Transport Controls
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+      ) {
+        IconButton(onClick = onToggleShuffle) {
+          Icon(
+            Icons.Rounded.Shuffle,
+            contentDescription = "Shuffle",
+            tint = if (shuffleEnabled) Color.White else Color.White.copy(alpha = 0.45f)
+          )
+        }
+        IconButton(onClick = onPrevious, modifier = Modifier.size(54.dp)) {
+          Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = Color.White, modifier = Modifier.size(34.dp))
+        }
+        Surface(
+          onClick = onPlayPause,
+          shape = CircleShape,
+          color = Color.White,
+          modifier = Modifier.size(66.dp)
+        ) {
+          Box(contentAlignment = Alignment.Center) {
+            Icon(
+              imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+              contentDescription = if (isPlaying) "Pause" else "Play",
+              tint = Color(0xFF0A0C12),
+              modifier = Modifier.size(36.dp)
+            )
+          }
+        }
+        IconButton(onClick = onNext, modifier = Modifier.size(54.dp)) {
+          Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = Color.White, modifier = Modifier.size(34.dp))
+        }
+        IconButton(onClick = onToggleRepeat) {
+          Icon(
+            if (repeatEnabled) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+            contentDescription = "Repeat",
+            tint = if (repeatEnabled) Color.White else Color.White.copy(alpha = 0.45f)
+          )
+        }
+      }
+
+      Spacer(Modifier.height(10.dp))
+
+      // Minimal Bottom Utility Row
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceEvenly
+      ) {
+        IconButton(onClick = onOpenEqualizer) {
+          Icon(Icons.Rounded.Equalizer, contentDescription = "Audio Pro", tint = Color.White.copy(alpha = 0.78f))
+        }
+        IconButton(onClick = { onToggleLyrics(!showLyrics) }) {
+          Icon(
+            Icons.Rounded.Lyrics,
+            contentDescription = "Lyrics",
+            tint = if (showLyrics) Color.White else Color.White.copy(alpha = 0.72f)
+          )
+        }
+        IconButton(onClick = onOpenQueue) {
+          Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = "Queue", tint = Color.White.copy(alpha = 0.78f))
+        }
+      }
+    }
+  }
+}
+
+/**
+ * 3. ARC HALO PLAYER SKIN ("PICK YOUR PLAYER" + "LYRICS THAT GLOW" — Video 00:12–00:13 & 00:17)
+ */
+@Composable
+fun ArcHaloPlayerStage(
+  song: Song,
+  isPlaying: Boolean,
+  currentPositionMs: Long,
+  durationMs: Long,
+  lyricsResult: LyricsResult?,
+  lyricOffsetMs: Long,
+  showLyrics: Boolean,
+  shuffleEnabled: Boolean,
+  repeatEnabled: Boolean,
+  c1: Color,
+  c2: Color,
+  reducedMotion: Boolean,
+  onToggleLyrics: (Boolean) -> Unit,
+  onPlayPause: () -> Unit,
+  onNext: () -> Unit,
+  onPrevious: () -> Unit,
+  onToggleShuffle: () -> Unit,
+  onToggleRepeat: () -> Unit,
+  onSeek: (Long) -> Unit,
+  onFavorite: () -> Unit,
+  onLineClick: (Long) -> Unit,
+  onRetryLyrics: () -> Unit,
+  onOpenSkinPicker: () -> Unit,
+  onToggleSideways: () -> Unit,
+  onOpenQueue: () -> Unit,
+  onOpenEqualizer: () -> Unit,
+  onOpenDetails: () -> Unit,
+  onClose: () -> Unit
+) {
+  val deepBase = lerp(c1, Color(0xFF06070B), 0.70f)
+  val glowAccent = lerp(c1, Color.White, 0.35f)
+  val safeDuration = durationMs.coerceAtLeast(1L)
+  val progress = (currentPositionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
+
+  val curvedBottomShape = remember {
+    GenericShape { size, _ ->
+      moveTo(0f, 0f)
+      lineTo(size.width, 0f)
+      lineTo(size.width, size.height * 0.84f)
+      quadraticTo(
+        size.width * 0.5f,
+        size.height * 1.06f,
+        0f,
+        size.height * 0.84f
+      )
+      close()
+    }
+  }
+
+  Box(
+    modifier = Modifier
+      .fillMaxSize()
+      .background(
+        Brush.verticalGradient(
+          colors = listOf(deepBase, lerp(c2, Color(0xFF050609), 0.82f))
+        )
+      )
+      .testTag("np_skin_arc_root")
+  ) {
+    // Curved Artwork Portrait on Top (Video 00:13) OR Atmospheric Blurred Glow Behind Lyrics (Video 00:17)
+    if (!showLyrics) {
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .fillMaxHeight(0.50f)
+          .clip(curvedBottomShape)
+      ) {
+        AsyncImage(
+          model = song.artworkUrl,
+          contentDescription = song.title,
+          contentScale = ContentScale.Crop,
+          modifier = Modifier.fillMaxSize()
+        )
+        Box(
+          modifier = Modifier
+            .fillMaxSize()
+            .background(
+              Brush.verticalGradient(
+                0f to Color.Black.copy(alpha = 0.32f),
+                0.5f to Color.Transparent,
+                1f to deepBase.copy(alpha = 0.50f)
+              )
+            )
+        )
+      }
+    } else {
+      AsyncImage(
+        model = song.artworkUrl,
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier
+          .fillMaxSize()
+          .alpha(0.28f)
+          .blur(24.dp)
+      )
+    }
+
+    Column(
+      modifier = Modifier
+        .fillMaxSize()
+        .windowInsetsPadding(WindowInsets.safeDrawing)
+        .padding(horizontal = 22.dp, vertical = 10.dp),
+      horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+      DarkSkinTopHeaderBar(
+        showLyrics = showLyrics,
+        onToggleLyrics = onToggleLyrics,
+        onOpenSkinPicker = onOpenSkinPicker,
+        onToggleSideways = onToggleSideways,
+        onClose = onClose
+      )
+
+      if (!showLyrics) {
+        Spacer(Modifier.weight(0.95f))
+      } else {
+        Spacer(Modifier.height(10.dp))
+      }
+
+      // Signature Interactive Curved Arc Scrubber (Video 00:13 & 00:17)
+      CurvedArcProgressScrubber(
+        progress = progress,
+        accentColor = glowAccent,
+        trackColor = Color.White.copy(alpha = 0.20f),
+        onSeekFraction = { frac -> onSeek((frac * safeDuration).roundToLong()) }
+      )
+      Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+        horizontalArrangement = Arrangement.SpaceBetween
+      ) {
+        Text(formatSkinTimeMs(currentPositionMs), style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.66f))
+        Text(formatSkinTimeMs(durationMs), style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.66f))
+      }
+
+      if (showLyrics) {
+        GlowingSyncedLyricsPane(
+          lyricsResult = lyricsResult,
+          currentPositionMs = currentPositionMs,
+          lyricOffsetMs = lyricOffsetMs,
+          skin = AurixPlayerSkin.ARC,
+          glowColor = glowAccent,
+          reducedMotion = reducedMotion,
+          onLineClick = onLineClick,
+          onRetryLyrics = onRetryLyrics,
+          modifier = Modifier
+            .weight(1f)
+            .fillMaxWidth()
+        )
+      } else {
+        Spacer(Modifier.height(18.dp))
+      }
+
+      // Centered Title & Artist
+      Text(
+        text = song.artist,
+        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+        color = Color.White.copy(alpha = 0.70f),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        textAlign = TextAlign.Center
+      )
+      Text(
+        text = song.title,
+        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Black),
+        color = Color.White,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.padding(horizontal = 16.dp)
+      )
+
+      Spacer(Modifier.height(12.dp))
+
+      // Subtle Heart + Details Pills
+      Row(
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Surface(
+          onClick = onFavorite,
+          shape = CircleShape,
+          color = Color.White.copy(alpha = 0.12f),
+          modifier = Modifier.size(40.dp)
+        ) {
+          Box(contentAlignment = Alignment.Center) {
+            Icon(
+              imageVector = if (song.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+              contentDescription = "Favorite",
+              tint = if (song.isFavorite) HeartRed else Color.White,
+              modifier = Modifier.size(19.dp)
+            )
+          }
+        }
+        Surface(
+          onClick = onOpenEqualizer,
+          shape = CircleShape,
+          color = Color.White.copy(alpha = 0.12f),
+          modifier = Modifier.size(40.dp)
+        ) {
+          Box(contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.Equalizer, contentDescription = "Audio Pro", tint = Color.White, modifier = Modifier.size(19.dp))
+          }
+        }
+        Surface(
+          onClick = onOpenQueue,
+          shape = CircleShape,
+          color = Color.White.copy(alpha = 0.12f),
+          modifier = Modifier.size(40.dp)
+        ) {
+          Box(contentAlignment = Alignment.Center) {
+            Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = "Queue", tint = Color.White, modifier = Modifier.size(19.dp))
+          }
+        }
+        Surface(
+          onClick = onOpenDetails,
+          shape = CircleShape,
+          color = Color.White.copy(alpha = 0.12f),
+          modifier = Modifier.size(40.dp)
+        ) {
+          Box(contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.MoreHoriz, contentDescription = "More", tint = Color.White, modifier = Modifier.size(19.dp))
+          }
+        }
+      }
+
+      Spacer(Modifier.height(18.dp))
+
+      // Signature Frosted Pill Transport Controls (Video 00:13 & 00:17)
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceEvenly
+      ) {
+        IconButton(onClick = onToggleShuffle) {
+          Icon(
+            Icons.Rounded.Shuffle,
+            contentDescription = "Shuffle",
+            tint = if (shuffleEnabled) Color.White else Color.White.copy(alpha = 0.42f)
+          )
+        }
+        IconButton(onClick = onPrevious, modifier = Modifier.size(52.dp)) {
+          Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = Color.White, modifier = Modifier.size(32.dp))
+        }
+        Surface(
+          onClick = onPlayPause,
+          shape = RoundedCornerShape(22.dp),
+          color = Color.White.copy(alpha = 0.24f),
+          border = BorderStroke(1.2.dp, Color.White.copy(alpha = 0.34f)),
+          modifier = Modifier
+            .width(86.dp)
+            .height(56.dp)
+        ) {
+          Box(contentAlignment = Alignment.Center) {
+            Icon(
+              imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+              contentDescription = if (isPlaying) "Pause" else "Play",
+              tint = Color.White,
+              modifier = Modifier.size(34.dp)
+            )
+          }
+        }
+        IconButton(onClick = onNext, modifier = Modifier.size(52.dp)) {
+          Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = Color.White, modifier = Modifier.size(32.dp))
+        }
+        IconButton(onClick = onToggleRepeat) {
+          Icon(
+            if (repeatEnabled) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+            contentDescription = "Repeat",
+            tint = if (repeatEnabled) Color.White else Color.White.copy(alpha = 0.42f)
+          )
+        }
+      }
+
+      Spacer(Modifier.height(12.dp))
+    }
+  }
+}
+
+/**
+ * 4. TRUE SIDEWAYS / LANDSCAPE STUDIO PLAYER ("TURN IT SIDEWAYS" — Video 00:18–00:21)
+ * 3-Column Widescreen Studio Card:
+ *  - Left: Framed Cover Art + Track Title/Artist + Scrubber
+ *  - Center: Full-height Auto-Scrolling Glowing / Pop-Sticker Lyrics
+ *  - Right: Vertical Tactile Transport Rail (Prev | Play/Pause | Next | Like | Exit Sideways)
+ */
+@Composable
+fun SidewaysLandscapeStudioPlayer(
+  song: Song,
+  isPlaying: Boolean,
+  currentPositionMs: Long,
+  durationMs: Long,
+  lyricsResult: LyricsResult?,
+  lyricOffsetMs: Long,
+  skin: AurixPlayerSkin,
+  c1: Color,
+  c2: Color,
+  reducedMotion: Boolean,
+  onPlayPause: () -> Unit,
+  onNext: () -> Unit,
+  onPrevious: () -> Unit,
+  onSeek: (Long) -> Unit,
+  onFavorite: () -> Unit,
+  onLineClick: (Long) -> Unit,
+  onRetryLyrics: () -> Unit,
+  onOpenSkinPicker: () -> Unit,
+  onExitSideways: () -> Unit,
+  onClose: () -> Unit
+) {
+  val isPop = skin == AurixPlayerSkin.POP
+  val safeDuration = durationMs.coerceAtLeast(1L)
+  val progress = (currentPositionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
+  val bgBrush = if (isPop) {
+    Brush.horizontalGradient(listOf(PopCreamCard, PopLilacBg))
+  } else {
+    Brush.horizontalGradient(
+      listOf(
+        lerp(c1, Color(0xFF07080C), 0.72f),
+        lerp(c2, Color(0xFF0A0C12), 0.80f)
+      )
+    )
+  }
+  val primaryText = if (isPop) PopInk else Color.White
+  val secondaryText = if (isPop) PopSubText else Color.White.copy(alpha = 0.70f)
+
+  Box(
+    modifier = Modifier
+      .fillMaxSize()
+      .background(bgBrush)
+      .testTag("np_sideways_studio_root")
+  ) {
+    Row(
+      modifier = Modifier
+        .fillMaxSize()
+        .windowInsetsPadding(WindowInsets.safeDrawing)
+        .padding(horizontal = 18.dp, vertical = 14.dp),
+      horizontalArrangement = Arrangement.spacedBy(18.dp),
+      verticalAlignment = Alignment.CenterVertically
+    ) {
+      // LEFT PANE: Framed Album Art + Track Info + Scrubber
+      Column(
+        modifier = Modifier
+          .weight(0.36f)
+          .fillMaxHeight(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+      ) {
+        val artShape = when (skin) {
+          AurixPlayerSkin.ARC -> CircleShape
+          AurixPlayerSkin.POP -> RoundedCornerShape(22.dp)
+          else -> RoundedCornerShape(20.dp)
+        }
+        Box(
+          modifier = Modifier
+            .fillMaxWidth(0.86f)
+            .aspectRatio(1f)
+            .then(
+              if (isPop) {
+                Modifier
+                  .neoBrutalistShadow(cornerRadius = 22.dp, offsetX = 5.dp, offsetY = 5.dp, shadowColor = PopInk)
+                  .clip(artShape)
+                  .border(2.2.dp, PopInk, artShape)
+              } else {
+                Modifier
+                  .clip(artShape)
+                  .border(1.2.dp, Color.White.copy(alpha = 0.20f), artShape)
+              }
+            )
+        ) {
+          AsyncImage(
+            model = song.artworkUrl,
+            contentDescription = song.title,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+          )
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        Text(
+          text = song.title,
+          style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Black),
+          color = primaryText,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          textAlign = TextAlign.Center
+        )
+        Text(
+          text = song.artist,
+          style = MaterialTheme.typography.labelMedium,
+          color = secondaryText,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          textAlign = TextAlign.Center
+        )
+
+        Spacer(Modifier.height(6.dp))
+
+        Slider(
+          value = progress,
+          onValueChange = { frac -> onSeek((frac * safeDuration).roundToLong()) },
+          colors = SliderDefaults.colors(
+            thumbColor = if (isPop) PopInk else Color.White,
+            activeTrackColor = if (isPop) PopInk else Color.White,
+            inactiveTrackColor = primaryText.copy(alpha = 0.18f)
+          ),
+          modifier = Modifier.fillMaxWidth()
+        )
+      }
+
+      // CENTER PANE: Full-Height Glowing / Pop-Sticker Synced Lyrics
+      Box(
+        modifier = Modifier
+          .weight(0.50f)
+          .fillMaxHeight()
+          .then(
+            if (isPop) {
+              Modifier
+                .clip(RoundedCornerShape(22.dp))
+                .background(PopCreamCard.copy(alpha = 0.85f))
+                .border(2.dp, PopInk, RoundedCornerShape(22.dp))
+                .padding(horizontal = 12.dp)
+            } else {
+              Modifier
+                .clip(RoundedCornerShape(22.dp))
+                .background(Color.White.copy(alpha = 0.06f))
+                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(22.dp))
+                .padding(horizontal = 14.dp)
+            }
+          )
+      ) {
+        GlowingSyncedLyricsPane(
+          lyricsResult = lyricsResult,
+          currentPositionMs = currentPositionMs,
+          lyricOffsetMs = lyricOffsetMs,
+          skin = skin,
+          glowColor = if (isPop) PopLime else lerp(c1, Color.White, 0.35f),
+          reducedMotion = reducedMotion,
+          onLineClick = onLineClick,
+          onRetryLyrics = onRetryLyrics,
+          compactMode = true
+        )
+      }
+
+      // RIGHT PANE: Vertical Tactile Transport Rail (Video 00:19–00:21)
+      Column(
+        modifier = Modifier
+          .width(64.dp)
+          .fillMaxHeight()
+          .then(
+            if (isPop) {
+              Modifier
+                .neoBrutalistShadow(cornerRadius = 22.dp, offsetX = 4.dp, offsetY = 4.dp, shadowColor = PopInk)
+                .clip(RoundedCornerShape(22.dp))
+                .background(PopCreamCard)
+                .border(2.dp, PopInk, RoundedCornerShape(22.dp))
+            } else {
+              Modifier
+                .clip(RoundedCornerShape(24.dp))
+                .background(Color.White.copy(alpha = 0.10f))
+                .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(24.dp))
+            }
+          )
+          .padding(vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceBetween
+      ) {
+        IconButton(onClick = onExitSideways, modifier = Modifier.testTag("np_sideways_exit_button")) {
+          Icon(Icons.Rounded.ScreenRotation, contentDescription = "Portrait Mode", tint = primaryText)
+        }
+        IconButton(onClick = onOpenSkinPicker) {
+          Icon(Icons.Rounded.Palette, contentDescription = "Player Skin", tint = primaryText)
+        }
+        IconButton(onClick = onPrevious) {
+          Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = primaryText, modifier = Modifier.size(28.dp))
+        }
+        Surface(
+          onClick = onPlayPause,
+          shape = RoundedCornerShape(16.dp),
+          color = if (isPop) PopInk else Color.White,
+          modifier = Modifier.size(48.dp)
+        ) {
+          Box(contentAlignment = Alignment.Center) {
+            Icon(
+              imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+              contentDescription = if (isPlaying) "Pause" else "Play",
+              tint = if (isPop) PopLime else Color(0xFF0A0C12),
+              modifier = Modifier.size(28.dp)
+            )
+          }
+        }
+        IconButton(onClick = onNext) {
+          Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = primaryText, modifier = Modifier.size(28.dp))
+        }
+        IconButton(onClick = onFavorite) {
+          Icon(
+            imageVector = if (song.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+            contentDescription = "Favorite",
+            tint = if (song.isFavorite) HeartRed else primaryText
+          )
+        }
+        IconButton(onClick = onClose) {
+          Icon(Icons.Rounded.Close, contentDescription = "Close", tint = primaryText)
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun DarkSkinTopHeaderBar(
+  showLyrics: Boolean,
+  onToggleLyrics: (Boolean) -> Unit,
+  onOpenSkinPicker: () -> Unit,
+  onToggleSideways: () -> Unit,
+  onClose: () -> Unit
+) {
+  Row(
+    modifier = Modifier.fillMaxWidth(),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.SpaceBetween
+  ) {
+    IconButton(
+      onClick = onClose,
+      modifier = Modifier
+        .size(42.dp)
+        .clip(CircleShape)
+        .background(Color.Black.copy(alpha = 0.28f))
+        .testTag("np_close_button")
+    ) {
+      Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Close", tint = Color.White)
+    }
+
+    Surface(
+      shape = CircleShape,
+      color = Color.Black.copy(alpha = 0.30f),
+      border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f))
+    ) {
+      Row(modifier = Modifier.padding(3.dp)) {
+        listOf(false to "Player", true to "Lyrics").forEach { (isLyricsTab, label) ->
+          val selected = showLyrics == isLyricsTab
+          Box(
+            modifier = Modifier
+              .clip(CircleShape)
+              .background(if (selected) Color.White.copy(alpha = 0.26f) else Color.Transparent)
+              .clickable { onToggleLyrics(isLyricsTab) }
+              .padding(horizontal = 16.dp, vertical = 7.dp)
+          ) {
+            Text(
+              text = label,
+              style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+              color = if (selected) Color.White else Color.White.copy(alpha = 0.70f)
+            )
+          }
+        }
+      }
+    }
+
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+      IconButton(
+        onClick = onToggleSideways,
+        modifier = Modifier
+          .size(42.dp)
+          .clip(CircleShape)
+          .background(Color.Black.copy(alpha = 0.28f))
+          .testTag("np_sideways_toggle_button")
+      ) {
+        Icon(Icons.Rounded.ScreenRotation, contentDescription = "Sideways Mode", tint = Color.White, modifier = Modifier.size(20.dp))
+      }
+      IconButton(
+        onClick = onOpenSkinPicker,
+        modifier = Modifier
+          .size(42.dp)
+          .clip(CircleShape)
+          .background(Color.Black.copy(alpha = 0.28f))
+          .testTag("np_skin_picker_button")
+      ) {
+        Icon(Icons.Rounded.Palette, contentDescription = "Pick Player Skin", tint = Color.White, modifier = Modifier.size(20.dp))
+      }
+    }
+  }
+}
+
+/**
+ * Clean 2×2 Visual Player Skin Picker Bottom Sheet ("PICK YOUR PLAYER").
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PlayerSkinPickerBottomSheet(
+  currentSkin: AurixPlayerSkin,
+  darkTheme: Boolean,
+  onSelectSkin: (AurixPlayerSkin) -> Unit,
+  onDismiss: () -> Unit
+) {
+  ModalBottomSheet(
+    onDismissRequest = onDismiss,
+    containerColor = if (darkTheme) Color(0xFF0F1420) else Color(0xFFF7F7FA),
+    contentColor = if (darkTheme) Color.White else PopInk
+  ) {
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 20.dp)
+        .padding(bottom = 28.dp),
+      verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+      Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+          text = "Pick Your Player",
+          style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Black)
+        )
+        Text(
+          text = "Switch player aesthetics & glowing lyrics styles anytime — also supports Sideways landscape studio mode.",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+      }
+
+      val rows = AurixPlayerSkin.entries.chunked(2)
+      rows.forEach { rowSkins ->
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+          rowSkins.forEach { skin ->
+            val selected = skin == currentSkin
+            PlayerSkinPreviewCard(
+              skin = skin,
+              selected = selected,
+              darkTheme = darkTheme,
+              onClick = {
+                onSelectSkin(skin)
+                onDismiss()
+              },
+              modifier = Modifier
+                .weight(1f)
+                .testTag("skin_card_${skin.id}")
+            )
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun PlayerSkinPreviewCard(
+  skin: AurixPlayerSkin,
+  selected: Boolean,
+  darkTheme: Boolean,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier
+) {
+  val accent = MaterialTheme.colorScheme.primary
+  Surface(
+    onClick = onClick,
+    shape = RoundedCornerShape(20.dp),
+    color = if (darkTheme) Color(0xFF161D2D) else Color.White,
+    border = BorderStroke(
+      width = if (selected) 2.2.dp else 1.dp,
+      color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+    ),
+    modifier = modifier
+  ) {
+    Column(
+      modifier = Modifier.padding(12.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+      // Visual Mini-Phone Preview Thumbnail
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .height(92.dp)
+          .clip(RoundedCornerShape(14.dp))
+          .background(
+            when (skin) {
+              AurixPlayerSkin.POP -> Brush.verticalGradient(listOf(PopLilacBg, PopCreamCard))
+              AurixPlayerSkin.IMMERSIVE -> Brush.verticalGradient(listOf(Color(0xFF5D2A72), Color(0xFF120C1C)))
+              AurixPlayerSkin.ARC -> Brush.verticalGradient(listOf(Color(0xFF1D4A38), Color(0xFF091410)))
+              AurixPlayerSkin.CLASSIC -> Brush.verticalGradient(listOf(Color(0xFF1B2B4B), Color(0xFF0A0F1C)))
+            }
+          )
+          .padding(10.dp)
+      ) {
+        when (skin) {
+          AurixPlayerSkin.POP -> {
+            Column(
+              modifier = Modifier.fillMaxSize(),
+              verticalArrangement = Arrangement.SpaceBetween,
+              horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+              Box(
+                modifier = Modifier
+                  .size(40.dp)
+                  .neoBrutalistShadow(cornerRadius = 8.dp, offsetX = 2.5.dp, offsetY = 2.5.dp)
+                  .clip(RoundedCornerShape(8.dp))
+                  .background(Color(0xFFFFA6C9))
+                  .border(1.5.dp, PopInk, RoundedCornerShape(8.dp))
+              )
+              Box(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .height(22.dp)
+                  .neoBrutalistShadow(cornerRadius = 7.dp, offsetX = 2.dp, offsetY = 2.dp)
+                  .clip(RoundedCornerShape(7.dp))
+                  .background(PopLime)
+                  .border(1.5.dp, PopInk, RoundedCornerShape(7.dp))
+              )
+            }
+          }
+          AurixPlayerSkin.IMMERSIVE -> {
+            Column(
+              modifier = Modifier.fillMaxSize(),
+              verticalArrangement = Arrangement.SpaceBetween
+            ) {
+              Box(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .height(42.dp)
+                  .clip(RoundedCornerShape(8.dp))
+                  .background(Brush.horizontalGradient(listOf(Color(0xFFC054D9), Color(0xFF5E3CE8))))
+              )
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.55f)))
+                Box(Modifier.size(18.dp).clip(CircleShape).background(Color.White))
+                Box(Modifier.size(8.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.55f)))
+              }
+            }
+          }
+          AurixPlayerSkin.ARC -> {
+            Column(
+              modifier = Modifier.fillMaxSize(),
+              verticalArrangement = Arrangement.SpaceBetween,
+              horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+              Box(
+                modifier = Modifier
+                  .size(40.dp)
+                  .clip(CircleShape)
+                  .background(Brush.radialGradient(listOf(Color(0xFF52E5A8), Color(0xFF174534))))
+                  .border(1.dp, Color.White.copy(alpha = 0.3f), CircleShape)
+              )
+              Box(
+                modifier = Modifier
+                  .width(46.dp)
+                  .height(18.dp)
+                  .clip(CircleShape)
+                  .background(Color.White.copy(alpha = 0.28f))
+              )
+            }
+          }
+          AurixPlayerSkin.CLASSIC -> {
+            Column(
+              modifier = Modifier.fillMaxSize(),
+              verticalArrangement = Arrangement.SpaceBetween,
+              horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+              Box(
+                modifier = Modifier
+                  .size(38.dp)
+                  .clip(RoundedCornerShape(10.dp))
+                  .background(Brush.linearGradient(listOf(Color(0xFF38BDF8), Color(0xFF6366F1))))
+              )
+              Box(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .height(22.dp)
+                  .clip(RoundedCornerShape(10.dp))
+                  .background(Color.White.copy(alpha = 0.14f))
+              )
+            }
+          }
+        }
+
+        // Badge Pill
+        Surface(
+          shape = CircleShape,
+          color = if (skin == AurixPlayerSkin.POP) PopInk else Color.Black.copy(alpha = 0.45f),
+          modifier = Modifier.align(Alignment.TopEnd)
+        ) {
+          Text(
+            text = skin.badge,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Black),
+            color = if (skin == AurixPlayerSkin.POP) PopLime else Color.White,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+          )
+        }
+      }
+
+      Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+          Text(
+            text = skin.title,
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+          )
+          if (selected) {
+            Icon(
+              imageVector = Icons.Rounded.CheckCircle,
+              contentDescription = "Selected",
+              tint = accent,
+              modifier = Modifier.size(16.dp)
+            )
+          }
+        }
+        Text(
+          text = skin.subtitle,
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis,
+          lineHeight = 14.sp
+        )
+      }
+    }
+  }
+}
+
+private fun formatSkinTimeMs(ms: Long): String {
+  val totalSec = (ms / 1000L).coerceAtLeast(0L)
+  val min = totalSec / 60L
+  val sec = totalSec % 60L
+  return "%d:%02d".format(min, sec)
+}

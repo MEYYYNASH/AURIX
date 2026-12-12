@@ -143,6 +143,7 @@ object BackgroundDownloadRegistry {
   }
 
   private fun isYoutubeWatchLink(song: Song): Boolean {
+    if (UniversalMusicLinkImporter.isUnresolvedSearchStreamUrl(song.streamUrl)) return true
     return song.id.startsWith("yt_") &&
       (song.streamUrl.contains("youtube.com/watch", ignoreCase = true) ||
         song.streamUrl.contains("youtu.be/", ignoreCase = true))
@@ -287,8 +288,14 @@ object BackgroundDownloadRegistry {
               updatedAtMs = System.currentTimeMillis()
             )
           }
-          val youtubeVideoId = if (isYoutubeWatchLink(song)) {
-            song.id.removePrefix("yt_").takeIf { it.isNotBlank() }
+          val youtubeVideoId = if (UniversalMusicLinkImporter.isUnresolvedSearchStreamUrl(song.streamUrl)) {
+            UniversalMusicLinkImporter.resolveBestYoutubeVideoForTrack(
+              title = song.title,
+              artist = song.artist,
+              targetDurationSec = song.durationSeconds
+            )?.videoId
+          } else if (isYoutubeWatchLink(song)) {
+            song.id.removePrefix("yt_").takeIf { it.isNotBlank() && !it.startsWith("sp_") }
               ?: YoutubeExtractor.extractVideoId(song.streamUrl)
           } else {
             null
