@@ -99,6 +99,15 @@ jobs:
             keytool -genkey -v -keystore my-upload-key.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload -storepass android -keypass android -dname "CN=Aurix, OU=Music, O=Aurix, L=Unknown, ST=Unknown, C=US"
           fi
 
+      - name: Remove obsolete legacy navigation files
+        run: |
+          rm -f \
+            app/src/main/java/com/example/ui/screens/CustomNavStyles.kt \
+            app/src/main/java/com/example/ui/screens/LiquidGlassTabBar.kt \
+            app/src/main/java/com/example/ui/screens/LiquidBlurSplitTabBar.kt \
+            app/src/main/java/com/example/ui/screens/NavigationPreviewBottomSheet.kt \
+            app/src/main/java/com/example/ui/screens/SplitGlassSearchOrbNavBar.kt
+
       - name: Build Release APK
         run: |
           gradle :app:assembleRelease \
@@ -106,7 +115,6 @@ jobs:
             --no-daemon \
             --no-configuration-cache \
             --max-workers=2 \
-            --stacktrace \
             -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
         env:
           GRADLE_OPTS: "-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
@@ -265,6 +273,12 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm --ignore-unmatch \
+            app/src/main/java/com/example/ui/screens/CustomNavStyles.kt \
+            app/src/main/java/com/example/ui/screens/LiquidGlassTabBar.kt \
+            app/src/main/java/com/example/ui/screens/LiquidBlurSplitTabBar.kt \
+            app/src/main/java/com/example/ui/screens/NavigationPreviewBottomSheet.kt \
+            app/src/main/java/com/example/ui/screens/SplitGlassSearchOrbNavBar.kt || true
           git add version.json
           if ! git diff --cached --quiet; then
             git commit -m "chore: update version.json for ${RELEASE_TAG}"
