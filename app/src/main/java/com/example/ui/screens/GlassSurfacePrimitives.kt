@@ -415,7 +415,7 @@ fun DynamicLiquidGlassContainer(
       }
       .clip(shape)
       .then(
-        if (supportsHazeBlur && hazeState != null) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && hazeState != null) {
           Modifier.hazeChild(state = hazeState, style = customHazeStyle)
         } else {
           Modifier

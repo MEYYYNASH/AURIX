@@ -142,7 +142,7 @@ fun AurixCleanDock(
       )
       .clip(CircleShape)
       .then(
-        if (supportsHazeBlur && hazeState != null) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && hazeState != null) {
           Modifier.hazeChild(state = hazeState, style = hazeStyle)
         } else {
           Modifier

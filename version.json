@@ -1,13 +1,14 @@
 {
-  "versionName": "2.7.0",
-  "versionCode": 20700,
+  "versionName": "2.7.1",
+  "versionCode": 20701,
   "releaseDate": "2026-12-12",
-  "releaseTimestampMs": 1797083289000,
-  "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.7.0/AURIX-v2.7.0.apk",
-  "sha256": "c540fbe563a9ecccfd34ac0791a54d3609cf0b7b9a4513fbd4618e32746d921c",
+  "releaseTimestampMs": 1797086400000,
+  "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.7.1/AURIX-v2.7.1.apk",
+  "sha256": "f6dde6bf33c7665ebd389123e4791a5ef206375a3b4ab7d8952b9b173e1b5eff",
   "mandatory": false,
   "notes": [
-    "7 Customizable Navigation Bar Styles & Morphing Mini-Player Dock (Video Edition) (v2.7.0): Added 5 new customizable Navigation Bar styles in Settings > Navigation Bar Style (Morph Mini-Player Dock, Color Expanding Pill, Mono Split Capsule, Center Studio Dock, and Modular Bubble Dock alongside Liquid Glass Lens and Liquid Frosted Split); introduced the video-inspired Morph Mini-Player Dock that smoothly splits and morphs the 4-tab bar into circular quick-tab orbs, an inline spinning-vinyl Mini-Player pill with live play/pause badge, and a spring-animated 4-mode Music Feature Card (Hi-Res Live Flow, Chill & Lo-Fi Pause, Pure Bass Focus, and Floating Lyrics & Standby)",
+    "Unified Clean Floating Pill Navigation & Release Build Fix (v2.7.1): Removed all 8 legacy cluttered navigation bar styles and rebuilt one razor-sharp matte-frosted floating pill dock aligned with the Mini-Player, featuring filled/outlined icon morphing, 120Hz spring active pill expansion, real backdrop blur, and a reliable JDK 21 CI release build pipeline",
+    "New Player Skins, Glowing Synced Lyrics, Sideways Landscape Mode & Gym Connect (v2.7.0): Added 4 Now Playing skins (Pop Sticker, Full-Bleed, Arc Halo, Classic Glass), glowing synced lyrics, landscape 3-column Studio mode, Home Trending charts, Universal Spotify/Multi-Platform link importer, and Gym Mode rest-timer audio ducking",
     "Zero-Allocation GPU Lens Layer & Unified 120Hz Click/Drag Engine (v2.5.4): Moved the Liquid-Glass lens into its own hardware-accelerated graphicsLayer (translationX, scaleX, scaleY) with zero per-frame Shader/Brush/clipPath allocations, unified touch-down and release settling into a single continuous withFrameNanos spring loop (zero Animatable handoff or coroutine restart stutter), and streamlined top-level tab crossfades so clicking or dragging (\u1791\u17b6\u1789) on the navigation bar is 100% stutter-free",
     "1:1 Finger-Locked Drag (\u1791\u17b6\u1789), Instant First-Frame Hold & Zero-Jank Click Settle (v2.5.3): Upgraded Liquid-Glass and Liquid-Blur navigation bars to direct 1:1 pointer-locked drag tracking (zero spring lag behind finger), eliminated the 1-frame initial hold delay, moved tab label color tinting strictly to the GPU draw phase (zero text layout or font-weight recomposition), and gave the lens settle spring a 2-frame head-start before mounting heavy destination screens for 100% butter-smooth click, hold, and drag (\u1791\u17b6\u1789)",
     "Dynamic Color Navigation Icons, Proportional Click/Hold Scale & Instant 120FPS Drag (\u1791\u17b6\u1789) (v2.5.2): Bound active bottom navigation icons, labels, lens rim, and glow directly to the app's live Dynamic Color (MaterialTheme.colorScheme.primary across Album Art Material You & Accent Color palettes); calibrated active icon scale (+12% active, +4% hold on 22dp base) and subtle capsule pickup so icons never appear oversized on click or hold; and eliminated click/hold/drag (\u1791\u17b6\u1789) lag with 1400-stiffness finger-locked drag tracking, center-relative lens grab, and zero settle-job restarts",
@@ -26,5 +27,5 @@
     "Proportional Widget Lyrics & Reliable Release Verification (v2.1.6): Calibrated Home Screen Lyrics widget text sizes and launcher column widths for balanced 1:1 proportions across Small, Wide, and Large widgets (plus live preview); fixed OTA release APK SHA-256 verification against GitHub Release checksum assets",
     "Bundled Full-Unicode Khmer Fonts & Redesigned Glass Widgets (v2.1.5): Real full-Unicode Khmer & Latin .ttf fonts (Dangrek, Kantumruy Pro, Koulen, Noto Sans Khmer, Outfit, Inter) across app & widgets, fixed Khmer line-height clipping, and redesigned AURIX cosmic glass widgets"
   ],
-  "releasePageUrl": "https://github.com/MEYYYNASH/AURIX/releases/tag/v2.7.0"
+  "releasePageUrl": "https://github.com/MEYYYNASH/AURIX/releases/tag/v2.7.1"
 }
