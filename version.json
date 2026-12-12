@@ -2,9 +2,9 @@
   "versionName": "2.7.1",
   "versionCode": 20701,
   "releaseDate": "2026-12-12",
-  "releaseTimestampMs": 1797086400000,
+  "releaseTimestampMs": 1797088807000,
   "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.7.1/AURIX-v2.7.1.apk",
-  "sha256": "f6dde6bf33c7665ebd389123e4791a5ef206375a3b4ab7d8952b9b173e1b5eff",
+  "sha256": "c386d11641e19e90b253de5f1842bc1821856b766273090c6933f75820e30d3b",
   "mandatory": false,
   "notes": [
     "Unified Clean Floating Pill Navigation & Release Build Fix (v2.7.1): Removed all 8 legacy cluttered navigation bar styles and rebuilt one razor-sharp matte-frosted floating pill dock aligned with the Mini-Player, featuring filled/outlined icon morphing, 120Hz spring active pill expansion, real backdrop blur, and a reliable JDK 21 CI release build pipeline",
