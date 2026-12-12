@@ -2,9 +2,9 @@
   "versionName": "2.7.2",
   "versionCode": 20702,
   "releaseDate": "2026-12-12",
-  "releaseTimestampMs": 1797111000000,
+  "releaseTimestampMs": 1797115737000,
   "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.7.2/AURIX-v2.7.2.apk",
-  "sha256": "3a2c8f536c4d92bad3f7cec364878516356503c3cc2da3e2cce6201da3d1cd27",
+  "sha256": "6539374165aa23ee56ce0f7344233471b75652a8d1fbe4417d2941e124e12a7c",
   "mandatory": false,
   "notes": [
     "6 Unified Themes, Ambient Glow Clarity, Auto Music Engine & Cleaner UI (v2.7.2): Added 2 new Now Playing themes (Vinyl Turntable with spinning sleeve & tonearm, and Editorial Mono with Swiss gallery typography) paired with 6 coordinated app themes and explicit Dynamic Background + Ambient Glow (app & home screen widgets) compatibility badges; removed Dynamic Island, Gym Mode, Car Mode, and Standby Mode; rebuilt Desktop Studio Mode; and upgraded background Auto Music continuous queuing",
