@@ -23,9 +23,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.*
@@ -68,41 +70,93 @@ import kotlin.math.roundToLong
 import kotlin.math.sin
 
 /**
- * Selectable Now Playing Player Skins ("PICK YOUR PLAYER" — AURIX v2.7.0):
- * - CLASSIC: AURIX's signature Liquid Glass ambient player
- * - POP: Neo-brutalist Pop sticker design with ink-black borders, hard offset drop shadows & neon lime active lyrics
- * - IMMERSIVE: Full-bleed edge-to-edge editorial artwork melting smoothly into deep color-matched controls
- * - ARC: Curved circular arc portrait with interactive Canvas arc scrubber & glowing atmospheric lyrics
+ * Unified 6 Now Playing Skins & Coordinated App Themes:
+ * Each theme declares honest Dynamic Background and Ambient Glow (app + home screen widgets)
+ * compatibility so high-contrast themes stay crisp while immersive themes get live album glow.
  */
 enum class AurixPlayerSkin(
   val id: String,
   val title: String,
   val subtitle: String,
-  val badge: String
+  val badge: String,
+  val themeMode: String,
+  val accentHex: String,
+  val supportsDynamicBg: Boolean,
+  val supportsAmbientGlow: Boolean,
+  val glowSupportBadge: String,
+  val glowSupportDetail: String
 ) {
   CLASSIC(
     id = "classic",
     title = "Classic Glass",
     subtitle = "Liquid glass aura & beat visualizer",
-    badge = "AURIX"
+    badge = "AURIX",
+    themeMode = "dark",
+    accentHex = "#38BDF8",
+    supportsDynamicBg = true,
+    supportsAmbientGlow = true,
+    glowSupportBadge = "Dynamic BG · Ambient Glow",
+    glowSupportDetail = "Full blurred album backdrop + ambient glow across app & home screen widgets"
   ),
   POP(
     id = "pop",
     title = "Pop Sticker",
     subtitle = "Crisp ink borders, hard shadows & neon lime lyrics",
-    badge = "NEW"
+    badge = "POP",
+    themeMode = "light",
+    accentHex = "#8B5CF6",
+    supportsDynamicBg = false,
+    supportsAmbientGlow = true,
+    glowSupportBadge = "Crisp Paper · Widget Glow",
+    glowSupportDetail = "Clean ink-contrast player surface (no muddy photo blur); Ambient Glow stays live on widgets"
   ),
   IMMERSIVE(
     id = "immersive",
     title = "Full-Bleed",
     subtitle = "Edge-to-edge cover art & luminous glow lyrics",
-    badge = "CLEAN"
+    badge = "CLEAN",
+    themeMode = "dark",
+    accentHex = "#9D7BFF",
+    supportsDynamicBg = true,
+    supportsAmbientGlow = true,
+    glowSupportBadge = "Dynamic BG · Ambient Glow",
+    glowSupportDetail = "Edge-to-edge cover gradient + ambient blurred album glow across app & widgets"
   ),
   ARC(
     id = "arc",
     title = "Arc Halo",
     subtitle = "Curved artwork frame & interactive arc scrubber",
-    badge = "STUDIO"
+    badge = "STUDIO",
+    themeMode = "amoled",
+    accentHex = "#34D399",
+    supportsDynamicBg = true,
+    supportsAmbientGlow = true,
+    glowSupportBadge = "Dynamic BG · Ambient Glow",
+    glowSupportDetail = "Curved halo player + live dynamic album backdrop across app & home screen widgets"
+  ),
+  VINYL(
+    id = "vinyl",
+    title = "Vinyl Turntable",
+    subtitle = "Spinning record sleeve, tonearm & warm glow",
+    badge = "ANALOG",
+    themeMode = "dark",
+    accentHex = "#F59E0B",
+    supportsDynamicBg = true,
+    supportsAmbientGlow = true,
+    glowSupportBadge = "Dynamic BG · Ambient Glow",
+    glowSupportDetail = "Spinning analog platter with warm blurred album backdrop & ambient widget glow"
+  ),
+  EDITORIAL(
+    id = "editorial",
+    title = "Editorial Mono",
+    subtitle = "Swiss gallery frame, sharp type & edge aura",
+    badge = "MINIMAL",
+    themeMode = "amoled",
+    accentHex = "#E5E7EB",
+    supportsDynamicBg = false,
+    supportsAmbientGlow = true,
+    glowSupportBadge = "Edge Aura · Widget Glow",
+    glowSupportDetail = "Matte obsidian typography with subtle top-edge album aura + full widget ambient glow"
   );
 
   companion object {
@@ -842,6 +896,7 @@ fun FullBleedImmersivePlayerStage(
   showLyrics: Boolean,
   shuffleEnabled: Boolean,
   repeatEnabled: Boolean,
+  dynamicBg: Boolean = true,
   c1: Color,
   c2: Color,
   reducedMotion: Boolean,
@@ -862,8 +917,8 @@ fun FullBleedImmersivePlayerStage(
   onOpenDetails: () -> Unit,
   onClose: () -> Unit
 ) {
-  val deepBase = lerp(c1, Color(0xFF07080D), 0.72f)
-  val deepSecondary = lerp(c2, Color(0xFF0A0C14), 0.78f)
+  val deepBase = if (dynamicBg) lerp(c1, Color(0xFF07080D), 0.72f) else Color(0xFF090B10)
+  val deepSecondary = if (dynamicBg) lerp(c2, Color(0xFF0A0C14), 0.78f) else Color(0xFF06070B)
   val safeDuration = durationMs.coerceAtLeast(1L)
   val progress = (currentPositionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
 
@@ -1086,6 +1141,7 @@ fun ArcHaloPlayerStage(
   showLyrics: Boolean,
   shuffleEnabled: Boolean,
   repeatEnabled: Boolean,
+  dynamicBg: Boolean = true,
   c1: Color,
   c2: Color,
   reducedMotion: Boolean,
@@ -1106,8 +1162,9 @@ fun ArcHaloPlayerStage(
   onOpenDetails: () -> Unit,
   onClose: () -> Unit
 ) {
-  val deepBase = lerp(c1, Color(0xFF06070B), 0.70f)
-  val glowAccent = lerp(c1, Color.White, 0.35f)
+  val deepBase = if (dynamicBg) lerp(c1, Color(0xFF06070B), 0.70f) else Color(0xFF07080C)
+  val deepBottom = if (dynamicBg) lerp(c2, Color(0xFF050609), 0.82f) else Color(0xFF050608)
+  val glowAccent = if (dynamicBg) lerp(c1, Color.White, 0.35f) else Color(0xFF34D399)
   val safeDuration = durationMs.coerceAtLeast(1L)
   val progress = (currentPositionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
 
@@ -1131,7 +1188,7 @@ fun ArcHaloPlayerStage(
       .fillMaxSize()
       .background(
         Brush.verticalGradient(
-          colors = listOf(deepBase, lerp(c2, Color(0xFF050609), 0.82f))
+          colors = listOf(deepBase, deepBottom)
         )
       )
       .testTag("np_skin_arc_root")
@@ -1423,8 +1480,9 @@ fun SidewaysLandscapeStudioPlayer(
         verticalArrangement = Arrangement.Center
       ) {
         val artShape = when (skin) {
-          AurixPlayerSkin.ARC -> CircleShape
+          AurixPlayerSkin.ARC, AurixPlayerSkin.VINYL -> CircleShape
           AurixPlayerSkin.POP -> RoundedCornerShape(22.dp)
+          AurixPlayerSkin.EDITORIAL -> RoundedCornerShape(6.dp)
           else -> RoundedCornerShape(20.dp)
         }
         Box(
@@ -1659,7 +1717,8 @@ private fun DarkSkinTopHeaderBar(
 }
 
 /**
- * Clean 2×2 Visual Player Skin Picker Bottom Sheet ("PICK YOUR PLAYER").
+ * Clean 2×3 Visual Theme & Player Skin Picker Bottom Sheet ("6 THEMES · PICK YOUR PLAYER").
+ * Clearly communicates Dynamic Background and Ambient Glow (App + Home Screen Widgets) support per theme.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1667,30 +1726,71 @@ fun PlayerSkinPickerBottomSheet(
   currentSkin: AurixPlayerSkin,
   darkTheme: Boolean,
   onSelectSkin: (AurixPlayerSkin) -> Unit,
+  onApplyFullTheme: ((AurixPlayerSkin) -> Unit)? = null,
   onDismiss: () -> Unit
 ) {
+  var syncAppTheme by remember { mutableStateOf(onApplyFullTheme != null) }
+  val accent = MaterialTheme.colorScheme.primary
+
   ModalBottomSheet(
     onDismissRequest = onDismiss,
-    containerColor = if (darkTheme) Color(0xFF0F1420) else Color(0xFFF7F7FA),
+    containerColor = if (darkTheme) Color(0xFF0E121B) else Color(0xFFF6F7FA),
     contentColor = if (darkTheme) Color.White else PopInk
   ) {
     Column(
       modifier = Modifier
         .fillMaxWidth()
+        .verticalScroll(rememberScrollState())
         .padding(horizontal = 20.dp)
         .padding(bottom = 28.dp),
-      verticalArrangement = Arrangement.spacedBy(14.dp)
+      verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-      Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+      Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
-          text = "Pick Your Player",
+          text = "6 Themes & Player Styles",
           style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Black)
         )
         Text(
-          text = "Switch player aesthetics & glowing lyrics styles anytime — also supports Sideways landscape studio mode.",
+          text = "Ambient blurred album glow stays live across the app & home screen widgets. High-contrast themes protect crisp player surfaces.",
           style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          lineHeight = 17.sp
         )
+      }
+
+      if (onApplyFullTheme != null) {
+        Surface(
+          shape = RoundedCornerShape(14.dp),
+          color = if (darkTheme) Color.White.copy(alpha = 0.05f) else Color.White,
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.40f)),
+          modifier = Modifier.fillMaxWidth()
+        ) {
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .clickable { syncAppTheme = !syncAppTheme }
+              .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+          ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+              Text(
+                text = "Sync full app theme & Ambient Glow",
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+              )
+              Text(
+                text = "Match app dark/light surface, accent & widget glow to chosen player",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+              )
+            }
+            Switch(
+              checked = syncAppTheme,
+              onCheckedChange = { syncAppTheme = it },
+              modifier = Modifier.testTag("skin_picker_sync_theme_toggle")
+            )
+          }
+        }
       }
 
       val rows = AurixPlayerSkin.entries.chunked(2)
@@ -1706,7 +1806,11 @@ fun PlayerSkinPickerBottomSheet(
               selected = selected,
               darkTheme = darkTheme,
               onClick = {
-                onSelectSkin(skin)
+                if (syncAppTheme && onApplyFullTheme != null) {
+                  onApplyFullTheme(skin)
+                } else {
+                  onSelectSkin(skin)
+                }
                 onDismiss()
               },
               modifier = Modifier
@@ -1714,6 +1818,33 @@ fun PlayerSkinPickerBottomSheet(
                 .testTag("skin_card_${skin.id}")
             )
           }
+        }
+      }
+
+      // Active theme Ambient Glow detail caption
+      Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = accent.copy(alpha = 0.10f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.28f)),
+        modifier = Modifier.fillMaxWidth()
+      ) {
+        Row(
+          modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.AutoAwesome,
+            contentDescription = null,
+            tint = accent,
+            modifier = Modifier.size(16.dp)
+          )
+          Text(
+            text = "${currentSkin.title}: ${currentSkin.glowSupportDetail}",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            lineHeight = 15.sp
+          )
         }
       }
     }
@@ -1732,7 +1863,7 @@ private fun PlayerSkinPreviewCard(
   Surface(
     onClick = onClick,
     shape = RoundedCornerShape(20.dp),
-    color = if (darkTheme) Color(0xFF161D2D) else Color.White,
+    color = if (darkTheme) Color(0xFF151B28) else Color.White,
     border = BorderStroke(
       width = if (selected) 2.2.dp else 1.dp,
       color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
@@ -1740,14 +1871,14 @@ private fun PlayerSkinPreviewCard(
     modifier = modifier
   ) {
     Column(
-      modifier = Modifier.padding(12.dp),
-      verticalArrangement = Arrangement.spacedBy(10.dp)
+      modifier = Modifier.padding(11.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
       // Visual Mini-Phone Preview Thumbnail
       Box(
         modifier = Modifier
           .fillMaxWidth()
-          .height(92.dp)
+          .height(86.dp)
           .clip(RoundedCornerShape(14.dp))
           .background(
             when (skin) {
@@ -1755,9 +1886,11 @@ private fun PlayerSkinPreviewCard(
               AurixPlayerSkin.IMMERSIVE -> Brush.verticalGradient(listOf(Color(0xFF5D2A72), Color(0xFF120C1C)))
               AurixPlayerSkin.ARC -> Brush.verticalGradient(listOf(Color(0xFF1D4A38), Color(0xFF091410)))
               AurixPlayerSkin.CLASSIC -> Brush.verticalGradient(listOf(Color(0xFF1B2B4B), Color(0xFF0A0F1C)))
+              AurixPlayerSkin.VINYL -> Brush.verticalGradient(listOf(Color(0xFF332314), Color(0xFF100E0C)))
+              AurixPlayerSkin.EDITORIAL -> Brush.verticalGradient(listOf(Color(0xFF1B1D24), Color(0xFF090A0D)))
             }
           )
-          .padding(10.dp)
+          .padding(9.dp)
       ) {
         when (skin) {
           AurixPlayerSkin.POP -> {
@@ -1768,7 +1901,7 @@ private fun PlayerSkinPreviewCard(
             ) {
               Box(
                 modifier = Modifier
-                  .size(40.dp)
+                  .size(36.dp)
                   .neoBrutalistShadow(cornerRadius = 8.dp, offsetX = 2.5.dp, offsetY = 2.5.dp)
                   .clip(RoundedCornerShape(8.dp))
                   .background(Color(0xFFFFA6C9))
@@ -1777,7 +1910,7 @@ private fun PlayerSkinPreviewCard(
               Box(
                 modifier = Modifier
                   .fillMaxWidth()
-                  .height(22.dp)
+                  .height(20.dp)
                   .neoBrutalistShadow(cornerRadius = 7.dp, offsetX = 2.dp, offsetY = 2.dp)
                   .clip(RoundedCornerShape(7.dp))
                   .background(PopLime)
@@ -1793,7 +1926,7 @@ private fun PlayerSkinPreviewCard(
               Box(
                 modifier = Modifier
                   .fillMaxWidth()
-                  .height(42.dp)
+                  .height(40.dp)
                   .clip(RoundedCornerShape(8.dp))
                   .background(Brush.horizontalGradient(listOf(Color(0xFFC054D9), Color(0xFF5E3CE8))))
               )
@@ -1816,7 +1949,7 @@ private fun PlayerSkinPreviewCard(
             ) {
               Box(
                 modifier = Modifier
-                  .size(40.dp)
+                  .size(38.dp)
                   .clip(CircleShape)
                   .background(Brush.radialGradient(listOf(Color(0xFF52E5A8), Color(0xFF174534))))
                   .border(1.dp, Color.White.copy(alpha = 0.3f), CircleShape)
@@ -1824,7 +1957,7 @@ private fun PlayerSkinPreviewCard(
               Box(
                 modifier = Modifier
                   .width(46.dp)
-                  .height(18.dp)
+                  .height(16.dp)
                   .clip(CircleShape)
                   .background(Color.White.copy(alpha = 0.28f))
               )
@@ -1838,17 +1971,86 @@ private fun PlayerSkinPreviewCard(
             ) {
               Box(
                 modifier = Modifier
-                  .size(38.dp)
+                  .size(36.dp)
                   .clip(RoundedCornerShape(10.dp))
                   .background(Brush.linearGradient(listOf(Color(0xFF38BDF8), Color(0xFF6366F1))))
               )
               Box(
                 modifier = Modifier
                   .fillMaxWidth()
-                  .height(22.dp)
+                  .height(20.dp)
                   .clip(RoundedCornerShape(10.dp))
                   .background(Color.White.copy(alpha = 0.14f))
               )
+            }
+          }
+          AurixPlayerSkin.VINYL -> {
+            Column(
+              modifier = Modifier.fillMaxSize(),
+              verticalArrangement = Arrangement.SpaceBetween,
+              horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+              Box(contentAlignment = Alignment.Center, modifier = Modifier.height(42.dp)) {
+                // Peeking vinyl record
+                Box(
+                  modifier = Modifier
+                    .offset(x = 12.dp)
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF151519))
+                    .border(1.dp, Color(0xFFF5B942).copy(alpha = 0.55f), CircleShape),
+                  contentAlignment = Alignment.Center
+                ) {
+                  Box(Modifier.size(12.dp).clip(CircleShape).background(Color(0xFFF5B942)))
+                }
+                // Album sleeve
+                Box(
+                  modifier = Modifier
+                    .offset(x = (-10).dp)
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFFE08E3B), Color(0xFF6B3A1E))))
+                    .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(7.dp))
+                )
+              }
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                Box(Modifier.size(16.dp).clip(CircleShape).background(Color(0xFFF5B942)))
+              }
+            }
+          }
+          AurixPlayerSkin.EDITORIAL -> {
+            Column(
+              modifier = Modifier.fillMaxSize(),
+              verticalArrangement = Arrangement.SpaceBetween
+            ) {
+              Box(
+                modifier = Modifier
+                  .size(38.dp)
+                  .align(Alignment.CenterHorizontally)
+                  .clip(RoundedCornerShape(4.dp))
+                  .background(Color(0xFF23262F))
+                  .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(4.dp))
+              )
+              Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.5.dp)
+                    .background(Color.White.copy(alpha = 0.85f))
+                )
+                Box(
+                  modifier = Modifier
+                    .width(26.dp)
+                    .height(10.dp)
+                    .align(Alignment.CenterHorizontally)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(Color.White)
+                )
+              }
             }
           }
         }
@@ -1856,19 +2058,19 @@ private fun PlayerSkinPreviewCard(
         // Badge Pill
         Surface(
           shape = CircleShape,
-          color = if (skin == AurixPlayerSkin.POP) PopInk else Color.Black.copy(alpha = 0.45f),
+          color = if (skin == AurixPlayerSkin.POP) PopInk else Color.Black.copy(alpha = 0.52f),
           modifier = Modifier.align(Alignment.TopEnd)
         ) {
           Text(
             text = skin.badge,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Black),
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, fontWeight = FontWeight.Black),
             color = if (skin == AurixPlayerSkin.POP) PopLime else Color.White,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
           )
         }
       }
 
-      Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+      Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(
           modifier = Modifier.fillMaxWidth(),
           verticalAlignment = Alignment.CenterVertically,
@@ -1878,7 +2080,8 @@ private fun PlayerSkinPreviewCard(
             text = skin.title,
             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
           )
           if (selected) {
             Icon(
@@ -1895,8 +2098,42 @@ private fun PlayerSkinPreviewCard(
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           maxLines = 2,
           overflow = TextOverflow.Ellipsis,
-          lineHeight = 14.sp
+          lineHeight = 13.5.sp
         )
+
+        // Explicit Dynamic Background & Ambient Glow capability badge
+        Surface(
+          shape = RoundedCornerShape(8.dp),
+          color = if (skin.supportsDynamicBg) {
+            accent.copy(alpha = 0.14f)
+          } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+          },
+          modifier = Modifier.padding(top = 2.dp)
+        ) {
+          Row(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+          ) {
+            Box(
+              modifier = Modifier
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(if (skin.supportsDynamicBg) accent else Color(0xFFF59E0B))
+            )
+            Text(
+              text = skin.glowSupportBadge,
+              style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight.Bold
+              ),
+              color = if (skin.supportsDynamicBg) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis
+            )
+          }
+        }
       }
     }
   }

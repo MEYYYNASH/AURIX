@@ -1752,12 +1752,8 @@ class CrashFixStabilityTest {
     assertTrue("AudioOutputRouter must handle Bluetooth A2DP connection state changes", routerSrc.contains("android.bluetooth.a2dp.profile.action.CONNECTION_STATE_CHANGED"))
     assertTrue("AudioOutputRouter must launch system media output switcher", routerSrc.contains("launchSystemMediaOutputSwitcher"))
 
-    val dynamicIslandFile = java.io.File(projectRoot, "src/main/java/com/example/ui/screens/AurixDynamicIsland.kt")
     val mediaOutputSheetFile = java.io.File(projectRoot, "src/main/java/com/example/ui/screens/MediaOutputSheet.kt")
-    assertTrue("AurixDynamicIsland.kt must exist", dynamicIslandFile.exists())
     assertTrue("MediaOutputSheet.kt must exist", mediaOutputSheetFile.exists())
-    val islandSrc = dynamicIslandFile.readText()
-    assertTrue("Dynamic Island must handle AudioRouteConnected, SongDownloading, and AppUpdateProgress", islandSrc.contains("AudioRouteConnected") && islandSrc.contains("SongDownloading") && islandSrc.contains("AppUpdateProgress"))
 
     // 7. Release 2.4.7: Auto-Play on Headphone Connect, Floating Mini Lyrics Overlay, 10s Animated Video Exporter, Smart Library Cleaner, and OTA Post-Update Fix
     assertEquals("auto_play_on_headphone_connect", com.example.data.PreferencesManager.AUTO_PLAY_ON_HEADPHONE_CONNECT.name)

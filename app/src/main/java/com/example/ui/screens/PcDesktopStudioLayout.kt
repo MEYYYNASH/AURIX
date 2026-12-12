@@ -329,7 +329,7 @@ fun AurixPcDesktopStudioShell(
             }
             DesktopTopChipButton(
               icon = Icons.Rounded.ViewSidebar,
-              label = if (isMediumWidth) "Engine" else "",
+              label = if (isMediumWidth) "Panel" else "",
               active = showRightInspector,
               accent = accent,
               cardBg = cardBg,
@@ -608,7 +608,7 @@ fun AurixPcDesktopStudioShell(
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-              EngineSongArtwork(
+              DesktopSongArtwork(
                 song = currentSong,
                 cornerRadius = 12.dp,
                 modifier = Modifier.size(50.dp)
@@ -711,7 +711,7 @@ fun AurixPcDesktopStudioShell(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
               ) {
                 Text(
-                  text = formatEngineTimestamp(displayedPositionMs),
+                  text = formatDesktopTimestamp(displayedPositionMs),
                   style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                   color = secondaryText
                 )
@@ -740,7 +740,7 @@ fun AurixPcDesktopStudioShell(
                     .height(18.dp)
                 )
                 Text(
-                  text = formatEngineTimestamp(effectiveDurationMs),
+                  text = formatDesktopTimestamp(effectiveDurationMs),
                   style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                   color = secondaryText
                 )
@@ -807,7 +807,7 @@ fun AurixPcDesktopStudioShell(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
               ) {
-                EngineSongArtwork(
+                DesktopSongArtwork(
                   song = currentSong,
                   cornerRadius = 10.dp,
                   modifier = Modifier.size(40.dp)
@@ -863,7 +863,7 @@ fun AurixPcDesktopStudioShell(
               horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
               Text(
-                text = formatEngineTimestamp(displayedPositionMs),
+                text = formatDesktopTimestamp(displayedPositionMs),
                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                 color = secondaryText
               )
@@ -892,7 +892,7 @@ fun AurixPcDesktopStudioShell(
                   .height(18.dp)
               )
               Text(
-                text = formatEngineTimestamp(effectiveDurationMs),
+                text = formatDesktopTimestamp(effectiveDurationMs),
                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                 color = secondaryText
               )
@@ -993,7 +993,7 @@ private fun DesktopRightMusicEngineInspector(
         verticalAlignment = Alignment.CenterVertically
       ) {
         Text(
-          text = "Music Engine",
+          text = "Up Next & Lyrics",
           style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
           color = MaterialTheme.colorScheme.onSurface
         )
@@ -1282,6 +1282,50 @@ private fun DesktopInspectorSongRow(
         contentDescription = null,
         tint = if (isCurrent) accent else MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.size(16.dp)
+      )
+    }
+  }
+}
+
+private fun formatDesktopTimestamp(ms: Long): String {
+  val totalSec = (ms / 1000L).coerceAtLeast(0L)
+  val mins = totalSec / 60L
+  val secs = totalSec % 60L
+  return String.format(java.util.Locale.US, "%d:%02d", mins, secs)
+}
+
+@Composable
+private fun DesktopSongArtwork(
+  song: Song?,
+  cornerRadius: androidx.compose.ui.unit.Dp,
+  modifier: Modifier = Modifier
+) {
+  if (song != null) {
+    SongArtwork(
+      song = song,
+      cornerRadius = cornerRadius,
+      iconSize = 18.dp,
+      modifier = modifier
+    )
+  } else {
+    Box(
+      modifier = modifier
+        .clip(RoundedCornerShape(cornerRadius))
+        .background(
+          androidx.compose.ui.graphics.Brush.linearGradient(
+            listOf(
+              MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
+              MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
+            )
+          )
+        ),
+      contentAlignment = Alignment.Center
+    ) {
+      Icon(
+        imageVector = Icons.Rounded.MusicNote,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.size(20.dp)
       )
     }
   }

@@ -903,32 +903,12 @@ private fun AurixMainShell(
               activePlayerSkinId = playerSkinId,
               onSelectPlayerSkin = { viewModel.setPlayerSkin(it) },
               onApplyVideoThemePreset = { preset ->
-                viewModel.setDynamicAlbumTheme(false)
+                viewModel.setDynamicAlbumTheme(preset.supportsDynamicBg)
+                viewModel.setDynamicBg(preset.supportsAmbientGlow)
                 viewModel.setThemeMode(preset.themeMode)
                 viewModel.setAccentColor(preset.accentHex)
                 viewModel.setPlayerSkin(preset.playerSkinId)
               },
-              positionFlow = viewModel.currentPosition,
-              durationMs = durationMs,
-              autoMusicEnabled = autoMusicEnabled,
-              autoMusicStatus = autoMusicStatus,
-              isGeneratingAutoQueue = isGeneratingAutoQueue,
-              queueRemainingCount = remember(queue, currentSong?.id) {
-                val idx = queue.indexOfFirst { it.id == currentSong?.id }
-                if (idx >= 0) (queue.size - 1 - idx).coerceAtLeast(0) else queue.size
-              },
-              similarTracks = remember(currentSong?.id, recentlyPlayed.firstOrNull()?.id) {
-                val seed = currentSong ?: recentlyPlayed.firstOrNull()
-                if (seed != null) viewModel.getSimilarSongs(seed) else emptyList()
-              },
-              onPlayPause = { viewModel.togglePlayPause() },
-              onNextTrack = { viewModel.nextTrack() },
-              onSeekTo = { targetMs -> viewModel.seekTo(targetMs) },
-              onOpenNowPlaying = {
-                if (currentSong != null) showNowPlaying = true
-              },
-              onToggleAutoMusic = { viewModel.setAutoMusicEnabled(it) },
-              onGenerateContinuousQueue = { viewModel.generateContinuousMusicQueue() },
               onSongClick = { song, queue -> viewModel.playSong(song, queue) },
               onFavoriteClick = { viewModel.toggleFavorite(it) }
             )
@@ -1804,7 +1784,14 @@ private fun AurixMainShell(
             floatingMiniLyricsEnabled = floatingMiniLyricsEnabled,
             onToggleFloatingMiniLyrics = { viewModel.setFloatingMiniLyricsEnabled(it) },
             playerSkinId = playerSkinId,
-            onSelectPlayerSkin = { viewModel.setPlayerSkin(it) }
+            onSelectPlayerSkin = { viewModel.setPlayerSkin(it) },
+            onApplyPlayerTheme = { chosen ->
+              viewModel.setDynamicAlbumTheme(chosen.supportsDynamicBg)
+              viewModel.setDynamicBg(chosen.supportsAmbientGlow)
+              viewModel.setThemeMode(chosen.themeMode)
+              viewModel.setAccentColor(chosen.accentHex)
+              viewModel.setPlayerSkin(chosen.id)
+            }
           )
         }
       }
@@ -1834,30 +1821,6 @@ private fun AurixMainShell(
           },
           onTogglePlayPause = { viewModel.togglePlayPause() },
           onClosePip = { viewModel.setFloatingMiniLyricsEnabled(false) }
-        )
-      }
-
-      // AURIX Dynamic Island Live Capsule (Bluetooth/Wired Headphones, Song Downloads & App Updates)
-      if (launchSplashDismissed && !showMonthlyRecapStory) {
-        AurixDynamicIslandOverlay(
-          audioOutputInfo = audioOutputInfo,
-          equalizerState = equalizerState,
-          downloadQueueItems = downloadQueueItems,
-          updateUiState = updateUiState,
-          isPlaying = isPlaying,
-          accentColor = MaterialTheme.colorScheme.primary,
-          reducedMotion = reducedMotion,
-          onOpenMediaOutput = { showMediaOutputSheet = true },
-          onOpenDownloadQueue = { showDownloadQueueSheet = true },
-          onOpenUpdateSettings = {
-            if (updateUiState.isValidatedReady) {
-              viewModel.installDownloadedApk(context)
-            } else {
-              showNowPlaying = false
-              currentScreen = Screen.Settings
-            }
-          },
-          modifier = Modifier.align(Alignment.TopCenter)
         )
       }
 
@@ -2476,6 +2439,13 @@ private fun AurixSettingsScreenDestination(
     onDynamicAlbumThemeChanged = { viewModel.setDynamicAlbumTheme(it) },
     albumDynamicPalette = albumDynamicPalette,
     playerSkinId = playerSkinId,
-    onSelectPlayerSkin = { viewModel.setPlayerSkin(it) }
+    onSelectPlayerSkin = { viewModel.setPlayerSkin(it) },
+    onApplyPlayerTheme = { chosen ->
+      viewModel.setDynamicAlbumTheme(chosen.supportsDynamicBg)
+      viewModel.setDynamicBg(chosen.supportsAmbientGlow)
+      viewModel.setThemeMode(chosen.themeMode)
+      viewModel.setAccentColor(chosen.accentHex)
+      viewModel.setPlayerSkin(chosen.id)
+    }
   )
 }

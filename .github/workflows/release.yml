@@ -112,7 +112,9 @@ jobs:
             app/src/main/java/com/example/ui/screens/GymModeScreen.kt \
             app/src/main/java/com/example/ui/screens/DrivingModeScreen.kt \
             app/src/main/java/com/example/ui/screens/AmbientStandbyScreen.kt \
-            app/src/main/java/com/example/ui/screens/StandbyClockComponents.kt
+            app/src/main/java/com/example/ui/screens/StandbyClockComponents.kt \
+            app/src/main/java/com/example/ui/screens/MusicEngineComponents.kt \
+            app/src/main/java/com/example/ui/screens/AurixDynamicIsland.kt
 
       - name: Build Release APK
         run: |
@@ -147,7 +149,7 @@ jobs:
             "sha256": os.environ["APK_SHA256"],
             "mandatory": False,
             "notes": [
-              f"Music Engine, Auto Music Continuous Queue & Redesigned Desktop Studio ({tag}): Removed Gym Mode, Car/Driving Mode, and Standby Mode for a cleaner app; rebuilt Desktop Studio Mode with adaptive matte-frosted 3-pane layout, non-clipping responsive insets, 3-tab Engine Inspector (Queue, Lyrics, For You), and full transport dock; and added the unified Music Engine Hub (live Now Playing scrubber, 4-tab Recommended For You across History, Similar Artists/Genres, Trending, and Personalized Playlists, plus Auto Music non-repeating continuous queue generation)",
+              f"6 Unified Themes, Ambient Glow Clarity, Auto Music Engine & Cleaner UI ({tag}): Added 2 new Now Playing themes (Vinyl Turntable with spinning sleeve & tonearm, and Editorial Mono with Swiss gallery typography) paired with 6 coordinated app themes and explicit Dynamic Background + Ambient Glow (app & home screen widgets) compatibility badges; removed Dynamic Island, Gym Mode, Car Mode, and Standby Mode; rebuilt Desktop Studio Mode; and upgraded background Auto Music continuous queuing",
               "Unified Clean Floating Pill Navigation & Release Build Fix (v2.7.1): Removed all 8 legacy cluttered navigation bar styles and rebuilt one razor-sharp matte-frosted floating pill dock aligned with the Mini-Player, featuring filled/outlined icon morphing, 120Hz spring active pill expansion, real backdrop blur, and a reliable JDK 21 CI release build pipeline",
               "New Player Skins, Glowing Synced Lyrics, Sideways Landscape Mode & Gym Connect (v2.7.0): Added 4 Now Playing skins (Pop Sticker, Full-Bleed, Arc Halo, Classic Glass), glowing synced lyrics, landscape 3-column Studio mode, Home Trending charts, Universal Spotify/Multi-Platform link importer, and Gym Mode rest-timer audio ducking",
               "Zero-Allocation GPU Lens Layer & Unified 120Hz Click/Drag Engine (v2.5.4): Moved the Liquid-Glass lens into its own hardware-accelerated graphicsLayer (translationX, scaleX, scaleY) with zero per-frame Shader/Brush/clipPath allocations, unified touch-down and release settling into a single continuous withFrameNanos spring loop (zero Animatable handoff or coroutine restart stutter), and streamlined top-level tab crossfades so clicking or dragging (ទាញ) on the navigation bar is 100% stutter-free",
@@ -209,7 +211,7 @@ jobs:
           mandatory: false
 
           What's New in AURIX ${RELEASE_TAG}:
-          - Music Engine, Auto Music Continuous Queue & Redesigned Desktop Studio (${RELEASE_TAG}): Removed Gym Mode, Car/Driving Mode, and Standby Mode for a cleaner app; rebuilt Desktop Studio Mode with adaptive matte-frosted 3-pane layout, non-clipping responsive insets, 3-tab Engine Inspector (Queue, Lyrics, For You), and full transport dock; and added the unified Music Engine Hub (live Now Playing scrubber, 4-tab Recommended For You across History, Similar Artists/Genres, Trending, and Personalized Playlists, plus Auto Music non-repeating continuous queue generation)
+          - 6 Unified Themes, Ambient Glow Clarity, Auto Music Engine & Cleaner UI (${RELEASE_TAG}): Added 2 new Now Playing themes (Vinyl Turntable with spinning sleeve & tonearm, and Editorial Mono with Swiss gallery typography) paired with 6 coordinated app themes and explicit Dynamic Background + Ambient Glow (app & home screen widgets) compatibility badges; removed Dynamic Island, Gym Mode, Car Mode, and Standby Mode; rebuilt Desktop Studio Mode; and upgraded background Auto Music continuous queuing
           - Unified Clean Floating Pill Navigation & Release Build Fix (v2.7.1): Removed all 8 legacy cluttered navigation bar styles and rebuilt one razor-sharp matte-frosted floating pill dock aligned with the Mini-Player, featuring filled/outlined icon morphing, 120Hz spring active pill expansion, real backdrop blur, and a reliable JDK 21 CI release build pipeline
           - New Player Skins, Glowing Synced Lyrics, Sideways Landscape Mode & Gym Connect (v2.7.0): Added 4 Now Playing skins (Pop Sticker, Full-Bleed, Arc Halo, Classic Glass), glowing synced lyrics, landscape 3-column Studio mode, Home Trending charts, Universal Spotify/Multi-Platform link importer, and Gym Mode rest-timer audio ducking
           - Zero-Allocation GPU Lens Layer & Unified 120Hz Click/Drag Engine (v2.5.4): Moved the Liquid-Glass lens into its own hardware-accelerated graphicsLayer (translationX, scaleX, scaleY) with zero per-frame Shader/Brush/clipPath allocations, unified touch-down and release settling into a single continuous withFrameNanos spring loop (zero Animatable handoff or coroutine restart stutter), and streamlined top-level tab crossfades so clicking or dragging (ទាញ) on the navigation bar is 100% stutter-free
@@ -292,7 +294,9 @@ jobs:
             app/src/main/java/com/example/ui/screens/GymModeScreen.kt \
             app/src/main/java/com/example/ui/screens/DrivingModeScreen.kt \
             app/src/main/java/com/example/ui/screens/AmbientStandbyScreen.kt \
-            app/src/main/java/com/example/ui/screens/StandbyClockComponents.kt || true
+            app/src/main/java/com/example/ui/screens/StandbyClockComponents.kt \
+            app/src/main/java/com/example/ui/screens/MusicEngineComponents.kt \
+            app/src/main/java/com/example/ui/screens/AurixDynamicIsland.kt || true
           git add version.json
           if ! git diff --cached --quiet; then
             git commit -m "chore: update version.json for ${RELEASE_TAG}"

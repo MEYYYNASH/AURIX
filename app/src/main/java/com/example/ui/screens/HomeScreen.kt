@@ -151,19 +151,6 @@ fun HomeScreen(
   activePlayerSkinId: String = AurixPlayerSkin.POP.id,
   onSelectPlayerSkin: (String) -> Unit = {},
   onApplyVideoThemePreset: (VideoThemePreset) -> Unit = {},
-  positionFlow: StateFlow<Long>? = null,
-  durationMs: Long = 0L,
-  autoMusicEnabled: Boolean = true,
-  autoMusicStatus: String = "",
-  isGeneratingAutoQueue: Boolean = false,
-  queueRemainingCount: Int = 0,
-  similarTracks: List<SimilarTrack> = emptyList(),
-  onPlayPause: () -> Unit = {},
-  onNextTrack: () -> Unit = {},
-  onSeekTo: (Long) -> Unit = {},
-  onOpenNowPlaying: () -> Unit = {},
-  onToggleAutoMusic: (Boolean) -> Unit = {},
-  onGenerateContinuousQueue: () -> Unit = {},
   onSongClick: (Song, List<Song>) -> Unit,
   onFavoriteClick: (Song) -> Unit
 ) {
@@ -362,42 +349,6 @@ fun HomeScreen(
           selectedTab = homeVideoTab,
           darkTheme = darkTheme,
           onSelectTab = { homeVideoTab = it }
-        )
-      }
-
-      // Unified Music Engine Hub (Now Playing, Recommended for you, Auto Music)
-      item(key = "home_music_engine_hub") {
-        MusicEngineDashboardCard(
-          currentSong = currentSong,
-          isPlaying = isPlaying,
-          positionFlow = positionFlow,
-          durationMs = durationMs,
-          darkTheme = darkTheme,
-          autoMusicEnabled = autoMusicEnabled,
-          autoMusicStatus = autoMusicStatus,
-          isGeneratingAutoQueue = isGeneratingAutoQueue,
-          queueRemainingCount = queueRemainingCount,
-          recentlyPlayed = recentlyPlayed,
-          smartRecommendations = smartRecommendations,
-          similarTracks = similarTracks,
-          trendingSongs = remember(trendingSongs, popularYoutubeSongs) {
-            (trendingSongs + popularYoutubeSongs).distinctBy { it.id }
-          },
-          discoverWeekly = discoverWeekly,
-          dailyDiscovery = dailyDiscovery,
-          favoritesMix = favoritesMix,
-          smartPlaylists = smartPlaylists,
-          onPlayPause = onPlayPause,
-          onNextTrack = onNextTrack,
-          onSeekTo = onSeekTo,
-          onOpenNowPlaying = onOpenNowPlaying,
-          onToggleAutoMusic = onToggleAutoMusic,
-          onGenerateContinuousQueue = onGenerateContinuousQueue,
-          onSongClick = onSongClick,
-          onOpenDiscoverWeekly = onOpenDiscoverWeekly,
-          onOpenDailyDiscovery = onOpenDailyDiscovery,
-          onOpenFavoritesMix = onOpenFavoritesMix,
-          onOpenSmartPlaylist = onOpenSmartPlaylist
         )
       }
 
@@ -1225,6 +1176,14 @@ fun HomeScreen(
         currentSkin = AurixPlayerSkin.fromId(activePlayerSkinId),
         darkTheme = darkTheme,
         onSelectSkin = { chosen -> onSelectPlayerSkin(chosen.id) },
+        onApplyFullTheme = { chosen ->
+          val preset = AurixVideoThemePresets.firstOrNull { it.playerSkinId == chosen.id }
+          if (preset != null) {
+            onApplyVideoThemePreset(preset)
+          } else {
+            onSelectPlayerSkin(chosen.id)
+          }
+        },
         onDismiss = { showHomeSkinPicker = false }
       )
     }

@@ -181,7 +181,8 @@ fun SettingsScreen(
   onDynamicAlbumThemeChanged: (Boolean) -> Unit = {},
   albumDynamicPalette: com.example.ui.theme.AlbumDynamicPalette? = null,
   playerSkinId: String = AurixPlayerSkin.CLASSIC.id,
-  onSelectPlayerSkin: (String) -> Unit = {}
+  onSelectPlayerSkin: (String) -> Unit = {},
+  onApplyPlayerTheme: ((AurixPlayerSkin) -> Unit)? = null
 ) {
   val context = LocalContext.current
   LaunchedEffect(Unit) {
@@ -550,12 +551,12 @@ fun SettingsScreen(
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                   Text(
-                    text = "Now Playing Player Style",
+                    text = "6 Themes & Player Styles",
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onSurface
                   )
                   Text(
-                    text = "${activePlayerSkin.title} · Pop, Full-Bleed, Arc & Sideways",
+                    text = "${activePlayerSkin.title} · ${activePlayerSkin.glowSupportBadge}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -803,6 +804,30 @@ fun SettingsScreen(
               checked = dynamicBg,
               onCheckedChange = onDynamicBgChanged,
               modifier = Modifier.testTag("dynamic_bg_toggle")
+            )
+          }
+
+          val activeGlowSkin = remember(playerSkinId) { AurixPlayerSkin.fromId(playerSkinId) }
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(start = 18.dp, end = 18.dp, bottom = 10.dp)
+              .clip(RoundedCornerShape(12.dp))
+              .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.09f))
+              .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.AutoAwesome,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.primary,
+              modifier = Modifier.size(15.dp)
+            )
+            Text(
+              text = "${activeGlowSkin.title}: ${activeGlowSkin.glowSupportDetail}",
+              style = MaterialTheme.typography.labelSmall.copy(lineHeight = 15.sp),
+              color = MaterialTheme.colorScheme.onSurfaceVariant
             )
           }
 
@@ -1756,6 +1781,7 @@ fun SettingsScreen(
       currentSkin = AurixPlayerSkin.fromId(playerSkinId),
       darkTheme = darkTheme,
       onSelectSkin = { chosen -> onSelectPlayerSkin(chosen.id) },
+      onApplyFullTheme = onApplyPlayerTheme,
       onDismiss = { showPlayerSkinSheet = false }
     )
   }

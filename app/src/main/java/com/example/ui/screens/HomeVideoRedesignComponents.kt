@@ -32,9 +32,9 @@ import com.example.model.Song
 import com.example.viewmodel.DailyFeedCategory
 
 /**
- * Video-inspired "Every Theme. One App." preset combinations (00:01–00:04).
- * Each preset coordinates themeMode ("light"/"dark"/"amoled"), accentHex, and playerSkinId
- * in a single tap so the user sees the exact transformations from the video immediately.
+ * Unified 6 AURIX Theme Presets matching all 6 Now Playing Player Skins.
+ * Each preset coordinates themeMode ("light"/"dark"/"amoled"), accentHex, playerSkinId,
+ * and explicit Dynamic Background + Ambient Glow (app & home screen widgets) compatibility.
  */
 data class VideoThemePreset(
   val id: String,
@@ -43,45 +43,77 @@ data class VideoThemePreset(
   val accentHex: String,
   val playerSkinId: String,
   val previewBg: Color,
-  val previewAccent: Color
+  val previewAccent: Color,
+  val supportsDynamicBg: Boolean = true,
+  val supportsAmbientGlow: Boolean = true
 )
 
 val AurixVideoThemePresets: List<VideoThemePreset> = listOf(
   VideoThemePreset(
+    id = "classic_glass",
+    label = "Classic Glass",
+    themeMode = AurixPlayerSkin.CLASSIC.themeMode,
+    accentHex = AurixPlayerSkin.CLASSIC.accentHex,
+    playerSkinId = AurixPlayerSkin.CLASSIC.id,
+    previewBg = Color(0xFF0E1729),
+    previewAccent = Color(0xFF38BDF8),
+    supportsDynamicBg = true,
+    supportsAmbientGlow = true
+  ),
+  VideoThemePreset(
     id = "pop_cream",
-    label = "Pop Cream",
-    themeMode = "light",
-    accentHex = "#8B5CF6",
+    label = "Pop Sticker",
+    themeMode = AurixPlayerSkin.POP.themeMode,
+    accentHex = AurixPlayerSkin.POP.accentHex,
     playerSkinId = AurixPlayerSkin.POP.id,
     previewBg = Color(0xFFF3EFE8),
-    previewAccent = Color(0xFF8B5CF6)
+    previewAccent = Color(0xFF8B5CF6),
+    supportsDynamicBg = false,
+    supportsAmbientGlow = true
   ),
   VideoThemePreset(
     id = "midnight_violet",
-    label = "Violet Dark",
-    themeMode = "dark",
-    accentHex = "#9D7BFF",
+    label = "Full-Bleed",
+    themeMode = AurixPlayerSkin.IMMERSIVE.themeMode,
+    accentHex = AurixPlayerSkin.IMMERSIVE.accentHex,
     playerSkinId = AurixPlayerSkin.IMMERSIVE.id,
-    previewBg = Color(0xFF101322),
-    previewAccent = Color(0xFF9D7BFF)
+    previewBg = Color(0xFF141024),
+    previewAccent = Color(0xFF9D7BFF),
+    supportsDynamicBg = true,
+    supportsAmbientGlow = true
   ),
   VideoThemePreset(
     id = "emerald_neon",
-    label = "Neon Lime",
-    themeMode = "amoled",
-    accentHex = "#B8FF3B",
+    label = "Arc Halo",
+    themeMode = AurixPlayerSkin.ARC.themeMode,
+    accentHex = AurixPlayerSkin.ARC.accentHex,
     playerSkinId = AurixPlayerSkin.ARC.id,
-    previewBg = Color(0xFF091210),
-    previewAccent = Color(0xFFB8FF3B)
+    previewBg = Color(0xFF091411),
+    previewAccent = Color(0xFF34D399),
+    supportsDynamicBg = true,
+    supportsAmbientGlow = true
   ),
   VideoThemePreset(
-    id = "classic_glass",
-    label = "Glass Blue",
-    themeMode = "dark",
-    accentHex = "#007AFF",
-    playerSkinId = AurixPlayerSkin.CLASSIC.id,
-    previewBg = Color(0xFF0E1729),
-    previewAccent = Color(0xFF38BDF8)
+    id = "vinyl_analog",
+    label = "Vinyl Studio",
+    themeMode = AurixPlayerSkin.VINYL.themeMode,
+    accentHex = AurixPlayerSkin.VINYL.accentHex,
+    playerSkinId = AurixPlayerSkin.VINYL.id,
+    previewBg = Color(0xFF1D150E),
+    previewAccent = Color(0xFFF59E0B),
+    supportsDynamicBg = true,
+    supportsAmbientGlow = true
+  ),
+  VideoThemePreset(
+    id = "editorial_mono",
+    label = "Editorial Mono",
+    themeMode = AurixPlayerSkin.EDITORIAL.themeMode,
+    accentHex = AurixPlayerSkin.EDITORIAL.accentHex,
+    playerSkinId = AurixPlayerSkin.EDITORIAL.id,
+    previewBg = Color(0xFF0B0C10),
+    previewAccent = Color(0xFFE5E7EB),
+    supportsDynamicBg = false,
+    supportsAmbientGlow = true
   )
 )
 
@@ -372,20 +404,31 @@ fun VideoThemeAndSkinQuickStrip(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
       ) {
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-          Icon(
-            imageVector = Icons.Rounded.AutoAwesome,
-            contentDescription = null,
-            tint = accent,
-            modifier = Modifier.size(16.dp)
-          )
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.AutoAwesome,
+              contentDescription = null,
+              tint = accent,
+              modifier = Modifier.size(15.dp)
+            )
+            Text(
+              text = "6 Themes · ${activeSkin.title}",
+              style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+              color = MaterialTheme.colorScheme.onSurface,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis
+            )
+          }
           Text(
-            text = "Every Theme · ${activeSkin.title}",
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
-            color = MaterialTheme.colorScheme.onSurface
+            text = activeSkin.glowSupportBadge,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+            color = if (activeSkin.supportsDynamicBg) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
           )
         }
         Surface(
@@ -395,10 +438,10 @@ fun VideoThemeAndSkinQuickStrip(
           modifier = Modifier.testTag("home_open_skin_picker_chip")
         ) {
           Text(
-            text = "Pick Player",
+            text = "All 6",
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
             color = accent,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
           )
         }
       }

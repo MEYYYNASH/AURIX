@@ -169,7 +169,8 @@ fun NowPlayingSheet(
   floatingMiniLyricsEnabled: Boolean = false,
   onToggleFloatingMiniLyrics: (Boolean) -> Unit = {},
   playerSkinId: String = AurixPlayerSkin.CLASSIC.id,
-  onSelectPlayerSkin: (String) -> Unit = {}
+  onSelectPlayerSkin: (String) -> Unit = {},
+  onApplyPlayerTheme: ((AurixPlayerSkin) -> Unit)? = null
 ) {
   BackHandler { onClose() }
   LaunchedEffect(song.id) {
@@ -279,6 +280,7 @@ fun NowPlayingSheet(
         showLyrics = showLyrics,
         shuffleEnabled = shuffleEnabled,
         repeatEnabled = repeatEnabled,
+        dynamicBg = dynamicBg,
         c1 = c1,
         c2 = c2,
         reducedMotion = reducedMotion,
@@ -310,6 +312,71 @@ fun NowPlayingSheet(
         showLyrics = showLyrics,
         shuffleEnabled = shuffleEnabled,
         repeatEnabled = repeatEnabled,
+        dynamicBg = dynamicBg,
+        c1 = c1,
+        c2 = c2,
+        reducedMotion = reducedMotion,
+        onToggleLyrics = { showLyrics = it },
+        onPlayPause = onPlayPause,
+        onNext = onNext,
+        onPrevious = onPrevious,
+        onToggleShuffle = onToggleShuffle,
+        onToggleRepeat = onToggleRepeat,
+        onSeek = onSeek,
+        onFavorite = onFavorite,
+        onLineClick = onLineClick,
+        onRetryLyrics = onRetryLyrics,
+        onOpenSkinPicker = { showSkinPicker = true },
+        onToggleSideways = { forceSidewaysMode = true },
+        onOpenQueue = { showQueue = true },
+        onOpenEqualizer = { showEqualizer = true },
+        onOpenDetails = { showDetails = true },
+        onClose = onClose
+      )
+    } else if (activeSkin == AurixPlayerSkin.VINYL) {
+      VinylTurntablePlayerStage(
+        song = song,
+        isPlaying = isPlaying,
+        currentPositionMs = currentPositionMs,
+        durationMs = durationMs,
+        lyricsResult = lyricsResult,
+        lyricOffsetMs = lyricOffsetMs,
+        showLyrics = showLyrics,
+        shuffleEnabled = shuffleEnabled,
+        repeatEnabled = repeatEnabled,
+        dynamicBg = dynamicBg,
+        c1 = c1,
+        c2 = c2,
+        reducedMotion = reducedMotion,
+        onToggleLyrics = { showLyrics = it },
+        onPlayPause = onPlayPause,
+        onNext = onNext,
+        onPrevious = onPrevious,
+        onToggleShuffle = onToggleShuffle,
+        onToggleRepeat = onToggleRepeat,
+        onSeek = onSeek,
+        onFavorite = onFavorite,
+        onLineClick = onLineClick,
+        onRetryLyrics = onRetryLyrics,
+        onOpenSkinPicker = { showSkinPicker = true },
+        onToggleSideways = { forceSidewaysMode = true },
+        onOpenQueue = { showQueue = true },
+        onOpenEqualizer = { showEqualizer = true },
+        onOpenDetails = { showDetails = true },
+        onClose = onClose
+      )
+    } else if (activeSkin == AurixPlayerSkin.EDITORIAL) {
+      EditorialMinimalPlayerStage(
+        song = song,
+        isPlaying = isPlaying,
+        currentPositionMs = currentPositionMs,
+        durationMs = durationMs,
+        lyricsResult = lyricsResult,
+        lyricOffsetMs = lyricOffsetMs,
+        showLyrics = showLyrics,
+        shuffleEnabled = shuffleEnabled,
+        repeatEnabled = repeatEnabled,
+        dynamicBg = dynamicBg,
         c1 = c1,
         c2 = c2,
         reducedMotion = reducedMotion,
@@ -1086,6 +1153,7 @@ fun NowPlayingSheet(
         currentSkin = activeSkin,
         darkTheme = isSystemInDarkTheme() || activeSkin != AurixPlayerSkin.POP,
         onSelectSkin = { chosen -> onSelectPlayerSkin(chosen.id) },
+        onApplyFullTheme = onApplyPlayerTheme,
         onDismiss = { showSkinPicker = false }
       )
     }
