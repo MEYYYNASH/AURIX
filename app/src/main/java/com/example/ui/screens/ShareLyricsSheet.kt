@@ -67,6 +67,8 @@ import com.example.share.ShareCardRenderer
 import com.example.share.ShareGradientTheme
 import com.example.share.ShareLyricsCard
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.VideoFile
 import androidx.compose.ui.res.stringResource
 import com.example.R
@@ -74,9 +76,13 @@ import com.example.share.AnimatedLyricVideoExporter
 import com.example.share.SharePaletteExtractor
 import com.example.share.SharePaletteSwatches
 import com.example.share.ShareThemeStyle
+import com.example.share.VideoRenderPhase
+import com.example.share.VideoRenderProgress
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 private const val MAX_SELECTED_LYRIC_LINES = 5
 
@@ -288,6 +294,11 @@ fun ShareLyricsSheet(
   var isSaving by remember { mutableStateOf(false) }
   var isExportingVideo by remember { mutableStateOf(false) }
   var videoExportProgress by remember { mutableFloatStateOf(0f) }
+  var videoDurationSeconds by remember {
+    mutableIntStateOf(AnimatedLyricVideoExporter.CLIP_DURATION_SECONDS)
+  }
+  var videoRenderProgress by remember { mutableStateOf<VideoRenderProgress?>(null) }
+  val mainHandler = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
 
   ModalBottomSheet(
     onDismissRequest = onDismiss,
@@ -717,9 +728,8 @@ fun ShareLyricsSheet(
         Spacer(modifier = Modifier.height(12.dp))
 
         // 4. PINNED BOTTOM ACTIONS:
-        // Row A: 10-second Animated Lyric / Vinyl Video Clip (MP4) Share + Save to Gallery
+        // Row A0: Custom 10–30s Video Length Selector (swaps to live Render Progress + ETA card while rendering)
         val anyExportBusy = isSharing || isSaving || isExportingVideo
-        val videoSavedToast = stringResource(id = R.string.share_video_clip_saved)
         fun resolveVideoClipStartMs(): Long {
           val firstSyncedLineMs = if (hasLyrics && cardMode == ShareCardMode.LYRICS) {
             selectedLineTimestamps.firstOrNull { it >= 0L }
@@ -733,6 +743,218 @@ fun ShareLyricsSheet(
             positionProvider().coerceAtLeast(0L)
           }
         }
+
+        if (isExportingVideo) {
+          val rp = videoRenderProgress
+          val phaseText = when (rp?.phase) {
+            VideoRenderPhase.PREPARING_AUDIO -> stringResource(id = R.string.share_video_phase_audio)
+            VideoRenderPhase.FINALIZING -> stringResource(id = R.string.share_video_phase_finalizing)
+            else -> stringResource(
+              id = R.string.share_video_phase_rendering,
+              videoDurationSeconds,
+              rp?.currentFrame ?: 0,
+              rp?.totalFrames ?: AnimatedLyricVideoExporter.totalFramesForDuration(videoDurationSeconds)
+            )
+          }
+          val etaMs = rp?.estimatedRemainingMs
+          val etaText = when {
+            etaMs == null -> stringResource(id = R.string.share_video_eta_estimating)
+            etaMs <= 650L -> stringResource(id = R.string.share_video_eta_almost_done)
+            else -> {
+              val totalSec = ceil(etaMs / 1000.0).toInt().coerceAtLeast(1)
+              val mins = totalSec / 60
+              val secs = totalSec % 60
+              if (mins > 0) {
+                stringResource(id = R.string.share_video_eta_minutes_seconds, mins, secs)
+              } else {
+                stringResource(id = R.string.share_video_eta_seconds, secs)
+              }
+            }
+          }
+          Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.56f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+            modifier = Modifier
+              .fillMaxWidth()
+              .testTag("share_video_render_eta_card")
+          ) {
+            Column(
+              modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+              verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                Text(
+                  text = phaseText,
+                  style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                  color = MaterialTheme.colorScheme.onSurface,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                  modifier = Modifier.weight(1f)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                  text = "${(videoExportProgress * 100).roundToInt().coerceIn(0, 100)}%",
+                  style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                  color = MaterialTheme.colorScheme.primary
+                )
+              }
+              LinearProgressIndicator(
+                progress = { videoExportProgress.coerceIn(0f, 1f) },
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .height(5.dp)
+                  .clip(CircleShape)
+              )
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.Schedule,
+                  contentDescription = null,
+                  tint = MaterialTheme.colorScheme.primary,
+                  modifier = Modifier.size(14.dp)
+                )
+                Text(
+                  text = etaText,
+                  style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis
+                )
+              }
+            }
+          }
+        } else {
+          val durationPresets = remember { listOf(10, 15, 20, 30) }
+          Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)),
+            modifier = Modifier
+              .fillMaxWidth()
+              .testTag("share_video_duration_card")
+          ) {
+            Column(
+              modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+              verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                  Icon(
+                    imageVector = Icons.Rounded.Timer,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp)
+                  )
+                  Text(
+                    text = stringResource(id = R.string.share_video_clip_duration_label),
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface
+                  )
+                  Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                  ) {
+                    Text(
+                      text = stringResource(id = R.string.share_video_clip_duration_value, videoDurationSeconds),
+                      style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                      color = MaterialTheme.colorScheme.primary,
+                      modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                    )
+                  }
+                }
+                Row(
+                  horizontalArrangement = Arrangement.spacedBy(5.dp),
+                  verticalAlignment = Alignment.CenterVertically
+                ) {
+                  durationPresets.forEach { presetSec ->
+                    val selected = videoDurationSeconds == presetSec
+                    Surface(
+                      onClick = {
+                        if (!anyExportBusy && videoDurationSeconds != presetSec) {
+                          haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                          videoDurationSeconds = presetSec
+                        }
+                      },
+                      shape = CircleShape,
+                      color = if (selected) {
+                        MaterialTheme.colorScheme.primary
+                      } else {
+                        MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)
+                      },
+                      border = BorderStroke(
+                        1.dp,
+                        if (selected) {
+                          MaterialTheme.colorScheme.primary
+                        } else {
+                          MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+                        }
+                      ),
+                      modifier = Modifier.testTag("share_video_duration_preset_$presetSec")
+                    ) {
+                      Text(
+                        text = "${presetSec}s",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                          fontSize = 11.sp,
+                          fontWeight = FontWeight.Bold
+                        ),
+                        color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                      )
+                    }
+                  }
+                }
+              }
+              Slider(
+                value = videoDurationSeconds.toFloat(),
+                onValueChange = { raw ->
+                  val snapped = raw.roundToInt().coerceIn(
+                    AnimatedLyricVideoExporter.MIN_CLIP_DURATION_SECONDS,
+                    AnimatedLyricVideoExporter.MAX_CLIP_DURATION_SECONDS
+                  )
+                  if (snapped != videoDurationSeconds) {
+                    videoDurationSeconds = snapped
+                  }
+                },
+                enabled = !anyExportBusy,
+                valueRange = AnimatedLyricVideoExporter.MIN_CLIP_DURATION_SECONDS.toFloat()..
+                  AnimatedLyricVideoExporter.MAX_CLIP_DURATION_SECONDS.toFloat(),
+                steps = AnimatedLyricVideoExporter.MAX_CLIP_DURATION_SECONDS -
+                  AnimatedLyricVideoExporter.MIN_CLIP_DURATION_SECONDS - 1,
+                colors = SliderDefaults.colors(
+                  thumbColor = MaterialTheme.colorScheme.primary,
+                  activeTrackColor = MaterialTheme.colorScheme.primary,
+                  inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f),
+                  activeTickColor = Color.Transparent,
+                  inactiveTickColor = Color.Transparent
+                ),
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .height(26.dp)
+                  .testTag("share_video_duration_slider")
+              )
+            }
+          }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Row A: 10–30 second Animated Lyric / Vinyl Video Clip (MP4) Share + Save to Gallery
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -743,19 +965,34 @@ fun ShareLyricsSheet(
               if (anyExportBusy) return@OutlinedButton
               isExportingVideo = true
               videoExportProgress = 0f
+              val chosenDuration = videoDurationSeconds
+              videoRenderProgress = VideoRenderProgress(
+                progress = 0f,
+                phase = VideoRenderPhase.PREPARING_AUDIO,
+                currentFrame = 0,
+                totalFrames = AnimatedLyricVideoExporter.totalFramesForDuration(chosenDuration),
+                estimatedRemainingMs = null
+              )
               val clipStartMs = resolveVideoClipStartMs()
               coroutineScope.launch {
                 val result = AnimatedLyricVideoExporter.shareAnimatedVideoClip(
                   context = context,
                   data = shareCardData,
                   lyricsAnimationStyle = lyricsAnimationStyle,
+                  clipDurationSeconds = chosenDuration,
                   audioSource = song.streamUrl,
                   clipStartMs = clipStartMs,
                   selectedLineTimestampsMs = selectedLineTimestamps,
                   lyricOffsetMs = lyricOffsetMs,
-                  onProgress = { p -> videoExportProgress = p }
+                  onRenderProgress = { info ->
+                    mainHandler.post {
+                      videoExportProgress = info.progress
+                      videoRenderProgress = info
+                    }
+                  }
                 )
                 isExportingVideo = false
+                videoRenderProgress = null
                 result.onFailure {
                   Toast.makeText(context, "Could not encode video clip", Toast.LENGTH_SHORT).show()
                 }
@@ -781,7 +1018,11 @@ fun ShareLyricsSheet(
               )
               Spacer(modifier = Modifier.width(8.dp))
               Text(
-                text = stringResource(id = R.string.share_video_clip_saving, (videoExportProgress * 100).toInt()),
+                text = stringResource(
+                  id = R.string.share_video_clip_saving_dynamic,
+                  videoDurationSeconds,
+                  (videoExportProgress * 100).roundToInt().coerceIn(0, 100)
+                ),
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -795,7 +1036,7 @@ fun ShareLyricsSheet(
               )
               Spacer(modifier = Modifier.width(7.dp))
               Text(
-                text = stringResource(id = R.string.share_video_clip_button),
+                text = stringResource(id = R.string.share_video_clip_button_dynamic, videoDurationSeconds),
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -808,21 +1049,40 @@ fun ShareLyricsSheet(
               if (anyExportBusy) return@Surface
               isExportingVideo = true
               videoExportProgress = 0f
+              val chosenDuration = videoDurationSeconds
+              videoRenderProgress = VideoRenderProgress(
+                progress = 0f,
+                phase = VideoRenderPhase.PREPARING_AUDIO,
+                currentFrame = 0,
+                totalFrames = AnimatedLyricVideoExporter.totalFramesForDuration(chosenDuration),
+                estimatedRemainingMs = null
+              )
               val clipStartMs = resolveVideoClipStartMs()
               coroutineScope.launch {
                 val result = AnimatedLyricVideoExporter.saveAnimatedVideoClipToGallery(
                   context = context,
                   data = shareCardData,
                   lyricsAnimationStyle = lyricsAnimationStyle,
+                  clipDurationSeconds = chosenDuration,
                   audioSource = song.streamUrl,
                   clipStartMs = clipStartMs,
                   selectedLineTimestampsMs = selectedLineTimestamps,
                   lyricOffsetMs = lyricOffsetMs,
-                  onProgress = { p -> videoExportProgress = p }
+                  onRenderProgress = { info ->
+                    mainHandler.post {
+                      videoExportProgress = info.progress
+                      videoRenderProgress = info
+                    }
+                  }
                 )
                 isExportingVideo = false
+                videoRenderProgress = null
                 result.onSuccess {
-                  Toast.makeText(context, videoSavedToast, Toast.LENGTH_SHORT).show()
+                  Toast.makeText(
+                    context,
+                    context.getString(R.string.share_video_clip_saved_dynamic, chosenDuration),
+                    Toast.LENGTH_SHORT
+                  ).show()
                 }.onFailure {
                   Toast.makeText(context, "Failed to save MP4 clip", Toast.LENGTH_SHORT).show()
                 }
@@ -839,7 +1099,7 @@ fun ShareLyricsSheet(
             Box(contentAlignment = Alignment.Center) {
               Icon(
                 imageVector = Icons.Rounded.VideoFile,
-                contentDescription = "Save 10s MP4 clip to gallery",
+                contentDescription = "Save ${videoDurationSeconds}s MP4 clip to gallery",
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(20.dp)
               )
