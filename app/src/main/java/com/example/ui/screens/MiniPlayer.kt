@@ -1,10 +1,22 @@
 package com.example.ui.screens
 
+import android.os.Build
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,10 +38,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -47,7 +57,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.model.Song
+import com.example.ui.glass.LocalAurixHazeState
 import com.example.ui.theme.HeartRed
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeChild
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -86,20 +100,32 @@ fun MiniPlayer(
   }
 
   val (artC1, artC2) = rememberArtworkColors(song.artworkUrl, song.title)
-  val accentColor = MaterialTheme.colorScheme.primary
+  val animatedArtC1 by animateColorAsState(
+    targetValue = artC1,
+    animationSpec = if (reducedMotion) snap() else tween(360, easing = FastOutSlowInEasing),
+    label = "mini_art_c1"
+  )
+  val animatedArtC2 by animateColorAsState(
+    targetValue = artC2,
+    animationSpec = if (reducedMotion) snap() else tween(360, easing = FastOutSlowInEasing),
+    label = "mini_art_c2"
+  )
 
-  val glassFill = if (darkTheme) Color(0xFF172034).copy(alpha = 0.84f) else Color.White.copy(alpha = 0.90f)
-  val innerEdgeHighlight = Color.White.copy(alpha = if (darkTheme) 0.26f else 0.90f)
-  val topBrightHighlight = Color.White.copy(alpha = if (darkTheme) 0.48f else 0.98f)
+  val accentColor = MaterialTheme.colorScheme.primary
+  val hazeState = LocalAurixHazeState.current
+  val supportsHazeBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && hazeState != null
+
+  // Unified frosted glass material matching AurixCleanDock (30% glass translucency + subtle album tint)
+  val baseGlassColor = if (darkTheme) Color(0xFF141824) else Color(0xFFFFFFFF)
+  val glassTintColor = baseGlassColor.copy(alpha = if (supportsHazeBlur) 0.34f else 0.72f)
   val primaryTextColor = if (darkTheme) Color.White else Color(0xFF0F172A)
-  val secondaryTextColor = if (darkTheme) Color(0xFFB3BFD4) else Color(0xFF52607A)
-  val buttonBgColor = if (darkTheme) Color.White.copy(alpha = 0.95f) else MaterialTheme.colorScheme.primary
+  val secondaryTextColor = if (darkTheme) Color.White.copy(alpha = 0.72f) else Color(0xFF334155)
+  val buttonBgColor = if (darkTheme) Color.White.copy(alpha = 0.94f) else MaterialTheme.colorScheme.primary
   val buttonIconColor = if (darkTheme) Color(0xFF0F172A) else MaterialTheme.colorScheme.onPrimary
 
   val totalMs = durationMs.coerceAtLeast(song.durationSeconds * 1000L).coerceAtLeast(1L)
 
-  // All animation values are kept as State<Float> and read strictly inside graphicsLayer
-  // so 120Hz press/expand/heart/swipe animations incur 0 recompositions & 0 layout passes.
+  // All container motion states stay in graphicsLayer for 120Hz zero-layout-pass smoothness.
   val heartScaleState = animateFloatAsState(
     targetValue = if (song.isFavorite) 1.2f else 1.0f,
     animationSpec = if (reducedMotion) snap() else spring(dampingRatio = Spring.DampingRatioMediumBouncy),
@@ -112,6 +138,17 @@ fun MiniPlayer(
   val swipeThresholdPx = with(density) { 72.dp.toPx() }
   val haptic = LocalHapticFeedback.current
   var thresholdCrossed by remember { mutableStateOf(false) }
+
+  // Tracks directional intent for smooth slide + fade track transitions:
+  // +1 = next track (slide left), -1 = previous track (slide right), 0 = vertical slide-up + fade
+  var pendingSwipeDirection by remember { mutableIntStateOf(0) }
+  var activeTransitionDirection by remember { mutableIntStateOf(0) }
+  var lastTrackId by remember { mutableStateOf(song.id) }
+  if (song.id != lastTrackId) {
+    activeTransitionDirection = pendingSwipeDirection
+    pendingSwipeDirection = 0
+    lastTrackId = song.id
+  }
 
   // Tactile press-in + smooth slight scale-down continuity when expanding into the full-screen player
   val cardInteractionSource = remember { MutableInteractionSource() }
@@ -143,67 +180,41 @@ fun MiniPlayer(
     label = "mini_player_expand_lift"
   )
 
-  // Smooth micro slide-up on track info whenever a new track starts while docked (pure GPU layer)
-  val trackSlideStartPx = with(density) { 12.dp.toPx() }
-  var lastAnimatedSongId by remember { mutableStateOf(song.id) }
-  val trackStartOffsetY = remember { Animatable(0f) }
-  val trackStartAlpha = remember { Animatable(1f) }
-  LaunchedEffect(song.id, reducedMotion) {
-    if (song.id != lastAnimatedSongId) {
-      lastAnimatedSongId = song.id
-      if (reducedMotion) {
-        trackStartOffsetY.snapTo(0f)
-        trackStartAlpha.snapTo(1f)
-      } else {
-        trackStartOffsetY.snapTo(trackSlideStartPx)
-        trackStartAlpha.snapTo(0.45f)
-        launch {
-          trackStartOffsetY.animateTo(
-            targetValue = 0f,
-            animationSpec = spring(
-              dampingRatio = MINI_PLAYER_SLIDE_UP_DAMPING,
-              stiffness = 480f
-            )
-          )
-        }
-        launch {
-          trackStartAlpha.animateTo(
-            targetValue = 1f,
-            animationSpec = spring(
-              dampingRatio = Spring.DampingRatioNoBouncy,
-              stiffness = 500f
-            )
-          )
-        }
-      }
-    }
+  val hazeStyle = remember(baseGlassColor, glassTintColor) {
+    HazeStyle(
+      backgroundColor = baseGlassColor.copy(alpha = 0.34f),
+      tint = HazeTint(glassTintColor),
+      blurRadius = 26.dp,
+      noiseFactor = 0f
+    )
   }
 
-  val auraBrush = remember(artC1, artC2, accentColor, darkTheme) {
+  val auraBrush = remember(animatedArtC1, animatedArtC2, darkTheme) {
     Brush.horizontalGradient(
       colors = listOf(
-        artC1.copy(alpha = if (darkTheme) 0.42f else 0.24f),
-        artC2.copy(alpha = if (darkTheme) 0.30f else 0.18f),
-        accentColor.copy(alpha = if (darkTheme) 0.22f else 0.12f)
+        animatedArtC1.copy(alpha = if (darkTheme) 0.18f else 0.10f),
+        animatedArtC2.copy(alpha = if (darkTheme) 0.10f else 0.06f),
+        Color.Transparent
       )
     )
   }
-  val miniRimBrush = remember(artC1, artC2, innerEdgeHighlight, darkTheme) {
-    Brush.horizontalGradient(
-      colors = listOf(
-        artC1.copy(alpha = if (darkTheme) 0.50f else 0.44f),
-        innerEdgeHighlight,
-        artC2.copy(alpha = if (darkTheme) 0.44f else 0.36f)
+
+  val borderBrush = remember(darkTheme) {
+    if (darkTheme) {
+      Brush.verticalGradient(
+        listOf(
+          Color.White.copy(alpha = 0.26f),
+          Color.White.copy(alpha = 0.08f)
+        )
       )
-    )
-  }
-  val shadowBrush = remember(darkTheme) {
-    Brush.verticalGradient(
-      colors = listOf(
-        Color.Black.copy(alpha = if (darkTheme) 0.24f else 0.07f),
-        Color.Black.copy(alpha = if (darkTheme) 0.36f else 0.13f)
+    } else {
+      Brush.verticalGradient(
+        listOf(
+          Color.White.copy(alpha = 0.78f),
+          Color.Black.copy(alpha = 0.12f)
+        )
       )
-    )
+    }
   }
 
   Box(
@@ -232,33 +243,29 @@ fun MiniPlayer(
         .padding(horizontal = 18.dp)
     )
 
-    // Soft ambient pill shadow (GPU translationX — zero layout passes during drag)
+    // Unified 30%-family Frosted Glass Capsule matching AurixCleanDock
     Box(
       modifier = Modifier
         .matchParentSize()
         .graphicsLayer {
           translationX = dragOffsetX.value
         }
-        .drawBehind {
-          if (size.width <= 0f || size.height <= 0f) return@drawBehind
-          val r = size.height * 0.5f
-          drawRoundRect(
-            brush = shadowBrush,
-            topLeft = Offset(0f, 5.dp.toPx()),
-            size = Size(size.width, size.height),
-            cornerRadius = CornerRadius(r, r)
-          )
-        }
-    )
-
-    // Frosted Liquid Glass Capsule Container (GPU-only gradients — zero per-frame RenderEffect blur overhead)
-    Box(
-      modifier = Modifier
-        .matchParentSize()
-        .graphicsLayer {
-          translationX = dragOffsetX.value
-        }
+        .shadow(
+          elevation = if (darkTheme) 16.dp else 10.dp,
+          shape = CircleShape,
+          ambientColor = Color.Black.copy(alpha = if (darkTheme) 0.36f else 0.12f),
+          spotColor = Color.Black.copy(alpha = if (darkTheme) 0.44f else 0.16f)
+        )
         .clip(CircleShape)
+        .then(
+          if (supportsHazeBlur) {
+            Modifier.hazeChild(state = hazeState!!, style = hazeStyle)
+          } else {
+            Modifier.background(glassTintColor)
+          }
+        )
+        .background(auraBrush)
+        .border(width = 1.dp, brush = borderBrush, shape = CircleShape)
         .pointerInput(song.id, reducedMotion) {
           detectHorizontalDragGestures(
             onDragStart = { thresholdCrossed = false },
@@ -286,8 +293,10 @@ fun MiniPlayer(
                 )
               }
               if (releasedOffset <= -swipeThresholdPx) {
+                pendingSwipeDirection = 1
                 onSwipeNext()
               } else if (releasedOffset >= swipeThresholdPx) {
+                pendingSwipeDirection = -1
                 onSwipePrevious()
               }
             },
@@ -308,36 +317,6 @@ fun MiniPlayer(
         )
         .testTag("mini_player_card")
     ) {
-      // Base frosted glass fill + smooth artwork-tinted aura + art-tinted 1dp rim + top specular highlight
-      Box(
-        modifier = Modifier
-          .matchParentSize()
-          .background(glassFill)
-          .background(auraBrush)
-          .border(1.dp, miniRimBrush, CircleShape)
-          .drawBehind {
-            val stroke15 = 1.5.dp.toPx()
-            if (size.width <= stroke15 || size.height <= stroke15) return@drawBehind
-            val inset = stroke15 * 0.5f
-            val r = ((size.height - stroke15) * 0.5f).coerceAtLeast(0f)
-            drawRoundRect(
-              brush = Brush.verticalGradient(
-                colors = listOf(
-                  topBrightHighlight,
-                  topBrightHighlight.copy(alpha = 0.12f),
-                  Color.Transparent
-                ),
-                startY = 0f,
-                endY = size.height * 0.45f
-              ),
-              topLeft = Offset(inset, inset),
-              size = Size(size.width - stroke15, size.height - stroke15),
-              cornerRadius = CornerRadius(r, r),
-              style = Stroke(width = stroke15)
-            )
-          }
-      )
-
       // Foreground Row Content
       Row(
         modifier = Modifier
@@ -345,83 +324,131 @@ fun MiniPlayer(
           .padding(horizontal = 9.dp),
         verticalAlignment = Alignment.CenterVertically
       ) {
-        Row(
+        // Smooth Slide + Fade Enter/Exit Track Transition (clipped cleanly inside the left slot)
+        AnimatedContent(
+          targetState = song,
+          contentKey = { it.id },
+          transitionSpec = {
+            if (reducedMotion) {
+              fadeIn(snap()) togetherWith fadeOut(snap())
+            } else {
+              val enterFade = fadeIn(tween(220, easing = FastOutSlowInEasing))
+              val exitFade = fadeOut(tween(150, easing = FastOutSlowInEasing))
+              when {
+                activeTransitionDirection > 0 -> {
+                  // Next track: slide in from right, slide out to left
+                  (slideInHorizontally(
+                    animationSpec = tween(250, easing = FastOutSlowInEasing)
+                  ) { width -> (width * 0.28f).toInt() } + enterFade)
+                    .togetherWith(
+                      slideOutHorizontally(
+                        animationSpec = tween(200, easing = FastOutSlowInEasing)
+                      ) { width -> -(width * 0.24f).toInt() } + exitFade
+                    )
+                }
+                activeTransitionDirection < 0 -> {
+                  // Previous track: slide in from left, slide out to right
+                  (slideInHorizontally(
+                    animationSpec = tween(250, easing = FastOutSlowInEasing)
+                  ) { width -> -(width * 0.28f).toInt() } + enterFade)
+                    .togetherWith(
+                      slideOutHorizontally(
+                        animationSpec = tween(200, easing = FastOutSlowInEasing)
+                      ) { width -> (width * 0.24f).toInt() } + exitFade
+                    )
+                }
+                else -> {
+                  // Direct track pick / auto-advance: smooth vertical slide & fade enter/exit
+                  (slideInVertically(
+                    animationSpec = tween(250, easing = FastOutSlowInEasing)
+                  ) { height -> (height * 0.45f).toInt() } + enterFade)
+                    .togetherWith(
+                      slideOutVertically(
+                        animationSpec = tween(190, easing = FastOutSlowInEasing)
+                      ) { height -> -(height * 0.40f).toInt() } + exitFade
+                    )
+                }
+              }
+            }
+          },
+          label = "mini_player_track_transition",
           modifier = Modifier
             .weight(1f)
-            .graphicsLayer {
-              translationY = trackStartOffsetY.value
-              alpha = trackStartAlpha.value
-            },
-          verticalAlignment = Alignment.CenterVertically
-        ) {
-          Box(
-            modifier = Modifier
-              .size(46.dp)
-              .clip(CircleShape)
-              .border(1.dp, Color.White.copy(alpha = if (darkTheme) 0.30f else 0.85f), CircleShape)
+            .clipToBounds()
+        ) { animatedSong ->
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
           ) {
-            SongArtwork(
-              song = song,
-              modifier = Modifier.fillMaxSize(),
-              cornerRadius = 23.dp,
-              iconSize = 20.dp
-            )
-          }
-
-          Spacer(modifier = Modifier.width(12.dp))
-
-          Column(modifier = Modifier.weight(1f)) {
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(6.dp)
+            Box(
+              modifier = Modifier
+                .size(46.dp)
+                .clip(CircleShape)
+                .border(1.dp, Color.White.copy(alpha = if (darkTheme) 0.28f else 0.85f), CircleShape)
             ) {
-              if (isPlaying) {
-                EqualizerBars(
-                  isPlaying = true,
-                  color = accentColor,
+              SongArtwork(
+                song = animatedSong,
+                modifier = Modifier.fillMaxSize(),
+                cornerRadius = 23.dp,
+                iconSize = 20.dp
+              )
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+              ) {
+                if (isPlaying) {
+                  EqualizerBars(
+                    isPlaying = true,
+                    color = accentColor,
+                    reducedMotion = reducedMotion,
+                    barWidth = 2.5.dp,
+                    maxHeight = 11.dp
+                  )
+                }
+                Text(
+                  text = com.example.ui.theme.rememberKhmerTitleText(
+                    text = animatedSong.title,
+                    baseFontSize = 14.sp,
+                    isBold = true
+                  ),
+                  style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                  color = primaryTextColor,
+                  modifier = Modifier.weight(1f, fill = false)
+                )
+                LyricsTag(
+                  visible = hasLyrics && animatedSong.id == song.id,
+                  size = LyricsTagSize.Mini,
+                  darkTheme = darkTheme,
                   reducedMotion = reducedMotion,
-                  barWidth = 2.5.dp,
-                  maxHeight = 11.dp
+                  modifier = Modifier.padding(start = 2.dp)
                 )
               }
+              val routeSubtitle = when (audioOutputInfo.route) {
+                com.example.playback.AudioOutputRoute.BLUETOOTH -> {
+                  val btName = audioOutputInfo.deviceName.ifBlank { "Bluetooth" }
+                  "${animatedSong.artist} · $btName"
+                }
+                com.example.playback.AudioOutputRoute.HEADPHONES -> {
+                  val hpName = audioOutputInfo.deviceName.ifBlank { "Wired" }
+                  "${animatedSong.artist} · $hpName"
+                }
+                com.example.playback.AudioOutputRoute.SPEAKER -> animatedSong.artist
+              }
               Text(
-                text = com.example.ui.theme.rememberKhmerTitleText(
-                  text = song.title,
-                  baseFontSize = 14.sp,
-                  isBold = true
-                ),
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                text = routeSubtitle,
+                style = MaterialTheme.typography.bodySmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                color = primaryTextColor,
-                modifier = Modifier.weight(1f, fill = false)
-              )
-              LyricsTag(
-                visible = hasLyrics,
-                size = LyricsTagSize.Mini,
-                darkTheme = darkTheme,
-                reducedMotion = reducedMotion,
-                modifier = Modifier.padding(start = 2.dp)
+                color = if (audioOutputInfo.route != com.example.playback.AudioOutputRoute.SPEAKER) accentColor else secondaryTextColor
               )
             }
-            val routeSubtitle = when (audioOutputInfo.route) {
-              com.example.playback.AudioOutputRoute.BLUETOOTH -> {
-                val btName = audioOutputInfo.deviceName.ifBlank { "Bluetooth" }
-                "${song.artist} · $btName"
-              }
-              com.example.playback.AudioOutputRoute.HEADPHONES -> {
-                val hpName = audioOutputInfo.deviceName.ifBlank { "Wired" }
-                "${song.artist} · $hpName"
-              }
-              com.example.playback.AudioOutputRoute.SPEAKER -> song.artist
-            }
-            Text(
-              text = routeSubtitle,
-              style = MaterialTheme.typography.bodySmall,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-              color = if (audioOutputInfo.route != com.example.playback.AudioOutputRoute.SPEAKER) accentColor else secondaryTextColor
-            )
           }
         }
 
@@ -434,7 +461,7 @@ fun MiniPlayer(
           Icon(
             imageVector = if (song.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
             contentDescription = "Favorite",
-            tint = if (song.isFavorite) HeartRed else primaryTextColor.copy(alpha = 0.78f),
+            tint = if (song.isFavorite) HeartRed else primaryTextColor.copy(alpha = 0.80f),
             modifier = Modifier
               .size(20.dp)
               .graphicsLayer {
@@ -458,7 +485,7 @@ fun MiniPlayer(
             positionFlow = positionFlow,
             fallbackPositionMs = currentPositionMs,
             totalMs = totalMs,
-            trackColor = primaryTextColor.copy(alpha = 0.14f),
+            trackColor = primaryTextColor.copy(alpha = 0.16f),
             accentColor = accentColor,
             modifier = Modifier
               .matchParentSize()

@@ -1,12 +1,13 @@
 {
-  "versionName": "2.7.2",
-  "versionCode": 20702,
+  "versionName": "2.7.3",
+  "versionCode": 20703,
   "releaseDate": "2026-12-12",
-  "releaseTimestampMs": 1797115737000,
-  "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.7.2/AURIX-v2.7.2.apk",
-  "sha256": "6539374165aa23ee56ce0f7344233471b75652a8d1fbe4417d2941e124e12a7c",
+  "releaseTimestampMs": 1797118800000,
+  "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.7.3/AURIX-v2.7.3.apk",
+  "sha256": "650ad7fde4b179274615382d4b5563e8d3fd32a3dea607ca217dad51c9078a40",
   "mandatory": false,
   "notes": [
+    "30% Translucent Glass Dock, Unified Mini-Player Slide/Fade Transitions & Decluttered Home (v2.7.3): Upgraded the floating bottom navigation bar to true 30% frosted glass, matched the floating Mini-Player to the same live Haze frosted glass material with directional slide & fade enter/exit track transitions, and decluttered the Home header by removing duplicate Search and inline theme banners while syncing header accents to the active theme",
     "6 Unified Themes, Ambient Glow Clarity, Auto Music Engine & Cleaner UI (v2.7.2): Added 2 new Now Playing themes (Vinyl Turntable with spinning sleeve & tonearm, and Editorial Mono with Swiss gallery typography) paired with 6 coordinated app themes and explicit Dynamic Background + Ambient Glow (app & home screen widgets) compatibility badges; removed Dynamic Island, Gym Mode, Car Mode, and Standby Mode; rebuilt Desktop Studio Mode; and upgraded background Auto Music continuous queuing",
     "Unified Clean Floating Pill Navigation & Release Build Fix (v2.7.1): Removed all 8 legacy cluttered navigation bar styles and rebuilt one razor-sharp matte-frosted floating pill dock aligned with the Mini-Player, featuring filled/outlined icon morphing, 120Hz spring active pill expansion, real backdrop blur, and a reliable JDK 21 CI release build pipeline",
     "New Player Skins, Glowing Synced Lyrics, Sideways Landscape Mode & Gym Connect (v2.7.0): Added 4 Now Playing skins (Pop Sticker, Full-Bleed, Arc Halo, Classic Glass), glowing synced lyrics, landscape 3-column Studio mode, Home Trending charts, Universal Spotify/Multi-Platform link importer, and Gym Mode rest-timer audio ducking",
@@ -28,5 +29,5 @@
     "Proportional Widget Lyrics & Reliable Release Verification (v2.1.6): Calibrated Home Screen Lyrics widget text sizes and launcher column widths for balanced 1:1 proportions across Small, Wide, and Large widgets (plus live preview); fixed OTA release APK SHA-256 verification against GitHub Release checksum assets",
     "Bundled Full-Unicode Khmer Fonts & Redesigned Glass Widgets (v2.1.5): Real full-Unicode Khmer & Latin .ttf fonts (Dangrek, Kantumruy Pro, Koulen, Noto Sans Khmer, Outfit, Inter) across app & widgets, fixed Khmer line-height clipping, and redesigned AURIX cosmic glass widgets"
   ],
-  "releasePageUrl": "https://github.com/MEYYYNASH/AURIX/releases/tag/v2.7.2"
+  "releasePageUrl": "https://github.com/MEYYYNASH/AURIX/releases/tag/v2.7.3"
 }

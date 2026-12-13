@@ -260,7 +260,7 @@ fun HomeScreen(
               Text(
                 text = "AURIX · $statusText",
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                color = AurixTealAccent,
+                color = MaterialTheme.colorScheme.primary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.testTag("home_header_status_label")
@@ -321,24 +321,6 @@ fun HomeScreen(
                 )
               }
             }
-
-            IconButton(
-              onClick = onOpenSearch,
-              modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .size(44.dp)
-                .clip(CircleShape)
-                .background(iconBg)
-                .border(1.dp, iconBorder, CircleShape)
-                .testTag("home_open_search_button")
-            ) {
-              Icon(
-                imageVector = Icons.Rounded.Search,
-                contentDescription = stringResource(id = R.string.home_search_cd),
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(20.dp)
-              )
-            }
           }
         }
       }
@@ -363,16 +345,6 @@ fun HomeScreen(
           onOpenMySongs = { onOpenLibraryTab(0) },
           onOpenRecent = { onOpenLibraryTab(2) },
           onCreateOrImportPlaylist = onOpenAlbum
-        )
-      }
-
-      // Live 1-Tap "Every Theme · Pick Your Player" Bar (Pop Cream, Violet Dark, Neon Lime, Glass Blue)
-      item {
-        VideoThemeAndSkinQuickStrip(
-          activePlayerSkinId = activePlayerSkinId,
-          darkTheme = darkTheme,
-          onApplyPreset = onApplyVideoThemePreset,
-          onOpenPlayerSkinPicker = { showHomeSkinPicker = true }
         )
       }
 

@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
@@ -99,31 +100,44 @@ fun AurixCleanDock(
   val hazeState = LocalAurixHazeState.current
   val supportsHazeBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && hazeState != null
 
-  val surfaceColor = when {
-    amoledTheme -> Color(0xFF0B0C10).copy(alpha = 0.94f)
-    darkTheme -> Color(0xFF14171F).copy(alpha = 0.88f)
-    else -> Color(0xFFFFFFFF).copy(alpha = 0.93f)
+  val baseGlassColor = when {
+    amoledTheme -> Color(0xFF0A0C12)
+    darkTheme -> Color(0xFF141824)
+    else -> Color(0xFFFFFFFF)
   }
-  val borderColor = if (darkTheme) {
-    Color.White.copy(alpha = if (amoledTheme) 0.10f else 0.12f)
-  } else {
-    Color.Black.copy(alpha = 0.08f)
+  val glassTintColor = baseGlassColor.copy(alpha = 0.30f)
+  val borderBrush = remember(darkTheme, amoledTheme) {
+    if (darkTheme) {
+      Brush.verticalGradient(
+        listOf(
+          Color.White.copy(alpha = if (amoledTheme) 0.22f else 0.26f),
+          Color.White.copy(alpha = 0.08f)
+        )
+      )
+    } else {
+      Brush.verticalGradient(
+        listOf(
+          Color.White.copy(alpha = 0.72f),
+          Color.Black.copy(alpha = 0.12f)
+        )
+      )
+    }
   }
   val activePillBg = scheme.primary
   val activeContentColor = remember(activePillBg) {
     if (activePillBg.luminance() > 0.52f) Color(0xFF0E1015) else Color.White
   }
   val inactiveContentColor = if (darkTheme) {
-    Color.White.copy(alpha = 0.56f)
+    Color.White.copy(alpha = 0.78f)
   } else {
-    Color(0xFF14171F).copy(alpha = 0.52f)
+    Color(0xFF14171F).copy(alpha = 0.72f)
   }
 
-  val hazeStyle = remember(surfaceColor, darkTheme) {
+  val hazeStyle = remember(baseGlassColor, glassTintColor) {
     HazeStyle(
-      backgroundColor = surfaceColor,
-      tint = HazeTint(surfaceColor.copy(alpha = if (darkTheme) 0.42f else 0.55f)),
-      blurRadius = 24.dp,
+      backgroundColor = baseGlassColor.copy(alpha = 0.30f),
+      tint = HazeTint(glassTintColor),
+      blurRadius = 26.dp,
       noiseFactor = 0f
     )
   }
@@ -135,21 +149,20 @@ fun AurixCleanDock(
       .fillMaxWidth()
       .height(60.dp)
       .shadow(
-        elevation = if (darkTheme) 18.dp else 12.dp,
+        elevation = if (darkTheme) 16.dp else 10.dp,
         shape = CircleShape,
-        ambientColor = Color.Black.copy(alpha = if (darkTheme) 0.45f else 0.14f),
-        spotColor = Color.Black.copy(alpha = if (darkTheme) 0.55f else 0.20f)
+        ambientColor = Color.Black.copy(alpha = if (darkTheme) 0.36f else 0.12f),
+        spotColor = Color.Black.copy(alpha = if (darkTheme) 0.44f else 0.16f)
       )
       .clip(CircleShape)
       .then(
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && hazeState != null) {
-          Modifier.hazeChild(state = hazeState, style = hazeStyle)
+        if (supportsHazeBlur) {
+          Modifier.hazeChild(state = hazeState!!, style = hazeStyle)
         } else {
-          Modifier
+          Modifier.background(glassTintColor)
         }
       )
-      .background(surfaceColor)
-      .border(width = 0.85.dp, color = borderColor, shape = CircleShape)
+      .border(width = 1.dp, brush = borderBrush, shape = CircleShape)
       .testTag("aurix_clean_dock"),
     contentAlignment = Alignment.Center
   ) {
