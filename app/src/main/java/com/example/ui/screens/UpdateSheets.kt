@@ -4,7 +4,6 @@ import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -67,6 +66,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -86,12 +86,58 @@ import java.util.Locale
 
 private val SheetEaseOut = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
-private val SheetGlassBg = Color(0xFF0A0810)
-private val SheetGlassInner = Color(0xFF120E1D)
-private val SheetGlassCard = Color(0xFF161124)
-private val SheetGlassText = Color(0xFFF4F2FB)
-private val SheetGlassMuted = Color(0xFF8F8AA6)
-private val SheetEmerald = Color(0xFF10B981)
+private data class UpdateSheetPalette(
+  val isDark: Boolean,
+  val bg: Color,
+  val inner: Color,
+  val card: Color,
+  val text: Color,
+  val muted: Color,
+  val pillBg: Color,
+  val subtleBg: Color,
+  val border: Color,
+  val emerald: Color,
+  val amber: Color,
+  val scrim: Color
+)
+
+@Composable
+private fun rememberUpdateSheetPalette(): UpdateSheetPalette {
+  val scheme = MaterialTheme.colorScheme
+  val isDark = scheme.surface.luminance() < 0.5f
+  val isAmoled = isDark && scheme.background == Color.Black
+  return if (isDark) {
+    UpdateSheetPalette(
+      isDark = true,
+      bg = if (isAmoled) Color(0xFF06050B) else Color(0xFF0A0810),
+      inner = Color(0xFF120E1D).copy(alpha = 0.88f),
+      card = Color(0xFF161124).copy(alpha = 0.86f),
+      text = Color(0xFFF4F2FB),
+      muted = Color(0xFF8F8AA6),
+      pillBg = Color.White.copy(alpha = 0.06f),
+      subtleBg = Color.White.copy(alpha = 0.04f),
+      border = Color.White.copy(alpha = 0.09f),
+      emerald = Color(0xFF10B981),
+      amber = Color(0xFFF59E0B),
+      scrim = Color(0xFF05040A).copy(alpha = 0.72f)
+    )
+  } else {
+    UpdateSheetPalette(
+      isDark = false,
+      bg = scheme.surface.copy(alpha = 0.98f),
+      inner = scheme.surfaceVariant.copy(alpha = 0.48f),
+      card = Color.White.copy(alpha = 0.92f),
+      text = scheme.onSurface,
+      muted = scheme.onSurfaceVariant,
+      pillBg = scheme.surfaceVariant.copy(alpha = 0.65f),
+      subtleBg = scheme.surface.copy(alpha = 0.88f),
+      border = scheme.outlineVariant.copy(alpha = 0.60f),
+      emerald = Color(0xFF15803D),
+      amber = Color(0xFFD97706),
+      scrim = Color.Black.copy(alpha = 0.42f)
+    )
+  }
+}
 
 private data class ParsedReleaseNote(
   val indexLabel: String,
@@ -104,14 +150,18 @@ private data class ParsedReleaseNote(
 private fun parseReleaseNotes(
   notes: List<String>,
   primaryAccent: Color,
-  lightAccent: Color
+  lightAccent: Color,
+  emeraldAccent: Color,
+  isDark: Boolean
 ): List<ParsedReleaseNote> {
+  val skyBlue = if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7)
+  val rosePink = if (isDark) lerp(primaryAccent, Color(0xFFF472B6), 0.45f) else Color(0xFFDB2777)
   val palette = listOf(
     primaryAccent,
     lightAccent,
-    Color(0xFF38BDF8),
-    SheetEmerald,
-    lerp(primaryAccent, Color(0xFFF472B6), 0.45f)
+    skyBlue,
+    emeraldAccent,
+    rosePink
   )
   return notes.mapIndexed { idx, raw ->
     val clean = raw.trim().removePrefix("•").removePrefix("-").trim()
@@ -172,8 +222,11 @@ fun ReleaseNotesBottomSheet(
   onDismiss: () -> Unit,
   reducedMotion: Boolean = false
 ) {
+  val palette = rememberUpdateSheetPalette()
+  val isDark = palette.isDark
   val sheetViolet = MaterialTheme.colorScheme.primary
-  val sheetLightViolet = lerp(sheetViolet, Color.White, 0.32f)
+  val sheetLightViolet = if (isDark) lerp(sheetViolet, Color.White, 0.32f) else sheetViolet
+  val sheetButtonLight = lerp(sheetViolet, Color.White, 0.22f)
   val sheetMagenta = lerp(sheetViolet, Color(0xFFD946EF), 0.28f)
 
   val versionNameClean = (latestRelease?.versionName ?: installedVersionName)
@@ -188,20 +241,28 @@ fun ReleaseNotesBottomSheet(
     formatReleaseSheetDate(rawReleaseDate, releaseTimestampMs)
   }
   val notesList = latestRelease?.notes?.takeIf { it.isNotEmpty() } ?: UpdateManager.CURRENT_RELEASE_NOTES
-  val parsedNotes = remember(notesList, sheetViolet, sheetLightViolet) {
-    parseReleaseNotes(notesList, sheetViolet, sheetLightViolet)
+  val parsedNotes = remember(notesList, sheetViolet, sheetLightViolet, palette.emerald, isDark) {
+    parseReleaseNotes(notesList, sheetViolet, sheetLightViolet, palette.emerald, isDark)
   }
 
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   val sheetShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
 
   val borderBrush = Brush.linearGradient(
-    colors = listOf(
-      Color.White.copy(alpha = 0.18f),
-      sheetViolet.copy(alpha = 0.38f),
-      sheetLightViolet.copy(alpha = 0.16f),
-      Color.White.copy(alpha = 0.08f)
-    )
+    colors = if (isDark) {
+      listOf(
+        Color.White.copy(alpha = 0.18f),
+        sheetViolet.copy(alpha = 0.38f),
+        sheetLightViolet.copy(alpha = 0.16f),
+        Color.White.copy(alpha = 0.08f)
+      )
+    } else {
+      listOf(
+        Color.White.copy(alpha = 0.96f),
+        sheetViolet.copy(alpha = 0.26f),
+        Color.Black.copy(alpha = 0.08f)
+      )
+    }
   )
 
   val pulseTransition = rememberInfiniteTransition(label = "release_notes_pulse")
@@ -224,8 +285,8 @@ fun ReleaseNotesBottomSheet(
     sheetState = sheetState,
     shape = sheetShape,
     containerColor = Color.Transparent,
-    contentColor = SheetGlassText,
-    scrimColor = Color(0xFF05040A).copy(alpha = 0.72f),
+    contentColor = palette.text,
+    scrimColor = palette.scrim,
     tonalElevation = 0.dp,
     dragHandle = null
   ) {
@@ -233,17 +294,17 @@ fun ReleaseNotesBottomSheet(
       modifier = Modifier
         .fillMaxWidth()
         .shadow(
-          elevation = 24.dp,
+          elevation = if (isDark) 24.dp else 14.dp,
           shape = sheetShape,
-          ambientColor = sheetViolet.copy(alpha = 0.32f),
-          spotColor = sheetMagenta.copy(alpha = 0.26f)
+          ambientColor = sheetViolet.copy(alpha = if (isDark) 0.32f else 0.14f),
+          spotColor = sheetMagenta.copy(alpha = if (isDark) 0.26f else 0.10f)
         )
         .clip(sheetShape)
-        .background(SheetGlassBg)
+        .background(palette.bg)
         .drawBehind {
           drawCircle(
             brush = Brush.radialGradient(
-              colors = listOf(sheetViolet.copy(alpha = 0.24f), Color.Transparent),
+              colors = listOf(sheetViolet.copy(alpha = if (isDark) 0.24f else 0.10f), Color.Transparent),
               center = Offset(size.width * 0.16f, size.height * 0.12f),
               radius = size.maxDimension * 0.65f
             ),
@@ -252,7 +313,7 @@ fun ReleaseNotesBottomSheet(
           )
           drawCircle(
             brush = Brush.radialGradient(
-              colors = listOf(sheetMagenta.copy(alpha = 0.15f), Color.Transparent),
+              colors = listOf(sheetMagenta.copy(alpha = if (isDark) 0.15f else 0.06f), Color.Transparent),
               center = Offset(size.width * 0.88f, size.height * 0.78f),
               radius = size.maxDimension * 0.60f
             ),
@@ -264,9 +325,9 @@ fun ReleaseNotesBottomSheet(
             brush = Brush.horizontalGradient(
               colors = listOf(
                 Color.Transparent,
-                sheetViolet.copy(alpha = 0.85f),
+                sheetViolet.copy(alpha = if (isDark) 0.85f else 0.65f),
                 sheetLightViolet,
-                sheetViolet.copy(alpha = 0.85f),
+                sheetViolet.copy(alpha = if (isDark) 0.85f else 0.65f),
                 Color.Transparent
               )
             ),
@@ -275,7 +336,7 @@ fun ReleaseNotesBottomSheet(
           )
           drawRect(
             brush = Brush.verticalGradient(
-              colors = listOf(sheetLightViolet.copy(alpha = 0.20f), Color.Transparent),
+              colors = listOf(sheetLightViolet.copy(alpha = if (isDark) 0.20f else 0.09f), Color.Transparent),
               startY = 0f,
               endY = 28.dp.toPx()
             ),
@@ -330,8 +391,8 @@ fun ReleaseNotesBottomSheet(
                 .background(
                   Brush.linearGradient(
                     colors = listOf(
-                      sheetViolet.copy(alpha = 0.28f),
-                      sheetMagenta.copy(alpha = 0.14f)
+                      sheetViolet.copy(alpha = if (isDark) 0.28f else 0.16f),
+                      sheetMagenta.copy(alpha = if (isDark) 0.14f else 0.08f)
                     )
                   )
                 )
@@ -361,7 +422,7 @@ fun ReleaseNotesBottomSheet(
                   fontSize = 21.sp,
                   lineHeight = 26.sp
                 ),
-                color = SheetGlassText,
+                color = palette.text,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
               )
@@ -380,8 +441,8 @@ fun ReleaseNotesBottomSheet(
 
             Surface(
               shape = CircleShape,
-              color = Color.White.copy(alpha = 0.06f),
-              border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
+              color = palette.pillBg,
+              border = BorderStroke(1.dp, palette.border),
               modifier = Modifier
                 .minimumInteractiveComponentSize()
                 .size(38.dp)
@@ -393,7 +454,7 @@ fun ReleaseNotesBottomSheet(
                 Icon(
                   imageVector = Icons.Rounded.Close,
                   contentDescription = stringResource(id = R.string.cd_close_sheet),
-                  tint = SheetGlassMuted,
+                  tint = palette.muted,
                   modifier = Modifier.size(18.dp)
                 )
               }
@@ -401,9 +462,9 @@ fun ReleaseNotesBottomSheet(
           }
         }
 
-        // Staggered Item 2: Hero Version & Metadata Dark Glass Panel
+        // Staggered Item 2: Hero Version & Metadata Glass Panel
         ReleaseSheetStaggeredItem(delayMillis = 45, reducedMotion = reducedMotion) {
-          val statusColor = if (canDownloadUpdate) Color(0xFFF59E0B) else SheetEmerald
+          val statusColor = if (canDownloadUpdate) palette.amber else palette.emerald
           val statusLabel = if (canDownloadUpdate) {
             stringResource(id = R.string.settings_status_pill_available)
           } else {
@@ -412,8 +473,8 @@ fun ReleaseNotesBottomSheet(
 
           Surface(
             shape = RoundedCornerShape(24.dp),
-            color = SheetGlassInner.copy(alpha = 0.88f),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+            color = palette.inner,
+            border = BorderStroke(1.dp, palette.border),
             modifier = Modifier.fillMaxWidth()
           ) {
             Column(
@@ -436,13 +497,17 @@ fun ReleaseNotesBottomSheet(
                       fontSize = 27.sp,
                       lineHeight = 32.sp,
                       brush = Brush.linearGradient(
-                        colors = listOf(SheetGlassText, sheetLightViolet, sheetViolet)
+                        colors = if (isDark) {
+                          listOf(palette.text, sheetLightViolet, sheetViolet)
+                        } else {
+                          listOf(palette.text, sheetViolet)
+                        }
                       )
                     )
                   )
                   Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = sheetViolet.copy(alpha = 0.16f),
+                    color = sheetViolet.copy(alpha = if (isDark) 0.16f else 0.12f),
                     border = BorderStroke(1.dp, sheetLightViolet.copy(alpha = 0.28f))
                   ) {
                     Text(
@@ -492,8 +557,8 @@ fun ReleaseNotesBottomSheet(
               ) {
                 Surface(
                   shape = RoundedCornerShape(12.dp),
-                  color = Color.White.copy(alpha = 0.04f),
-                  border = BorderStroke(1.dp, Color.White.copy(alpha = 0.07f)),
+                  color = palette.subtleBg,
+                  border = BorderStroke(1.dp, palette.border),
                   modifier = Modifier.weight(1f)
                 ) {
                   Row(
@@ -513,7 +578,7 @@ fun ReleaseNotesBottomSheet(
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 11.5.sp
                       ),
-                      color = SheetGlassText,
+                      color = palette.text,
                       maxLines = 1,
                       overflow = TextOverflow.Ellipsis
                     )
@@ -522,8 +587,8 @@ fun ReleaseNotesBottomSheet(
 
                 Surface(
                   shape = RoundedCornerShape(12.dp),
-                  color = Color.White.copy(alpha = 0.04f),
-                  border = BorderStroke(1.dp, Color.White.copy(alpha = 0.07f)),
+                  color = palette.subtleBg,
+                  border = BorderStroke(1.dp, palette.border),
                   modifier = Modifier.weight(1f)
                 ) {
                   Row(
@@ -534,7 +599,7 @@ fun ReleaseNotesBottomSheet(
                     Icon(
                       imageVector = Icons.Rounded.VerifiedUser,
                       contentDescription = null,
-                      tint = SheetEmerald,
+                      tint = palette.emerald,
                       modifier = Modifier.size(14.dp)
                     )
                     Text(
@@ -543,7 +608,7 @@ fun ReleaseNotesBottomSheet(
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 11.5.sp
                       ),
-                      color = SheetGlassText,
+                      color = palette.text,
                       maxLines = 1,
                       overflow = TextOverflow.Ellipsis
                     )
@@ -565,14 +630,14 @@ fun ReleaseNotesBottomSheet(
           if (parsedNotes.isEmpty()) {
             Surface(
               shape = RoundedCornerShape(20.dp),
-              color = SheetGlassCard.copy(alpha = 0.78f),
-              border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+              color = palette.card,
+              border = BorderStroke(1.dp, palette.border),
               modifier = Modifier.fillMaxWidth()
             ) {
               Text(
                 text = stringResource(id = R.string.settings_no_changelog),
                 style = MaterialTheme.typography.bodyMedium,
-                color = SheetGlassMuted,
+                color = palette.muted,
                 modifier = Modifier.padding(18.dp)
               )
             }
@@ -582,7 +647,7 @@ fun ReleaseNotesBottomSheet(
                 delayMillis = 90 + index * 45,
                 reducedMotion = reducedMotion
               ) {
-                ReleaseNoteGlassItemCard(note = item)
+                ReleaseNoteGlassItemCard(note = item, palette = palette)
               }
             }
           }
@@ -597,8 +662,8 @@ fun ReleaseNotesBottomSheet(
             ) {
               Surface(
                 shape = RoundedCornerShape(18.dp),
-                color = Color.White.copy(alpha = 0.06f),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+                color = palette.pillBg,
+                border = BorderStroke(1.dp, palette.border),
                 modifier = Modifier
                   .weight(0.9f)
                   .height(52.dp)
@@ -609,7 +674,7 @@ fun ReleaseNotesBottomSheet(
                   Text(
                     text = stringResource(id = R.string.whats_new_got_it),
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = SheetGlassText
+                    color = palette.text
                   )
                 }
               }
@@ -619,15 +684,15 @@ fun ReleaseNotesBottomSheet(
                   .weight(1.4f)
                   .height(52.dp)
                   .shadow(
-                    elevation = 14.dp,
+                    elevation = 12.dp,
                     shape = RoundedCornerShape(18.dp),
-                    ambientColor = sheetViolet.copy(alpha = 0.44f),
-                    spotColor = sheetLightViolet.copy(alpha = 0.38f)
+                    ambientColor = sheetViolet.copy(alpha = 0.36f),
+                    spotColor = sheetButtonLight.copy(alpha = 0.30f)
                   )
                   .clip(RoundedCornerShape(18.dp))
                   .background(
                     Brush.horizontalGradient(
-                      colors = listOf(sheetViolet, sheetLightViolet)
+                      colors = listOf(sheetViolet, sheetButtonLight)
                     )
                   )
                   .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(18.dp))
@@ -666,13 +731,13 @@ fun ReleaseNotesBottomSheet(
                 .shadow(
                   elevation = 12.dp,
                   shape = RoundedCornerShape(18.dp),
-                  ambientColor = sheetViolet.copy(alpha = 0.40f),
-                  spotColor = sheetLightViolet.copy(alpha = 0.32f)
+                  ambientColor = sheetViolet.copy(alpha = 0.36f),
+                  spotColor = sheetButtonLight.copy(alpha = 0.30f)
                 )
                 .clip(RoundedCornerShape(18.dp))
                 .background(
                   Brush.horizontalGradient(
-                    colors = listOf(sheetViolet, sheetLightViolet)
+                    colors = listOf(sheetViolet, sheetButtonLight)
                   )
                 )
                 .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(18.dp))
@@ -713,24 +778,35 @@ fun WhatsNewBottomSheet(
   onPreviewNavigation: (() -> Unit)? = null,
   onDismiss: () -> Unit
 ) {
+  val palette = rememberUpdateSheetPalette()
+  val isDark = palette.isDark
   val sheetViolet = MaterialTheme.colorScheme.primary
-  val sheetLightViolet = lerp(sheetViolet, Color.White, 0.32f)
+  val sheetLightViolet = if (isDark) lerp(sheetViolet, Color.White, 0.32f) else sheetViolet
+  val sheetButtonLight = lerp(sheetViolet, Color.White, 0.22f)
   val sheetMagenta = lerp(sheetViolet, Color(0xFFD946EF), 0.28f)
 
-  val parsedNotes = remember(sheetViolet, sheetLightViolet) {
-    parseReleaseNotes(UpdateManager.CURRENT_RELEASE_NOTES, sheetViolet, sheetLightViolet)
+  val parsedNotes = remember(sheetViolet, sheetLightViolet, palette.emerald, isDark) {
+    parseReleaseNotes(UpdateManager.CURRENT_RELEASE_NOTES, sheetViolet, sheetLightViolet, palette.emerald, isDark)
   }
   val formattedDate = remember { formatReleaseSheetDate(APP_RELEASE_DATE) }
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   val sheetShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
 
   val borderBrush = Brush.linearGradient(
-    colors = listOf(
-      Color.White.copy(alpha = 0.18f),
-      sheetViolet.copy(alpha = 0.38f),
-      sheetLightViolet.copy(alpha = 0.16f),
-      Color.White.copy(alpha = 0.08f)
-    )
+    colors = if (isDark) {
+      listOf(
+        Color.White.copy(alpha = 0.18f),
+        sheetViolet.copy(alpha = 0.38f),
+        sheetLightViolet.copy(alpha = 0.16f),
+        Color.White.copy(alpha = 0.08f)
+      )
+    } else {
+      listOf(
+        Color.White.copy(alpha = 0.96f),
+        sheetViolet.copy(alpha = 0.26f),
+        Color.Black.copy(alpha = 0.08f)
+      )
+    }
   )
 
   ModalBottomSheet(
@@ -738,8 +814,8 @@ fun WhatsNewBottomSheet(
     sheetState = sheetState,
     shape = sheetShape,
     containerColor = Color.Transparent,
-    contentColor = SheetGlassText,
-    scrimColor = Color(0xFF05040A).copy(alpha = 0.72f),
+    contentColor = palette.text,
+    scrimColor = palette.scrim,
     tonalElevation = 0.dp,
     dragHandle = null
   ) {
@@ -747,17 +823,17 @@ fun WhatsNewBottomSheet(
       modifier = Modifier
         .fillMaxWidth()
         .shadow(
-          elevation = 24.dp,
+          elevation = if (isDark) 24.dp else 14.dp,
           shape = sheetShape,
-          ambientColor = sheetViolet.copy(alpha = 0.32f),
-          spotColor = sheetMagenta.copy(alpha = 0.26f)
+          ambientColor = sheetViolet.copy(alpha = if (isDark) 0.32f else 0.14f),
+          spotColor = sheetMagenta.copy(alpha = if (isDark) 0.26f else 0.10f)
         )
         .clip(sheetShape)
-        .background(SheetGlassBg)
+        .background(palette.bg)
         .drawBehind {
           drawCircle(
             brush = Brush.radialGradient(
-              colors = listOf(sheetViolet.copy(alpha = 0.24f), Color.Transparent),
+              colors = listOf(sheetViolet.copy(alpha = if (isDark) 0.24f else 0.10f), Color.Transparent),
               center = Offset(size.width * 0.18f, size.height * 0.14f),
               radius = size.maxDimension * 0.65f
             ),
@@ -766,7 +842,7 @@ fun WhatsNewBottomSheet(
           )
           drawCircle(
             brush = Brush.radialGradient(
-              colors = listOf(sheetMagenta.copy(alpha = 0.15f), Color.Transparent),
+              colors = listOf(sheetMagenta.copy(alpha = if (isDark) 0.15f else 0.06f), Color.Transparent),
               center = Offset(size.width * 0.88f, size.height * 0.78f),
               radius = size.maxDimension * 0.60f
             ),
@@ -777,9 +853,9 @@ fun WhatsNewBottomSheet(
             brush = Brush.horizontalGradient(
               colors = listOf(
                 Color.Transparent,
-                sheetViolet.copy(alpha = 0.85f),
+                sheetViolet.copy(alpha = if (isDark) 0.85f else 0.65f),
                 sheetLightViolet,
-                sheetViolet.copy(alpha = 0.85f),
+                sheetViolet.copy(alpha = if (isDark) 0.85f else 0.65f),
                 Color.Transparent
               )
             ),
@@ -788,7 +864,7 @@ fun WhatsNewBottomSheet(
           )
           drawRect(
             brush = Brush.verticalGradient(
-              colors = listOf(sheetLightViolet.copy(alpha = 0.20f), Color.Transparent),
+              colors = listOf(sheetLightViolet.copy(alpha = if (isDark) 0.20f else 0.09f), Color.Transparent),
               startY = 0f,
               endY = 28.dp.toPx()
             ),
@@ -851,7 +927,7 @@ fun WhatsNewBottomSheet(
               ) {
                 Surface(
                   shape = RoundedCornerShape(999.dp),
-                  color = sheetViolet.copy(alpha = 0.18f),
+                  color = sheetViolet.copy(alpha = if (isDark) 0.18f else 0.12f),
                   border = BorderStroke(1.dp, sheetLightViolet.copy(alpha = 0.34f))
                 ) {
                   Row(
@@ -875,7 +951,7 @@ fun WhatsNewBottomSheet(
                 Text(
                   text = formattedDate,
                   style = MaterialTheme.typography.labelSmall,
-                  color = SheetGlassMuted
+                  color = palette.muted
                 )
               }
               Text(
@@ -885,14 +961,14 @@ fun WhatsNewBottomSheet(
                   fontSize = 21.sp,
                   lineHeight = 26.sp
                 ),
-                color = SheetGlassText
+                color = palette.text
               )
             }
 
             Surface(
               shape = CircleShape,
-              color = Color.White.copy(alpha = 0.06f),
-              border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
+              color = palette.pillBg,
+              border = BorderStroke(1.dp, palette.border),
               modifier = Modifier
                 .minimumInteractiveComponentSize()
                 .size(38.dp)
@@ -904,7 +980,7 @@ fun WhatsNewBottomSheet(
                 Icon(
                   imageVector = Icons.Rounded.Close,
                   contentDescription = stringResource(id = R.string.cd_close_sheet),
-                  tint = SheetGlassMuted,
+                  tint = palette.muted,
                   modifier = Modifier.size(18.dp)
                 )
               }
@@ -925,7 +1001,7 @@ fun WhatsNewBottomSheet(
               delayMillis = 60 + index * 45,
               reducedMotion = reducedMotion
             ) {
-              ReleaseNoteGlassItemCard(note = item)
+              ReleaseNoteGlassItemCard(note = item, palette = palette)
             }
           }
         }
@@ -934,7 +1010,7 @@ fun WhatsNewBottomSheet(
           ReleaseSheetStaggeredItem(delayMillis = 180, reducedMotion = reducedMotion) {
             Surface(
               shape = RoundedCornerShape(18.dp),
-              color = sheetViolet.copy(alpha = 0.14f),
+              color = sheetViolet.copy(alpha = if (isDark) 0.14f else 0.10f),
               border = BorderStroke(1.dp, sheetLightViolet.copy(alpha = 0.34f)),
               modifier = Modifier
                 .fillMaxWidth()
@@ -960,7 +1036,7 @@ fun WhatsNewBottomSheet(
                 Text(
                   text = stringResource(id = R.string.nav_preview_whats_new_cta),
                   style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                  color = SheetGlassText
+                  color = palette.text
                 )
               }
             }
@@ -974,8 +1050,8 @@ fun WhatsNewBottomSheet(
           ) {
             Surface(
               shape = RoundedCornerShape(18.dp),
-              color = Color.White.copy(alpha = 0.06f),
-              border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+              color = palette.pillBg,
+              border = BorderStroke(1.dp, palette.border),
               modifier = Modifier
                 .weight(1f)
                 .height(50.dp)
@@ -990,7 +1066,7 @@ fun WhatsNewBottomSheet(
                 Text(
                   text = stringResource(id = R.string.whats_new_view_updates),
                   style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                  color = SheetGlassText
+                  color = palette.text
                 )
               }
             }
@@ -1000,15 +1076,15 @@ fun WhatsNewBottomSheet(
                 .weight(1.3f)
                 .height(50.dp)
                 .shadow(
-                  elevation = 14.dp,
+                  elevation = 12.dp,
                   shape = RoundedCornerShape(18.dp),
-                  ambientColor = sheetViolet.copy(alpha = 0.42f),
-                  spotColor = sheetLightViolet.copy(alpha = 0.36f)
+                  ambientColor = sheetViolet.copy(alpha = 0.36f),
+                  spotColor = sheetButtonLight.copy(alpha = 0.30f)
                 )
                 .clip(RoundedCornerShape(18.dp))
                 .background(
                   Brush.horizontalGradient(
-                    colors = listOf(sheetViolet, sheetLightViolet)
+                    colors = listOf(sheetViolet, sheetButtonLight)
                   )
                 )
                 .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(18.dp))
@@ -1032,17 +1108,21 @@ fun WhatsNewBottomSheet(
 }
 
 @Composable
-private fun ReleaseNoteGlassItemCard(note: ParsedReleaseNote) {
+private fun ReleaseNoteGlassItemCard(
+  note: ParsedReleaseNote,
+  palette: UpdateSheetPalette
+) {
   val cardShape = RoundedCornerShape(20.dp)
+  val iconTint = if (palette.isDark) lerp(note.accentColor, Color.White, 0.28f) else note.accentColor
   Surface(
     shape = cardShape,
-    color = SheetGlassCard.copy(alpha = 0.86f),
+    color = palette.card,
     border = BorderStroke(
       width = 1.dp,
       brush = Brush.horizontalGradient(
         colors = listOf(
-          note.accentColor.copy(alpha = 0.36f),
-          Color.White.copy(alpha = 0.08f)
+          note.accentColor.copy(alpha = if (palette.isDark) 0.36f else 0.32f),
+          palette.border
         )
       )
     ),
@@ -1054,7 +1134,10 @@ private fun ReleaseNoteGlassItemCard(note: ParsedReleaseNote) {
         .drawBehind {
           drawCircle(
             brush = Brush.radialGradient(
-              colors = listOf(note.accentColor.copy(alpha = 0.14f), Color.Transparent),
+              colors = listOf(
+                note.accentColor.copy(alpha = if (palette.isDark) 0.14f else 0.08f),
+                Color.Transparent
+              ),
               center = Offset(38.dp.toPx(), size.height * 0.45f),
               radius = 96.dp.toPx()
             ),
@@ -1078,14 +1161,14 @@ private fun ReleaseNoteGlassItemCard(note: ParsedReleaseNote) {
             .background(
               Brush.linearGradient(
                 colors = listOf(
-                  note.accentColor.copy(alpha = 0.26f),
-                  note.accentColor.copy(alpha = 0.10f)
+                  note.accentColor.copy(alpha = if (palette.isDark) 0.26f else 0.16f),
+                  note.accentColor.copy(alpha = if (palette.isDark) 0.10f else 0.07f)
                 )
               )
             )
             .border(
               1.dp,
-              note.accentColor.copy(alpha = 0.42f),
+              note.accentColor.copy(alpha = if (palette.isDark) 0.42f else 0.32f),
               RoundedCornerShape(13.dp)
             ),
           contentAlignment = Alignment.Center
@@ -1093,7 +1176,7 @@ private fun ReleaseNoteGlassItemCard(note: ParsedReleaseNote) {
           Icon(
             imageVector = note.icon,
             contentDescription = null,
-            tint = lerp(note.accentColor, Color.White, 0.28f),
+            tint = iconTint,
             modifier = Modifier.size(19.dp)
           )
         }
@@ -1104,7 +1187,7 @@ private fun ReleaseNoteGlassItemCard(note: ParsedReleaseNote) {
             fontSize = 10.sp,
             letterSpacing = 0.6.sp
           ),
-          color = note.accentColor.copy(alpha = 0.85f)
+          color = note.accentColor.copy(alpha = 0.88f)
         )
       }
 
@@ -1120,7 +1203,7 @@ private fun ReleaseNoteGlassItemCard(note: ParsedReleaseNote) {
               fontSize = 14.5.sp,
               lineHeight = 19.sp
             ),
-            color = SheetGlassText
+            color = palette.text
           )
           Text(
             text = note.bodyText,
@@ -1128,7 +1211,7 @@ private fun ReleaseNoteGlassItemCard(note: ParsedReleaseNote) {
               fontSize = 13.sp,
               lineHeight = 19.sp
             ),
-            color = SheetGlassMuted
+            color = palette.muted
           )
         } else {
           Text(
@@ -1138,7 +1221,7 @@ private fun ReleaseNoteGlassItemCard(note: ParsedReleaseNote) {
               fontSize = 13.5.sp,
               lineHeight = 20.sp
             ),
-            color = SheetGlassText
+            color = palette.text
           )
         }
       }

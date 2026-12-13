@@ -9,7 +9,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -75,7 +74,7 @@ fun UpNextQueueSheet(
 ) {
   val surfaceColor = MaterialTheme.colorScheme.surface
   val bgColor = MaterialTheme.colorScheme.background
-  val isDark = surfaceColor.luminance() < 0.5f || isSystemInDarkTheme()
+  val isDark = surfaceColor.luminance() < 0.5f
   val isAmoled = isDark && bgColor == Color.Black
   val accent = MaterialTheme.colorScheme.primary
   val djCyan = Color(0xFF43C7F4)

@@ -4,7 +4,6 @@ import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -45,8 +44,32 @@ fun LibraryCleanerSheet(
 ) {
   val context = LocalContext.current
   val surfaceColor = MaterialTheme.colorScheme.surface
-  val isDark = surfaceColor.luminance() < 0.5f || isSystemInDarkTheme()
+  val bgColor = MaterialTheme.colorScheme.background
+  val isDark = surfaceColor.luminance() < 0.5f
+  val isAmoled = isDark && bgColor == Color.Black
   val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+
+  val sheetFill = when {
+    isAmoled -> Color(0xFF070A12)
+    isDark -> Color(0xFF0B101B)
+    else -> surfaceColor.copy(alpha = 0.98f)
+  }
+  val primaryText = if (isDark) Color.White else MaterialTheme.colorScheme.onSurface
+  val secondaryText = if (isDark) Color.White.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurfaceVariant
+  val cardBg = if (isDark) Color.White.copy(alpha = 0.07f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.50f)
+  val cardBorder = if (isDark) Color.White.copy(alpha = 0.14f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+  val topBorderBrush = Brush.verticalGradient(
+    if (isDark) {
+      listOf(Color.White.copy(alpha = 0.25f), Color.White.copy(alpha = 0.05f))
+    } else {
+      listOf(Color.White.copy(alpha = 0.95f), Color.Black.copy(alpha = 0.08f))
+    }
+  )
+
+  val greenTint = if (isDark) Color(0xFF4ADE80) else Color(0xFF15803D)
+  val greenAccent = if (isDark) Color(0xFF22C55E) else Color(0xFF16A34A)
+  val amberAccent = if (isDark) Color(0xFFF59E0B) else Color(0xFFD97706)
+  val redAccent = if (isDark) Color(0xFFEF4444) else Color(0xFFDC2626)
 
   val report = remember(localSongs) {
     LibraryCleanerEngine.scanLibrary(localSongs)
@@ -57,8 +80,8 @@ fun LibraryCleanerSheet(
     sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     shape = sheetShape,
     containerColor = Color.Transparent,
-    contentColor = Color.White,
-    scrimColor = Color.Black.copy(alpha = 0.62f),
+    contentColor = primaryText,
+    scrimColor = Color.Black.copy(alpha = if (isDark) 0.62f else 0.42f),
     tonalElevation = 0.dp,
     dragHandle = null
   ) {
@@ -66,20 +89,14 @@ fun LibraryCleanerSheet(
       modifier = Modifier
         .fillMaxWidth()
         .clip(sheetShape)
-        .background(if (isDark) Color(0xFF0B101B) else Color(0xFF101726))
+        .background(sheetFill)
         .background(
           Brush.radialGradient(
-            colors = listOf(accentColor.copy(alpha = 0.22f), Color.Transparent),
+            colors = listOf(accentColor.copy(alpha = if (isDark) 0.22f else 0.10f), Color.Transparent),
             radius = 750f
           )
         )
-        .border(
-          1.dp,
-          Brush.verticalGradient(
-            listOf(Color.White.copy(alpha = 0.25f), Color.White.copy(alpha = 0.05f))
-          ),
-          sheetShape
-        )
+        .border(1.dp, topBorderBrush, sheetShape)
         .testTag("library_cleaner_sheet")
     ) {
       Column(
@@ -97,7 +114,7 @@ fun LibraryCleanerSheet(
             .width(38.dp)
             .height(4.dp)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.32f))
+            .background(secondaryText.copy(alpha = 0.42f))
         )
 
         // Header
@@ -113,12 +130,12 @@ fun LibraryCleanerSheet(
                 fontSize = 19.sp,
                 fontWeight = FontWeight.ExtraBold
               ),
-              color = Color.White
+              color = primaryText
             )
             Text(
               text = stringResource(id = R.string.library_cleaner_subtitle),
               style = MaterialTheme.typography.bodySmall,
-              color = Color.White.copy(alpha = 0.72f)
+              color = secondaryText
             )
           }
           IconButton(
@@ -130,7 +147,7 @@ fun LibraryCleanerSheet(
             Icon(
               imageVector = Icons.Rounded.Close,
               contentDescription = stringResource(id = R.string.cd_close_sheet),
-              tint = Color.White.copy(alpha = 0.82f)
+              tint = secondaryText
             )
           }
         }
@@ -144,21 +161,24 @@ fun LibraryCleanerSheet(
             icon = Icons.Rounded.ContentCopy,
             value = report.duplicateTracks.size.toString(),
             label = stringResource(id = R.string.library_cleaner_duplicates_label),
-            accent = if (report.duplicateTracks.isNotEmpty()) Color(0xFFF59E0B) else accentColor,
+            accent = if (report.duplicateTracks.isNotEmpty()) amberAccent else accentColor,
+            isDark = isDark,
             modifier = Modifier.weight(1f)
           )
           CleanerStatTile(
             icon = Icons.Rounded.BrokenImage,
             value = report.missingFileTracks.size.toString(),
             label = stringResource(id = R.string.library_cleaner_missing_label),
-            accent = if (report.missingFileTracks.isNotEmpty()) Color(0xFFEF4444) else accentColor,
+            accent = if (report.missingFileTracks.isNotEmpty()) redAccent else accentColor,
+            isDark = isDark,
             modifier = Modifier.weight(1f)
           )
           CleanerStatTile(
             icon = Icons.Rounded.Storage,
             value = report.reclaimableMbFormatted,
             label = stringResource(id = R.string.library_cleaner_reclaim_label),
-            accent = Color(0xFF22C55E),
+            accent = greenAccent,
+            isDark = isDark,
             modifier = Modifier.weight(1f)
           )
         }
@@ -166,8 +186,8 @@ fun LibraryCleanerSheet(
         // Auto-Clean on Startup Switch Card
         Surface(
           shape = RoundedCornerShape(18.dp),
-          color = Color.White.copy(alpha = 0.07f),
-          border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+          color = cardBg,
+          border = BorderStroke(1.dp, cardBorder),
           modifier = Modifier.fillMaxWidth()
         ) {
           Row(
@@ -181,12 +201,12 @@ fun LibraryCleanerSheet(
               Text(
                 text = stringResource(id = R.string.library_cleaner_auto_title),
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                color = Color.White
+                color = primaryText
               )
               Text(
                 text = stringResource(id = R.string.library_cleaner_auto_sub),
                 style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.68f)
+                color = secondaryText
               )
             }
             Switch(
@@ -201,8 +221,8 @@ fun LibraryCleanerSheet(
         if (!report.hasIssues) {
           Surface(
             shape = RoundedCornerShape(18.dp),
-            color = Color(0xFF22C55E).copy(alpha = 0.14f),
-            border = BorderStroke(1.dp, Color(0xFF22C55E).copy(alpha = 0.48f)),
+            color = greenAccent.copy(alpha = if (isDark) 0.14f else 0.10f),
+            border = BorderStroke(1.dp, greenAccent.copy(alpha = if (isDark) 0.48f else 0.36f)),
             modifier = Modifier.fillMaxWidth()
           ) {
             Row(
@@ -215,13 +235,13 @@ fun LibraryCleanerSheet(
               Icon(
                 imageVector = Icons.Rounded.Verified,
                 contentDescription = null,
-                tint = Color(0xFF4ADE80),
+                tint = greenTint,
                 modifier = Modifier.size(24.dp)
               )
               Text(
                 text = stringResource(id = R.string.library_cleaner_all_clean),
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = Color.White
+                color = primaryText
               )
             }
           }
@@ -231,8 +251,8 @@ fun LibraryCleanerSheet(
               .fillMaxWidth()
               .heightIn(max = 200.dp)
               .clip(RoundedCornerShape(16.dp))
-              .background(Color.White.copy(alpha = 0.05f))
-              .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(16.dp)),
+              .background(if (isDark) Color.White.copy(alpha = 0.05f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+              .border(1.dp, cardBorder, RoundedCornerShape(16.dp)),
             contentPadding = PaddingValues(vertical = 6.dp)
           ) {
             items(report.missingFileTracks, key = { "missing_${it.id}" }) { song ->
@@ -246,21 +266,21 @@ fun LibraryCleanerSheet(
                 Icon(
                   imageVector = Icons.Rounded.ErrorOutline,
                   contentDescription = null,
-                  tint = Color(0xFFF87171),
+                  tint = redAccent,
                   modifier = Modifier.size(18.dp)
                 )
                 Column(modifier = Modifier.weight(1f)) {
                   Text(
                     text = song.title,
                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                    color = Color.White,
+                    color = primaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                   )
                   Text(
                     text = "${song.artist} · ${stringResource(id = R.string.library_cleaner_missing_label)}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFFF87171).copy(alpha = 0.90f),
+                    color = redAccent.copy(alpha = 0.90f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                   )
@@ -278,21 +298,21 @@ fun LibraryCleanerSheet(
                 Icon(
                   imageVector = Icons.Rounded.ContentCopy,
                   contentDescription = null,
-                  tint = Color(0xFFFBBF24),
+                  tint = amberAccent,
                   modifier = Modifier.size(18.dp)
                 )
                 Column(modifier = Modifier.weight(1f)) {
                   Text(
                     text = song.title,
                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                    color = Color.White,
+                    color = primaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                   )
                   Text(
                     text = "${song.artist} · ${stringResource(id = R.string.library_cleaner_duplicates_label)}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFFFBBF24).copy(alpha = 0.90f),
+                    color = amberAccent.copy(alpha = 0.90f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                   )
@@ -308,6 +328,7 @@ fun LibraryCleanerSheet(
           report.duplicateTracks.size,
           report.missingFileTracks.size
         )
+        val onAccentText = if (accentColor.luminance() > 0.55f) Color(0xFF07101C) else Color.White
         Button(
           onClick = {
             if (report.hasIssues) {
@@ -318,8 +339,14 @@ fun LibraryCleanerSheet(
             }
           },
           colors = ButtonDefaults.buttonColors(
-            containerColor = if (report.hasIssues) accentColor else Color.White.copy(alpha = 0.14f),
-            contentColor = if (report.hasIssues) Color(0xFF07101C) else Color.White
+            containerColor = if (report.hasIssues) {
+              accentColor
+            } else if (isDark) {
+              Color.White.copy(alpha = 0.14f)
+            } else {
+              MaterialTheme.colorScheme.surfaceVariant
+            },
+            contentColor = if (report.hasIssues) onAccentText else primaryText
           ),
           shape = RoundedCornerShape(16.dp),
           modifier = Modifier
@@ -355,12 +382,15 @@ private fun CleanerStatTile(
   value: String,
   label: String,
   accent: Color,
+  isDark: Boolean,
   modifier: Modifier = Modifier
 ) {
+  val primaryText = if (isDark) Color.White else MaterialTheme.colorScheme.onSurface
+  val secondaryText = if (isDark) Color.White.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurfaceVariant
   Surface(
     shape = RoundedCornerShape(18.dp),
-    color = accent.copy(alpha = 0.12f),
-    border = BorderStroke(1.dp, accent.copy(alpha = 0.42f)),
+    color = accent.copy(alpha = if (isDark) 0.12f else 0.09f),
+    border = BorderStroke(1.dp, accent.copy(alpha = if (isDark) 0.42f else 0.30f)),
     modifier = modifier
   ) {
     Column(
@@ -382,13 +412,13 @@ private fun CleanerStatTile(
           fontWeight = FontWeight.ExtraBold,
           fontSize = 17.sp
         ),
-        color = Color.White,
+        color = primaryText,
         maxLines = 1
       )
       Text(
         text = label,
         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
-        color = Color.White.copy(alpha = 0.72f),
+        color = secondaryText,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis
       )

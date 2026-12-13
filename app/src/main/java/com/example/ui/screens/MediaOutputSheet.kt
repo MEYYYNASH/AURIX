@@ -5,9 +5,7 @@ import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -55,8 +53,28 @@ fun MediaOutputSheet(
 ) {
   val context = LocalContext.current
   val surfaceColor = MaterialTheme.colorScheme.surface
-  val isDark = surfaceColor.luminance() < 0.5f || isSystemInDarkTheme()
+  val bgColor = MaterialTheme.colorScheme.background
+  val isDark = surfaceColor.luminance() < 0.5f
+  val isAmoled = isDark && bgColor == Color.Black
   val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+
+  val sheetFill = when {
+    isAmoled -> Color(0xFF070A12)
+    isDark -> Color(0xFF0B101B)
+    else -> surfaceColor.copy(alpha = 0.98f)
+  }
+  val primaryText = if (isDark) Color.White else MaterialTheme.colorScheme.onSurface
+  val secondaryText = if (isDark) Color.White.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurfaceVariant
+  val cardBg = if (isDark) Color.White.copy(alpha = 0.07f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.50f)
+  val cardBorder = if (isDark) Color.White.copy(alpha = 0.14f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+  val topBorderBrush = Brush.verticalGradient(
+    if (isDark) {
+      listOf(Color.White.copy(alpha = 0.25f), Color.White.copy(alpha = 0.05f))
+    } else {
+      listOf(Color.White.copy(alpha = 0.95f), Color.Black.copy(alpha = 0.08f))
+    }
+  )
+  val onAccentText = if (accentColor.luminance() > 0.55f) Color(0xFF07101C) else Color.White
 
   LaunchedEffect(Unit) {
     AudioOutputRouter.forceRefresh(context)
@@ -104,8 +122,8 @@ fun MediaOutputSheet(
     sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     shape = sheetShape,
     containerColor = Color.Transparent,
-    contentColor = Color.White,
-    scrimColor = Color.Black.copy(alpha = 0.62f),
+    contentColor = primaryText,
+    scrimColor = Color.Black.copy(alpha = if (isDark) 0.62f else 0.42f),
     tonalElevation = 0.dp,
     dragHandle = null
   ) {
@@ -113,20 +131,14 @@ fun MediaOutputSheet(
       modifier = Modifier
         .fillMaxWidth()
         .clip(sheetShape)
-        .background(if (isDark) Color(0xFF0B101B) else Color(0xFF101726))
+        .background(sheetFill)
         .background(
           Brush.radialGradient(
-            colors = listOf(accentColor.copy(alpha = 0.22f), Color.Transparent),
+            colors = listOf(accentColor.copy(alpha = if (isDark) 0.22f else 0.10f), Color.Transparent),
             radius = 750f
           )
         )
-        .border(
-          1.dp,
-          Brush.verticalGradient(
-            listOf(Color.White.copy(alpha = 0.25f), Color.White.copy(alpha = 0.05f))
-          ),
-          sheetShape
-        )
+        .border(1.dp, topBorderBrush, sheetShape)
         .testTag("media_output_sheet")
     ) {
       Column(
@@ -144,7 +156,7 @@ fun MediaOutputSheet(
             .width(38.dp)
             .height(4.dp)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.32f))
+            .background(secondaryText.copy(alpha = 0.42f))
         )
 
         // Header
@@ -160,12 +172,12 @@ fun MediaOutputSheet(
                 fontSize = 19.sp,
                 fontWeight = FontWeight.ExtraBold
               ),
-              color = Color.White
+              color = primaryText
             )
             Text(
               text = stringResource(id = R.string.media_output_subtitle),
               style = MaterialTheme.typography.bodySmall,
-              color = Color.White.copy(alpha = 0.72f)
+              color = secondaryText
             )
           }
           IconButton(
@@ -177,7 +189,7 @@ fun MediaOutputSheet(
             Icon(
               imageVector = Icons.Rounded.Close,
               contentDescription = stringResource(id = R.string.cd_close_sheet),
-              tint = Color.White.copy(alpha = 0.82f)
+              tint = secondaryText
             )
           }
         }
@@ -185,8 +197,8 @@ fun MediaOutputSheet(
         // Active Output Hero Card
         Surface(
           shape = RoundedCornerShape(22.dp),
-          color = accentColor.copy(alpha = 0.16f),
-          border = BorderStroke(1.2.dp, accentColor.copy(alpha = 0.65f)),
+          color = accentColor.copy(alpha = if (isDark) 0.16f else 0.10f),
+          border = BorderStroke(1.2.dp, accentColor.copy(alpha = if (isDark) 0.65f else 0.42f)),
           modifier = Modifier.fillMaxWidth()
         ) {
           Row(
@@ -198,15 +210,15 @@ fun MediaOutputSheet(
           ) {
             Surface(
               shape = CircleShape,
-              color = accentColor.copy(alpha = 0.25f),
-              border = BorderStroke(1.dp, accentColor.copy(alpha = 0.75f)),
+              color = accentColor.copy(alpha = if (isDark) 0.25f else 0.18f),
+              border = BorderStroke(1.dp, accentColor.copy(alpha = if (isDark) 0.75f else 0.45f)),
               modifier = Modifier.size(48.dp)
             ) {
               Box(contentAlignment = Alignment.Center) {
                 Icon(
                   imageVector = routeIcon,
                   contentDescription = null,
-                  tint = Color.White,
+                  tint = if (isDark) Color.White else accentColor,
                   modifier = Modifier.size(24.dp)
                 )
               }
@@ -223,14 +235,14 @@ fun MediaOutputSheet(
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = 16.sp
                   ),
-                  color = Color.White,
+                  color = primaryText,
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis,
                   modifier = Modifier.weight(1f, fill = false)
                 )
                 Surface(
                   shape = CircleShape,
-                  color = accentColor.copy(alpha = 0.32f),
+                  color = if (isDark) accentColor.copy(alpha = 0.32f) else accentColor,
                   border = BorderStroke(1.dp, accentColor.copy(alpha = 0.85f))
                 ) {
                   Text(
@@ -239,7 +251,7 @@ fun MediaOutputSheet(
                       fontSize = 10.sp,
                       fontWeight = FontWeight.ExtraBold
                     ),
-                    color = Color.White,
+                    color = if (isDark) Color.White else onAccentText,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                   )
                 }
@@ -248,7 +260,7 @@ fun MediaOutputSheet(
               Text(
                 text = "$routeSubtitle · ${stringResource(id = R.string.media_output_auto_eq_pill, presetDisplayName(activePresetForRoute))}",
                 style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.82f),
+                color = secondaryText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
               )
@@ -297,10 +309,14 @@ fun MediaOutputSheet(
                 AudioOutputRouter.launchSystemMediaOutputSwitcher(context)
               },
               shape = RoundedCornerShape(18.dp),
-              color = if (device.isActive) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.06f),
+              color = if (device.isActive) {
+                if (isDark) Color.White.copy(alpha = 0.14f) else accentColor.copy(alpha = 0.08f)
+              } else {
+                cardBg
+              },
               border = BorderStroke(
                 1.dp,
-                if (device.isActive) accentColor.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.12f)
+                if (device.isActive) accentColor.copy(alpha = 0.55f) else cardBorder
               ),
               modifier = Modifier
                 .fillMaxWidth()
@@ -317,7 +333,7 @@ fun MediaOutputSheet(
                 Icon(
                   imageVector = devIcon,
                   contentDescription = null,
-                  tint = if (device.isActive) accentColor else Color.White.copy(alpha = 0.72f),
+                  tint = if (device.isActive) accentColor else secondaryText,
                   modifier = Modifier.size(22.dp)
                 )
                 Column(modifier = Modifier.weight(1f)) {
@@ -326,14 +342,14 @@ fun MediaOutputSheet(
                     style = MaterialTheme.typography.bodyMedium.copy(
                       fontWeight = if (device.isActive) FontWeight.Bold else FontWeight.Medium
                     ),
-                    color = Color.White,
+                    color = primaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                   )
                   Text(
                     text = device.typeSubtitle,
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.65f),
+                    color = secondaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                   )
@@ -341,7 +357,7 @@ fun MediaOutputSheet(
                 Icon(
                   imageVector = if (device.isActive) Icons.Rounded.CheckCircle else Icons.Rounded.SwapHoriz,
                   contentDescription = null,
-                  tint = if (device.isActive) accentColor else Color.White.copy(alpha = 0.50f),
+                  tint = if (device.isActive) accentColor else secondaryText.copy(alpha = 0.7f),
                   modifier = Modifier.size(20.dp)
                 )
               }
@@ -352,8 +368,8 @@ fun MediaOutputSheet(
         // Per-Device Quick Auto-EQ Strip
         Surface(
           shape = RoundedCornerShape(18.dp),
-          color = Color.White.copy(alpha = 0.07f),
-          border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+          color = cardBg,
+          border = BorderStroke(1.dp, cardBorder),
           modifier = Modifier.fillMaxWidth()
         ) {
           Column(
@@ -371,12 +387,12 @@ fun MediaOutputSheet(
                 Text(
                   text = stringResource(id = R.string.audio_pro_auto_bt_title),
                   style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                  color = Color.White
+                  color = primaryText
                 )
                 Text(
                   text = stringResource(id = R.string.audio_pro_auto_bt_sub),
                   style = MaterialTheme.typography.labelSmall,
-                  color = Color.White.copy(alpha = 0.68f)
+                  color = secondaryText
                 )
               }
               Switch(
@@ -397,10 +413,14 @@ fun MediaOutputSheet(
                 Surface(
                   onClick = { onSelectRoutePreset(outputInfo.route, preset) },
                   shape = CircleShape,
-                  color = if (selected) accentColor.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.08f),
+                  color = if (selected) {
+                    accentColor.copy(alpha = if (isDark) 0.28f else 0.16f)
+                  } else {
+                    if (isDark) Color.White.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surface
+                  },
                   border = BorderStroke(
                     1.dp,
-                    if (selected) accentColor else Color.White.copy(alpha = 0.16f)
+                    if (selected) accentColor else cardBorder
                   )
                 ) {
                   Text(
@@ -408,7 +428,7 @@ fun MediaOutputSheet(
                     style = MaterialTheme.typography.labelMedium.copy(
                       fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                     ),
-                    color = Color.White,
+                    color = if (selected && !isDark) accentColor else primaryText,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                   )
                 }
@@ -420,8 +440,8 @@ fun MediaOutputSheet(
         // Smart Playback & Floating Mini Lyrics Automation Card
         Surface(
           shape = RoundedCornerShape(18.dp),
-          color = Color.White.copy(alpha = 0.07f),
-          border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+          color = cardBg,
+          border = BorderStroke(1.dp, cardBorder),
           modifier = Modifier.fillMaxWidth()
         ) {
           Column(
@@ -450,12 +470,12 @@ fun MediaOutputSheet(
                   Text(
                     text = stringResource(id = R.string.media_output_auto_play_title),
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                    color = Color.White
+                    color = primaryText
                   )
                   Text(
                     text = stringResource(id = R.string.media_output_auto_play_sub),
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.68f)
+                    color = secondaryText
                   )
                 }
               }
@@ -466,7 +486,7 @@ fun MediaOutputSheet(
               )
             }
 
-            HorizontalDivider(color = Color.White.copy(alpha = 0.09f))
+            HorizontalDivider(color = cardBorder)
 
             Row(
               modifier = Modifier.fillMaxWidth(),
@@ -488,12 +508,12 @@ fun MediaOutputSheet(
                   Text(
                     text = stringResource(id = R.string.floating_lyrics_pip_title),
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                    color = Color.White
+                    color = primaryText
                   )
                   Text(
                     text = stringResource(id = R.string.floating_lyrics_pip_sub),
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.68f)
+                    color = secondaryText
                   )
                 }
               }
@@ -517,7 +537,7 @@ fun MediaOutputSheet(
             },
             colors = ButtonDefaults.buttonColors(
               containerColor = accentColor,
-              contentColor = Color(0xFF07101C)
+              contentColor = onAccentText
             ),
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier
@@ -549,8 +569,8 @@ fun MediaOutputSheet(
                 )
               }
             },
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+            border = BorderStroke(1.dp, if (isDark) Color.White.copy(alpha = 0.25f) else cardBorder),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = primaryText),
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier
               .defaultMinSize(minHeight = 48.dp)
@@ -568,8 +588,8 @@ fun MediaOutputSheet(
               onDismiss()
               onOpenEqualizer()
             },
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+            border = BorderStroke(1.dp, if (isDark) Color.White.copy(alpha = 0.25f) else cardBorder),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = primaryText),
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier
               .defaultMinSize(minHeight = 48.dp)

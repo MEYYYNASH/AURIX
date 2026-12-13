@@ -239,6 +239,18 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
     SharingStarted.Eagerly,
     com.example.ui.theme.KhmerLyricsFont.DEFAULT_ID
   )
+  val lyricsKhmerTranslationEnabled: StateFlow<Boolean> = prefsManager.lyricsKhmerTranslationEnabled.stateIn(
+    viewModelScope,
+    SharingStarted.Eagerly,
+    false
+  )
+  private val khmerLyricsTranslator: com.example.data.KhmerLyricsTranslatorRepository =
+    com.example.data.PlaceholderKhmerLyricsTranslator()
+  private val khmerTranslationCache =
+    java.util.concurrent.ConcurrentHashMap<String, com.example.data.KhmerTranslationBatchResult>()
+  private val _lyricsKhmerTranslationState = MutableStateFlow(LyricsKhmerTranslationState())
+  val lyricsKhmerTranslationState: StateFlow<LyricsKhmerTranslationState> =
+    _lyricsKhmerTranslationState.asStateFlow()
   val playerSkin: StateFlow<String> = prefsManager.playerSkin.stateIn(
     viewModelScope,
     SharingStarted.Eagerly,
@@ -1732,6 +1744,64 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
             refreshWidgetsNow = true
           )
         }
+      }
+    }
+    viewModelScope.launch {
+      combine(lyricsKhmerTranslationEnabled, _lyrics, currentSong) { enabled, lyricsRes, song ->
+        Triple(enabled, lyricsRes, song)
+      }.collectLatest { (enabled, lyricsRes, song) ->
+        if (!enabled) {
+          _lyricsKhmerTranslationState.value = LyricsKhmerTranslationState(enabled = false)
+          return@collectLatest
+        }
+        val rawText = lyricsRes?.rawLrc?.takeIf { it.isNotBlank() }
+          ?: lyricsRes?.plain?.takeIf { it.isNotBlank() }
+        if (rawText.isNullOrBlank()) {
+          _lyricsKhmerTranslationState.value = LyricsKhmerTranslationState(
+            enabled = true,
+            isLoading = false,
+            showFirebaseNotice = khmerLyricsTranslator.requiresFirebaseAiNotice
+          )
+          return@collectLatest
+        }
+        val cacheKey = "${song?.id.orEmpty()}|${rawText.hashCode()}"
+        val cached = khmerTranslationCache[cacheKey]
+        if (cached != null) {
+          _lyricsKhmerTranslationState.value = LyricsKhmerTranslationState(
+            enabled = true,
+            isLoading = false,
+            translationsByLineIndex = cached.translationsByLineIndex,
+            showFirebaseNotice = cached.isPlaceholder && cached.translatedCount > 0,
+            allLinesAlreadyKhmer = cached.translatedCount == 0 && cached.alreadyKhmerCount > 0
+          )
+          return@collectLatest
+        }
+        _lyricsKhmerTranslationState.value = LyricsKhmerTranslationState(
+          enabled = true,
+          isLoading = true,
+          showFirebaseNotice = khmerLyricsTranslator.requiresFirebaseAiNotice
+        )
+        val parsed = com.example.lyrics.LrcParser.parse(rawText)
+        val lineTexts = parsed.lines.map { it.text }
+        val result = runCatching {
+          khmerLyricsTranslator.translateLinesToKhmer(
+            songTitle = song?.title.orEmpty(),
+            artist = song?.artist.orEmpty(),
+            lines = lineTexts
+          )
+        }.getOrElse {
+          com.example.data.KhmerTranslationBatchResult(
+            isPlaceholder = khmerLyricsTranslator.requiresFirebaseAiNotice
+          )
+        }
+        khmerTranslationCache[cacheKey] = result
+        _lyricsKhmerTranslationState.value = LyricsKhmerTranslationState(
+          enabled = true,
+          isLoading = false,
+          translationsByLineIndex = result.translationsByLineIndex,
+          showFirebaseNotice = result.isPlaceholder && result.translatedCount > 0,
+          allLinesAlreadyKhmer = result.translatedCount == 0 && result.alreadyKhmerCount > 0
+        )
       }
     }
     viewModelScope.launch {
@@ -6519,6 +6589,16 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
     }
   }
 
+  fun setLyricsKhmerTranslationEnabled(enabled: Boolean) {
+    viewModelScope.launch {
+      prefsManager.setLyricsKhmerTranslationEnabled(enabled)
+    }
+  }
+
+  fun toggleLyricsKhmerTranslation() {
+    setLyricsKhmerTranslationEnabled(!lyricsKhmerTranslationEnabled.value)
+  }
+
   override fun onCleared() {
     val flush = playSessionTracker.clearSession()
     if (flush != null) {
@@ -6534,6 +6614,14 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
     runCatching { controllerFuture?.let { MediaController.releaseFuture(it) } }
   }
 }
+
+data class LyricsKhmerTranslationState(
+  val enabled: Boolean = false,
+  val isLoading: Boolean = false,
+  val translationsByLineIndex: Map<Int, String> = emptyMap(),
+  val showFirebaseNotice: Boolean = false,
+  val allLinesAlreadyKhmer: Boolean = false
+)
 
 data class AbLoopState(
   val songId: String? = null,

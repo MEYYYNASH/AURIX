@@ -43,6 +43,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -149,6 +150,8 @@ fun SettingsScreen(
   onSelectLyricsAnimApp: (com.example.lyrics.LyricsAnimationStyle) -> Unit = {},
   onSelectLyricsAnimWidget: (com.example.lyrics.LyricsAnimationStyle) -> Unit = {},
   onSelectKhmerLyricsFont: (com.example.ui.theme.KhmerLyricsFont) -> Unit = {},
+  lyricsKhmerTranslationEnabled: Boolean = false,
+  onLyricsKhmerTranslationChanged: (Boolean) -> Unit = {},
   developerModeUnlocked: Boolean = false,
   developerModeEnabled: Boolean = false,
   customLyricsList: List<com.example.data.CustomLyricsEntity> = emptyList(),
@@ -1796,6 +1799,40 @@ fun SettingsScreen(
 
           HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
 
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .clickable { onLyricsKhmerTranslationChanged(!lyricsKhmerTranslationEnabled) }
+              .padding(horizontal = 18.dp, vertical = 14.dp)
+              .testTag("settings_khmer_lyrics_translation_row"),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Column(
+              modifier = Modifier.weight(1f),
+              verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+              Text(
+                text = stringResource(id = R.string.settings_khmer_lyrics_translation_title),
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface
+              )
+              Text(
+                text = stringResource(id = R.string.settings_khmer_lyrics_translation_sub),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+              )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Switch(
+              checked = lyricsKhmerTranslationEnabled,
+              onCheckedChange = onLyricsKhmerTranslationChanged,
+              modifier = Modifier.testTag("settings_khmer_lyrics_translation_switch")
+            )
+          }
+
+          HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+
           // Khmer Lyrics Font Picker (Kantumruy Pro, Koulen, Noto Sans Khmer) + Dangrek Title Font
           KhmerLyricsFontSelectorCard(
             selectedFont = khmerLyricsFont,
@@ -2431,12 +2468,21 @@ fun AppUpdateReleaseCard(
     }
   }
 
-  val baseTitleColor = Color(0xFFF4F2FB)
-  val mutedGlassText = Color(0xFF8F8AA6)
+  val isDark = darkTheme
+  val baseTitleColor = if (isDark) Color(0xFFF4F2FB) else MaterialTheme.colorScheme.onSurface
+  val mutedGlassText = if (isDark) Color(0xFF8F8AA6) else MaterialTheme.colorScheme.onSurfaceVariant
   val violetAccent = MaterialTheme.colorScheme.primary
-  val lightVioletAccent = lerp(violetAccent, Color.White, 0.32f)
+  val lightVioletAccent = if (isDark) lerp(violetAccent, Color.White, 0.32f) else violetAccent
   val secondaryGlowAccent = lerp(violetAccent, Color(0xFFD946EF), 0.28f)
-  val shineAccentColor = lerp(violetAccent, Color.White, if (darkTheme) 0.55f else 0.45f)
+  val shineAccentColor = if (isDark) lerp(violetAccent, Color.White, 0.55f) else violetAccent
+  val cardBg = if (isDark) Color(0xFF0A0810) else MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
+  val innerPanelBg = if (isDark) Color(0xFF120E1D).copy(alpha = 0.84f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f)
+  val innerBorderColor = if (isDark) Color.White.copy(alpha = 0.08f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+  val greenStatus = if (isDark) AccentGreen else Color(0xFF15803D)
+  val amberStatus = if (isDark) AccentAmber else Color(0xFFD97706)
+  val errorStatus = if (isDark) Color(0xFFFB7185) else MaterialTheme.colorScheme.error
+  val emeraldStatus = if (isDark) Color(0xFF10B981) else Color(0xFF059669)
+  val blueStatus = if (isDark) Color(0xFF3B82F6) else Color(0xFF2563EB)
   val titleBrush = remember(shinePhase, baseTitleColor, shineAccentColor, reducedMotion) {
     if (reducedMotion) {
       null
@@ -2465,17 +2511,17 @@ fun AppUpdateReleaseCard(
 
   // Pulsing status pill configuration
   val (pillLabelRes, pillColor) = when (updateUiState.stage) {
-    UpdateStage.Idle, UpdateStage.UpToDate -> R.string.settings_status_pill_up_to_date to AccentGreen
+    UpdateStage.Idle, UpdateStage.UpToDate -> R.string.settings_status_pill_up_to_date to greenStatus
     UpdateStage.Checking -> R.string.settings_status_pill_checking to lightVioletAccent
-    UpdateStage.Available -> R.string.settings_status_pill_available to AccentAmber
+    UpdateStage.Available -> R.string.settings_status_pill_available to amberStatus
     UpdateStage.Downloading -> if (updateUiState.isPaused) {
-      R.string.settings_status_pill_available to AccentAmber
+      R.string.settings_status_pill_available to amberStatus
     } else {
-      R.string.settings_status_pill_downloading to Color(0xFF3B82F6)
+      R.string.settings_status_pill_downloading to blueStatus
     }
-    UpdateStage.Verifying, UpdateStage.Installing -> R.string.settings_status_pill_installing to Color(0xFF10B981)
-    UpdateStage.Done -> R.string.settings_status_pill_updated to AccentGreen
-    UpdateStage.Error -> R.string.settings_status_pill_failed to MaterialTheme.colorScheme.error
+    UpdateStage.Verifying, UpdateStage.Installing -> R.string.settings_status_pill_installing to emeraldStatus
+    UpdateStage.Done -> R.string.settings_status_pill_updated to greenStatus
+    UpdateStage.Error -> R.string.settings_status_pill_failed to errorStatus
   }
 
   val pulseTransition = rememberInfiniteTransition(label = "status_pill_dot")
@@ -2495,12 +2541,20 @@ fun AppUpdateReleaseCard(
 
   val cardShape = RoundedCornerShape(28.dp)
   val cardBorderBrush = Brush.linearGradient(
-    colors = listOf(
-      Color.White.copy(alpha = 0.16f),
-      violetAccent.copy(alpha = 0.36f),
-      lightVioletAccent.copy(alpha = 0.18f),
-      Color.White.copy(alpha = 0.08f)
-    )
+    colors = if (isDark) {
+      listOf(
+        Color.White.copy(alpha = 0.16f),
+        violetAccent.copy(alpha = 0.36f),
+        lightVioletAccent.copy(alpha = 0.18f),
+        Color.White.copy(alpha = 0.08f)
+      )
+    } else {
+      listOf(
+        Color.White.copy(alpha = 0.96f),
+        violetAccent.copy(alpha = 0.26f),
+        Color.Black.copy(alpha = 0.08f)
+      )
+    }
   )
   val rawReleaseDate = updateUiState.latestRelease?.releaseDate?.ifBlank { updateUiState.installedReleaseDate }
     ?: updateUiState.installedReleaseDate
@@ -2510,10 +2564,10 @@ fun AppUpdateReleaseCard(
     formatUpdateReleaseDate(rawReleaseDate, displayTimestampMs)
   }
   val stageStatusColor = when (updateUiState.stage) {
-    UpdateStage.Error -> Color(0xFFFB7185)
-    UpdateStage.UpToDate, UpdateStage.Done -> AccentGreen
-    UpdateStage.Available -> if (isMandatory) Color(0xFFFB7185) else AccentAmber
-    UpdateStage.Installing, UpdateStage.Verifying -> Color(0xFF10B981)
+    UpdateStage.Error -> errorStatus
+    UpdateStage.UpToDate, UpdateStage.Done -> greenStatus
+    UpdateStage.Available -> if (isMandatory) errorStatus else amberStatus
+    UpdateStage.Installing, UpdateStage.Verifying -> emeraldStatus
     else -> lightVioletAccent
   }
 
@@ -2521,17 +2575,17 @@ fun AppUpdateReleaseCard(
     modifier = modifier
       .fillMaxWidth()
       .shadow(
-        elevation = 18.dp,
+        elevation = if (isDark) 18.dp else 10.dp,
         shape = cardShape,
-        ambientColor = violetAccent.copy(alpha = 0.24f),
-        spotColor = secondaryGlowAccent.copy(alpha = 0.22f)
+        ambientColor = violetAccent.copy(alpha = if (isDark) 0.24f else 0.14f),
+        spotColor = secondaryGlowAccent.copy(alpha = if (isDark) 0.22f else 0.12f)
       )
       .clip(cardShape)
-      .background(Color(0xFF0A0810))
+      .background(cardBg)
       .drawBehind {
         drawCircle(
           brush = Brush.radialGradient(
-            colors = listOf(violetAccent.copy(alpha = 0.22f), Color.Transparent),
+            colors = listOf(violetAccent.copy(alpha = if (isDark) 0.22f else 0.10f), Color.Transparent),
             center = Offset(size.width * 0.14f, size.height * 0.12f),
             radius = size.maxDimension * 0.65f
           ),
@@ -2540,7 +2594,7 @@ fun AppUpdateReleaseCard(
         )
         drawCircle(
           brush = Brush.radialGradient(
-            colors = listOf(secondaryGlowAccent.copy(alpha = 0.14f), Color.Transparent),
+            colors = listOf(secondaryGlowAccent.copy(alpha = if (isDark) 0.14f else 0.06f), Color.Transparent),
             center = Offset(size.width * 0.90f, size.height * 0.85f),
             radius = size.maxDimension * 0.58f
           ),
@@ -2650,11 +2704,11 @@ fun AppUpdateReleaseCard(
         }
       }
 
-      // Dark Inner Panel: large gradient installed version + code chip, two tiles, shield status row
+      // Inner Panel: large gradient installed version + code chip, two tiles, shield status row
       Surface(
         shape = RoundedCornerShape(22.dp),
-        color = Color(0xFF120E1D).copy(alpha = 0.84f),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+        color = innerPanelBg,
+        border = androidx.compose.foundation.BorderStroke(1.dp, innerBorderColor),
         modifier = Modifier.fillMaxWidth()
       ) {
         Column(
@@ -2679,7 +2733,11 @@ fun AppUpdateReleaseCard(
                   fontSize = 28.sp,
                   lineHeight = 34.sp,
                   brush = Brush.linearGradient(
-                    colors = listOf(baseTitleColor, lightVioletAccent, violetAccent)
+                    colors = if (isDark) {
+                      listOf(baseTitleColor, lightVioletAccent, violetAccent)
+                    } else {
+                      listOf(baseTitleColor, violetAccent)
+                    }
                   )
                 ),
                 maxLines = 1,
@@ -2687,10 +2745,10 @@ fun AppUpdateReleaseCard(
               )
               Surface(
                 shape = RoundedCornerShape(999.dp),
-                color = violetAccent.copy(alpha = 0.16f),
+                color = violetAccent.copy(alpha = if (isDark) 0.16f else 0.12f),
                 border = androidx.compose.foundation.BorderStroke(
                   1.dp,
-                  lightVioletAccent.copy(alpha = 0.28f)
+                  lightVioletAccent.copy(alpha = if (isDark) 0.28f else 0.32f)
                 )
               ) {
                 Text(
@@ -2718,6 +2776,7 @@ fun AppUpdateReleaseCard(
                 ?: stringResource(id = R.string.settings_not_checked),
               mutedColor = mutedGlassText,
               textColor = baseTitleColor,
+              darkTheme = isDark,
               modifier = Modifier.weight(1f)
             )
             UpdateGlassInfoTile(
@@ -2725,6 +2784,7 @@ fun AppUpdateReleaseCard(
               value = formattedReleaseDate,
               mutedColor = mutedGlassText,
               textColor = baseTitleColor,
+              darkTheme = isDark,
               modifier = Modifier.weight(1f)
             )
           }
@@ -2771,15 +2831,17 @@ fun AppUpdateReleaseCard(
             shape = RoundedCornerShape(14.dp),
             color = if (updateUiState.stage == UpdateStage.Error) {
               stageStatusColor.copy(alpha = 0.12f)
-            } else {
+            } else if (isDark) {
               Color.White.copy(alpha = 0.04f)
+            } else {
+              MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
             },
             border = androidx.compose.foundation.BorderStroke(
               1.dp,
               if (updateUiState.stage == UpdateStage.Error) {
                 stageStatusColor.copy(alpha = 0.30f)
               } else {
-                Color.White.copy(alpha = 0.08f)
+                innerBorderColor
               }
             ),
             modifier = Modifier.fillMaxWidth()
@@ -2945,14 +3007,15 @@ fun AppUpdateReleaseCard(
             }
           }
 
+          val progressTrackColor = if (isDark) Color.White.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surfaceVariant
           if (updateUiState.stage == UpdateStage.Installing || updateUiState.stage == UpdateStage.Verifying) {
             LinearProgressIndicator(
               modifier = Modifier
                 .fillMaxWidth()
                 .height(7.dp)
                 .clip(RoundedCornerShape(999.dp)),
-              color = Color(0xFF10B981),
-              trackColor = Color.White.copy(alpha = 0.08f)
+              color = emeraldStatus,
+              trackColor = progressTrackColor
             )
           } else {
             LinearProgressIndicator(
@@ -2961,8 +3024,8 @@ fun AppUpdateReleaseCard(
                 .fillMaxWidth()
                 .height(7.dp)
                 .clip(RoundedCornerShape(999.dp)),
-              color = if (isPausedPartial) AccentAmber else violetAccent,
-              trackColor = Color.White.copy(alpha = 0.08f)
+              color = if (isPausedPartial) amberStatus else violetAccent,
+              trackColor = progressTrackColor
             )
           }
 
@@ -3114,19 +3177,28 @@ fun AppUpdateReleaseCard(
           .clip(RoundedCornerShape(18.dp))
           .background(
             brush = if (checkEnabled) {
-              Brush.horizontalGradient(colors = listOf(violetAccent, lightVioletAccent))
-            } else {
+              Brush.horizontalGradient(
+                colors = listOf(violetAccent, lerp(violetAccent, Color.White, 0.22f))
+              )
+            } else if (isDark) {
               Brush.horizontalGradient(
                 colors = listOf(
                   Color.White.copy(alpha = 0.08f),
                   Color.White.copy(alpha = 0.06f)
                 )
               )
+            } else {
+              Brush.horizontalGradient(
+                colors = listOf(
+                  MaterialTheme.colorScheme.surfaceVariant,
+                  MaterialTheme.colorScheme.surfaceVariant
+                )
+              )
             }
           )
           .border(
             width = 1.dp,
-            color = if (checkEnabled) Color.White.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.08f),
+            color = if (checkEnabled) Color.White.copy(alpha = 0.20f) else innerBorderColor,
             shape = RoundedCornerShape(18.dp)
           )
           .clickable(enabled = checkEnabled) { if (!isChecking) onCheckUpdate() }
@@ -3208,12 +3280,16 @@ private fun UpdateGlassInfoTile(
   value: String,
   mutedColor: Color,
   textColor: Color,
+  darkTheme: Boolean = true,
   modifier: Modifier = Modifier
 ) {
   Surface(
     shape = RoundedCornerShape(16.dp),
-    color = Color.White.copy(alpha = 0.04f),
-    border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+    color = if (darkTheme) Color.White.copy(alpha = 0.04f) else MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
+    border = androidx.compose.foundation.BorderStroke(
+      1.dp,
+      if (darkTheme) Color.White.copy(alpha = 0.08f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+    ),
     modifier = modifier
   ) {
     Column(
@@ -3247,9 +3323,21 @@ private fun GlassActionPill(
   modifier: Modifier = Modifier,
   onClick: () -> Unit
 ) {
-  val bg = Color.White.copy(alpha = if (enabled) 0.06f else 0.03f)
-  val borderColor = Color.White.copy(alpha = if (enabled) 0.08f else 0.05f)
-  val contentColor = if (enabled) Color(0xFFF4F2FB) else Color(0xFF8F8AA6).copy(alpha = 0.6f)
+  val bg = if (darkTheme) {
+    Color.White.copy(alpha = if (enabled) 0.06f else 0.03f)
+  } else {
+    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (enabled) 0.65f else 0.35f)
+  }
+  val borderColor = if (darkTheme) {
+    Color.White.copy(alpha = if (enabled) 0.08f else 0.05f)
+  } else {
+    MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (enabled) 0.65f else 0.35f)
+  }
+  val contentColor = if (darkTheme) {
+    if (enabled) Color(0xFFF4F2FB) else Color(0xFF8F8AA6).copy(alpha = 0.6f)
+  } else {
+    if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+  }
 
   Surface(
     shape = RoundedCornerShape(16.dp),
@@ -3432,15 +3520,32 @@ private fun CustomAccentColorPickerSheet(
     )
   }
 
+  val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+  val sheetBg = if (isDark) Color(0xFF0A0810) else MaterialTheme.colorScheme.surface.copy(alpha = 0.98f)
+  val innerCardBg = if (isDark) Color(0xFF120E1D).copy(alpha = 0.90f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.50f)
+  val primaryText = if (isDark) Color(0xFFF4F2FB) else MaterialTheme.colorScheme.onSurface
+  val mutedText = if (isDark) Color(0xFF8F8AA6) else MaterialTheme.colorScheme.onSurfaceVariant
+  val subtleBg = if (isDark) Color.White.copy(alpha = 0.06f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+  val subtleBorder = if (isDark) Color.White.copy(alpha = 0.10f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+  val accentText = if (isDark) previewLightAccent else previewAccent
+
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   val sheetShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
   val borderBrush = Brush.linearGradient(
-    colors = listOf(
-      Color.White.copy(alpha = 0.18f),
-      previewAccent.copy(alpha = 0.42f),
-      previewLightAccent.copy(alpha = 0.18f),
-      Color.White.copy(alpha = 0.08f)
-    )
+    colors = if (isDark) {
+      listOf(
+        Color.White.copy(alpha = 0.18f),
+        previewAccent.copy(alpha = 0.42f),
+        previewLightAccent.copy(alpha = 0.18f),
+        Color.White.copy(alpha = 0.08f)
+      )
+    } else {
+      listOf(
+        Color.White.copy(alpha = 0.95f),
+        previewAccent.copy(alpha = 0.30f),
+        Color.Black.copy(alpha = 0.08f)
+      )
+    }
   )
 
   ModalBottomSheet(
@@ -3448,8 +3553,8 @@ private fun CustomAccentColorPickerSheet(
     sheetState = sheetState,
     shape = sheetShape,
     containerColor = Color.Transparent,
-    contentColor = Color(0xFFF4F2FB),
-    scrimColor = Color(0xFF05040A).copy(alpha = 0.74f),
+    contentColor = primaryText,
+    scrimColor = Color(0xFF05040A).copy(alpha = if (isDark) 0.74f else 0.45f),
     tonalElevation = 0.dp,
     dragHandle = null
   ) {
@@ -3457,17 +3562,17 @@ private fun CustomAccentColorPickerSheet(
       modifier = Modifier
         .fillMaxWidth()
         .shadow(
-          elevation = 24.dp,
+          elevation = if (isDark) 24.dp else 14.dp,
           shape = sheetShape,
-          ambientColor = previewAccent.copy(alpha = 0.36f),
-          spotColor = previewSecondaryGlow.copy(alpha = 0.28f)
+          ambientColor = previewAccent.copy(alpha = if (isDark) 0.36f else 0.16f),
+          spotColor = previewSecondaryGlow.copy(alpha = if (isDark) 0.28f else 0.12f)
         )
         .clip(sheetShape)
-        .background(Color(0xFF0A0810))
+        .background(sheetBg)
         .drawBehind {
           drawCircle(
             brush = Brush.radialGradient(
-              colors = listOf(previewAccent.copy(alpha = 0.26f), Color.Transparent),
+              colors = listOf(previewAccent.copy(alpha = if (isDark) 0.26f else 0.11f), Color.Transparent),
               center = Offset(size.width * 0.16f, size.height * 0.14f),
               radius = size.maxDimension * 0.65f
             ),
@@ -3476,7 +3581,7 @@ private fun CustomAccentColorPickerSheet(
           )
           drawCircle(
             brush = Brush.radialGradient(
-              colors = listOf(previewSecondaryGlow.copy(alpha = 0.16f), Color.Transparent),
+              colors = listOf(previewSecondaryGlow.copy(alpha = if (isDark) 0.16f else 0.07f), Color.Transparent),
               center = Offset(size.width * 0.88f, size.height * 0.78f),
               radius = size.maxDimension * 0.60f
             ),
@@ -3566,19 +3671,19 @@ private fun CustomAccentColorPickerSheet(
                 fontWeight = FontWeight.Bold,
                 fontSize = 20.sp
               ),
-              color = Color(0xFFF4F2FB)
+              color = primaryText
             )
             Text(
-              text = "Customize dark glass glow, buttons & highlights",
+              text = "Customize glass glow, buttons & highlights",
               style = MaterialTheme.typography.bodySmall,
-              color = previewLightAccent
+              color = accentText
             )
           }
 
           Surface(
             shape = CircleShape,
-            color = Color.White.copy(alpha = 0.06f),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
+            color = subtleBg,
+            border = androidx.compose.foundation.BorderStroke(1.dp, subtleBorder),
             modifier = Modifier
               .size(36.dp)
               .clip(CircleShape)
@@ -3588,18 +3693,18 @@ private fun CustomAccentColorPickerSheet(
               Icon(
                 imageVector = Icons.Rounded.Close,
                 contentDescription = stringResource(id = R.string.action_cancel),
-                tint = Color(0xFF8F8AA6),
+                tint = mutedText,
                 modifier = Modifier.size(18.dp)
               )
             }
           }
         }
 
-        // Live Dark Glass Accent Preview Card
+        // Live Glass Accent Preview Card
         Surface(
           shape = RoundedCornerShape(22.dp),
-          color = Color(0xFF120E1D).copy(alpha = 0.90f),
-          border = androidx.compose.foundation.BorderStroke(1.dp, previewLightAccent.copy(alpha = 0.26f)),
+          color = innerCardBg,
+          border = androidx.compose.foundation.BorderStroke(1.dp, accentText.copy(alpha = 0.28f)),
           modifier = Modifier.fillMaxWidth()
         ) {
           Row(
@@ -3640,11 +3745,15 @@ private fun CustomAccentColorPickerSheet(
               verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
               Text(
-                text = "AURIX Dark Glass Accent",
+                text = "AURIX Accent Preview",
                 style = MaterialTheme.typography.titleSmall.copy(
                   fontWeight = FontWeight.Bold,
                   brush = Brush.linearGradient(
-                    colors = listOf(Color(0xFFF4F2FB), previewLightAccent, previewAccent)
+                    colors = if (isDark) {
+                      listOf(primaryText, previewLightAccent, previewAccent)
+                    } else {
+                      listOf(primaryText, previewAccent)
+                    }
                   )
                 )
               )
@@ -3654,20 +3763,20 @@ private fun CustomAccentColorPickerSheet(
               ) {
                 Surface(
                   shape = RoundedCornerShape(999.dp),
-                  color = previewAccent.copy(alpha = 0.18f),
-                  border = androidx.compose.foundation.BorderStroke(1.dp, previewLightAccent.copy(alpha = 0.34f))
+                  color = previewAccent.copy(alpha = 0.16f),
+                  border = androidx.compose.foundation.BorderStroke(1.dp, accentText.copy(alpha = 0.34f))
                 ) {
                   Text(
                     text = computedHex,
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    color = previewLightAccent,
+                    color = accentText,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                   )
                 }
                 Text(
                   text = "Live Glow Preview",
                   style = MaterialTheme.typography.labelSmall,
-                  color = Color(0xFF8F8AA6)
+                  color = mutedText
                 )
               }
             }
@@ -3683,19 +3792,19 @@ private fun CustomAccentColorPickerSheet(
           prefix = {
             Text(
               text = "#",
-              color = previewLightAccent,
+              color = accentText,
               fontWeight = FontWeight.Bold
             )
           },
           shape = RoundedCornerShape(16.dp),
           colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = previewAccent,
-            unfocusedBorderColor = Color.White.copy(alpha = 0.12f),
-            focusedLabelColor = previewLightAccent,
-            unfocusedLabelColor = Color(0xFF8F8AA6),
-            focusedTextColor = Color(0xFFF4F2FB),
-            unfocusedTextColor = Color(0xFFF4F2FB),
-            cursorColor = previewLightAccent
+            unfocusedBorderColor = subtleBorder,
+            focusedLabelColor = accentText,
+            unfocusedLabelColor = mutedText,
+            focusedTextColor = primaryText,
+            unfocusedTextColor = primaryText,
+            cursorColor = accentText
           ),
           modifier = Modifier
             .fillMaxWidth()
@@ -3703,6 +3812,7 @@ private fun CustomAccentColorPickerSheet(
         )
 
         // Hue, Saturation, Brightness Sliders
+        val sliderInactiveTrack = if (isDark) Color.White.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
           Row(
             modifier = Modifier.fillMaxWidth(),
@@ -3711,12 +3821,12 @@ private fun CustomAccentColorPickerSheet(
             Text(
               text = "Hue",
               style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-              color = Color(0xFF8F8AA6)
+              color = mutedText
             )
             Text(
               text = "${hue.roundToInt()}°",
               style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-              color = previewLightAccent
+              color = accentText
             )
           }
           Slider(
@@ -3724,9 +3834,9 @@ private fun CustomAccentColorPickerSheet(
             onValueChange = { hue = it },
             valueRange = 0f..360f,
             colors = SliderDefaults.colors(
-              thumbColor = previewLightAccent,
+              thumbColor = accentText,
               activeTrackColor = previewAccent,
-              inactiveTrackColor = Color.White.copy(alpha = 0.12f)
+              inactiveTrackColor = sliderInactiveTrack
             ),
             modifier = Modifier.fillMaxWidth()
           )
@@ -3738,12 +3848,12 @@ private fun CustomAccentColorPickerSheet(
             Text(
               text = "Saturation",
               style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-              color = Color(0xFF8F8AA6)
+              color = mutedText
             )
             Text(
               text = "${(saturation * 100).roundToInt()}%",
               style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-              color = previewLightAccent
+              color = accentText
             )
           }
           Slider(
@@ -3751,9 +3861,9 @@ private fun CustomAccentColorPickerSheet(
             onValueChange = { saturation = it },
             valueRange = 0.15f..1f,
             colors = SliderDefaults.colors(
-              thumbColor = previewLightAccent,
+              thumbColor = accentText,
               activeTrackColor = previewAccent,
-              inactiveTrackColor = Color.White.copy(alpha = 0.12f)
+              inactiveTrackColor = sliderInactiveTrack
             ),
             modifier = Modifier.fillMaxWidth()
           )
@@ -3765,12 +3875,12 @@ private fun CustomAccentColorPickerSheet(
             Text(
               text = "Brightness",
               style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-              color = Color(0xFF8F8AA6)
+              color = mutedText
             )
             Text(
               text = "${(brightness * 100).roundToInt()}%",
               style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-              color = previewLightAccent
+              color = accentText
             )
           }
           Slider(
@@ -3778,9 +3888,9 @@ private fun CustomAccentColorPickerSheet(
             onValueChange = { brightness = it },
             valueRange = 0.35f..1f,
             colors = SliderDefaults.colors(
-              thumbColor = previewLightAccent,
+              thumbColor = accentText,
               activeTrackColor = previewAccent,
-              inactiveTrackColor = Color.White.copy(alpha = 0.12f)
+              inactiveTrackColor = sliderInactiveTrack
             ),
             modifier = Modifier.fillMaxWidth()
           )
@@ -3803,8 +3913,8 @@ private fun CustomAccentColorPickerSheet(
                     .size(30.dp)
                     .clip(CircleShape)
                     .then(
-                      if (isSelected) Modifier.border(2.dp, Color.White, CircleShape).padding(2.5.dp)
-                      else Modifier.border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+                      if (isSelected) Modifier.border(2.dp, primaryText, CircleShape).padding(2.5.dp)
+                      else Modifier.border(1.dp, subtleBorder, CircleShape)
                     )
                     .clip(CircleShape)
                     .background(swatchColor)
@@ -3822,8 +3932,8 @@ private fun CustomAccentColorPickerSheet(
         ) {
           Surface(
             shape = RoundedCornerShape(18.dp),
-            color = Color.White.copy(alpha = 0.06f),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.09f)),
+            color = subtleBg,
+            border = androidx.compose.foundation.BorderStroke(1.dp, subtleBorder),
             modifier = Modifier
               .weight(1f)
               .height(50.dp)
@@ -3834,7 +3944,7 @@ private fun CustomAccentColorPickerSheet(
               Text(
                 text = stringResource(id = R.string.action_cancel),
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = Color(0xFFF4F2FB)
+                color = primaryText
               )
             }
           }

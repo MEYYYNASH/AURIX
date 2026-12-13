@@ -1151,6 +1151,12 @@
     <string name="library_batch_remove">Remove</string>
     <string name="library_batch_queued_toast">Added %1$d tracks to play next</string>
     <string name="library_batch_pick_album_title">Add %1$d tracks to album</string>
+    <string name="lyrics_khmer_translate_pill">ខ្មែរ</string>
+    <string name="lyrics_khmer_translate_cd">Toggle inline Khmer lyrics translation</string>
+    <string name="lyrics_khmer_firebase_notice">Sample Khmer preview · Live AI translation requires Firebase</string>
+    <string name="lyrics_khmer_already_khmer_notice">Lyrics are already in Khmer</string>
+    <string name="settings_khmer_lyrics_translation_title">Inline Khmer Lyrics Translation</string>
+    <string name="settings_khmer_lyrics_translation_sub">Show synced Khmer translation directly below each lyric line</string>
     <string name="play_all_label">Play all</string>
     <string name="cancel_label">Cancel</string>
     <string name="cd_navigate_back">Navigate back</string>

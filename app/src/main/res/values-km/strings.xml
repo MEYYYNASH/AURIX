@@ -1048,6 +1048,12 @@
     <string name="library_batch_remove">លុបចេញ</string>
     <string name="library_batch_queued_toast">បានបន្ថែម %1$d បទទៅជួរចាក់បន្ទាប់</string>
     <string name="library_batch_pick_album_title">បន្ថែម %1$d បទទៅអាល់ប៊ុម</string>
+    <string name="lyrics_khmer_translate_pill">ខ្មែរ</string>
+    <string name="lyrics_khmer_translate_cd">បើក/បិទការបកប្រែទំនុកច្រៀងជាភាសាខ្មែរ</string>
+    <string name="lyrics_khmer_firebase_notice">គំរូបកប្រែខ្មែរ · ការបកប្រែ AI ផ្ទាល់ត្រូវការ Firebase</string>
+    <string name="lyrics_khmer_already_khmer_notice">ទំនុកច្រៀងជាភាសាខ្មែររួចហើយ</string>
+    <string name="settings_khmer_lyrics_translation_title">បកប្រែទំនុកច្រៀងជាភាសាខ្មែរ</string>
+    <string name="settings_khmer_lyrics_translation_sub">បង្ហាញការបកប្រែខ្មែរផ្ទាល់ក្រោមទំនុកច្រៀងនីមួយៗ</string>
     <string name="play_all_label">ចាក់ទាំងអស់</string>
     <string name="cancel_label">បោះបង់</string>
     <string name="cd_navigate_back">ត្រឡប់ក្រោយ</string>

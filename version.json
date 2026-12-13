@@ -1,13 +1,14 @@
 {
-  "versionName": "2.7.6",
-  "versionCode": 20706,
+  "versionName": "2.7.7",
+  "versionCode": 20707,
   "releaseDate": "2026-12-13",
-  "releaseTimestampMs": 1797158838000,
-  "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.7.6/AURIX-v2.7.6.apk",
-  "sha256": "b9bce5590234e62ec64e50b2132f75aa2fd8d9ae55e601adfe1c09e1a8ee6389",
+  "releaseTimestampMs": 1797161000000,
+  "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.7.7/AURIX-v2.7.7.apk",
+  "sha256": "2f41731e203e226d8a2b4ee893c0958a3b39fabe13119b61747ff474d7e6acef",
   "mandatory": false,
   "notes": [
-    "AURIX Studio Hub, Hold-to-Quick-Action Glass Dock, Dynamic Blur/Opacity Sliders, .aurix Backup, Library Power Upgrade & A-B Loop (v2.7.6): Added dynamic Liquid Glass Backdrop Blur (0\u201340dp) and Glass Opacity (5\u201380%) sliders with live preview synced across every floating bar, card, and Desktop Studio Mode; upgraded the floating bottom dock with 1:1 finger-tracked drag lens, press-hold magnification, and 380ms long-press Quick-Action menus; launched the unified AURIX Studio Hub unlocking Lyrics Sync Studio for all users alongside Lyric Cards/Clips, Cover Art Studio, re-wired Widget Studio, Recap, Insights, and EQ; added zero-permission .aurix local backup & restore; upgraded Library with Artists & Folders tabs, Multi-Select batch bar, and A\u2013Z fast scroller; added Now Playing A\u2013B Loop vocal practice mode; and introduced one-tap Performance Mode with streamlined Settings",
+    "Real-Time Inline Khmer Lyrics Translation (v2.7.7): Added inline Khmer (\u1781\u17d2\u1798\u17c2\u179a) lyrics translation rendered directly underneath every synced lyric line in lockstep with karaoke playback, live Now Playing lyric preview, and your selected Khmer lyrics font (Kantumruy Pro / Koulen / Noto Sans Khmer); added a 1-tap Khmer translate toggle pill on the Lyrics screen, a global switch in Settings > Lyrics, and smart Khmer-script detection to skip already-Khmer lines (sample preview mode active until Firebase AI Logic is enabled)",
+    "AURIX Studio Hub, Hold-to-Quick-Action Glass Dock, Dynamic Blur/Opacity Sliders, .aurix Backup, Library Power Upgrade & A-B Loop (v2.7.6): Added dynamic Liquid Glass Backdrop Blur (0\u201340dp) and Glass Opacity (5\u201380%) sliders with live preview synced across every floating bar, card, and Desktop Studio Mode; upgraded the floating bottom dock with 1:1 finger-tracked drag lens, press-hold magnification, and 380ms long-press Quick-Action menus; launched the unified AURIX Studio Hub unlocking Lyrics Sync Studio for all users alongside Lyric Cards/Clips, Cover Art Studio, re-wired Widget Studio, Recap, Insights, and EQ; added zero-permission .aurix local backup & restore; upgraded Library with a clean 2-tier header, unbroken scrollable Liquid Glass 6-tab bar (My songs, Favorites, Recent, Albums, Artists, Folders), Multi-Select batch bar, and A\u2013Z fast scroller; added Now Playing A\u2013B Loop vocal practice mode; and introduced one-tap Performance Mode with streamlined Settings",
     "True Liquid Glass Navigation & Live-Blur Mini-Player (v2.7.5): Fixed real-time optical backdrop blur so both the floating bottom navigation island and floating Mini-Player now genuinely blur live scrolling album covers and content underneath at 28dp (zero recursion, reduced smoothly in Performance Mode); upgraded both bars to iOS 26 Liquid Glass optics (18%-to-5% translucent white sheen, bright top inner specular catch-light, soft bottom bounce rim, crisp 1dp optical edge, and luminous translucent active tab lens pill); added swipe-up on Mini-Player to open Now Playing; and enriched the near-black #07060D backdrop with subtle electric purple & cyan ambient light glows",
     "Streamlined Discover Feed & Reordered Now Playing Controls (v2.7.4): Eliminated Home Discover clutter by replacing 11 collapsible accordion drawers (and duplicate Quick Access / Trending sections) with 4 clean theme-accented editorial shelves; fixed Classic Glass Now Playing control priority by promoting Output, EQ, Queue, and More into one balanced primary bar and moving niche visual toggles (Glass Blur, Beats Visualizer, Sleep, Speed, MoodFlow) into the expandable More tray",
     "30% Translucent Glass Dock, Unified Mini-Player Slide/Fade Transitions & Decluttered Home (v2.7.3): Upgraded the floating bottom navigation bar to true 30% frosted glass, matched the floating Mini-Player to the same live Haze frosted glass material with directional slide & fade enter/exit track transitions, and decluttered the Home header by removing duplicate Search and inline theme banners while syncing header accents to the active theme",
@@ -32,5 +33,5 @@
     "Proportional Widget Lyrics & Reliable Release Verification (v2.1.6): Calibrated Home Screen Lyrics widget text sizes and launcher column widths for balanced 1:1 proportions across Small, Wide, and Large widgets (plus live preview); fixed OTA release APK SHA-256 verification against GitHub Release checksum assets",
     "Bundled Full-Unicode Khmer Fonts & Redesigned Glass Widgets (v2.1.5): Real full-Unicode Khmer & Latin .ttf fonts (Dangrek, Kantumruy Pro, Koulen, Noto Sans Khmer, Outfit, Inter) across app & widgets, fixed Khmer line-height clipping, and redesigned AURIX cosmic glass widgets"
   ],
-  "releasePageUrl": "https://github.com/MEYYYNASH/AURIX/releases/tag/v2.7.6"
+  "releasePageUrl": "https://github.com/MEYYYNASH/AURIX/releases/tag/v2.7.7"
 }

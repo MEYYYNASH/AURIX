@@ -25,7 +25,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -177,7 +176,9 @@ fun NowPlayingSheet(
   onToggleAbLoopQuick: () -> Unit = {},
   onNudgeAbLoopA: (Long) -> Unit = {},
   onNudgeAbLoopB: (Long) -> Unit = {},
-  onClearAbLoop: () -> Unit = {}
+  onClearAbLoop: () -> Unit = {},
+  khmerTranslationState: com.example.viewmodel.LyricsKhmerTranslationState = com.example.viewmodel.LyricsKhmerTranslationState(),
+  onToggleKhmerTranslation: () -> Unit = {}
 ) {
   BackHandler { onClose() }
   LaunchedEffect(song.id) {
@@ -534,7 +535,13 @@ fun NowPlayingSheet(
             onOpenLyricsEditor = onOpenLyricsEditor,
             widgetCustomizerConfig = widgetCustomizerConfig,
             songArtworkUrl = song.artworkUrl,
-            khmerLyricsFont = khmerLyricsFont
+            khmerLyricsFont = khmerLyricsFont,
+            khmerTranslationEnabled = khmerTranslationState.enabled,
+            khmerTranslationLoading = khmerTranslationState.isLoading,
+            khmerTranslations = khmerTranslationState.translationsByLineIndex,
+            showKhmerFirebaseNotice = khmerTranslationState.showFirebaseNotice,
+            allLinesAlreadyKhmer = khmerTranslationState.allLinesAlreadyKhmer,
+            onToggleKhmerTranslation = onToggleKhmerTranslation
           )
         } else {
           Column(
@@ -670,6 +677,14 @@ fun NowPlayingSheet(
             }
 
             if (activeLyricLine != null) {
+              val activeLineIdx = remember(syncedLines, activeLyricLine) {
+                syncedLines?.indexOfFirst { it.timestampMs == activeLyricLine.timestampMs && it.text == activeLyricLine.text } ?: -1
+              }
+              val activeKhmerLine = if (khmerTranslationState.enabled && activeLineIdx >= 0) {
+                khmerTranslationState.translationsByLineIndex[activeLineIdx]
+              } else {
+                null
+              }
               Spacer(modifier = Modifier.height(12.dp))
               Row(
                 modifier = Modifier
@@ -688,19 +703,37 @@ fun NowPlayingSheet(
                   tint = Color.White.copy(alpha = 0.85f),
                   modifier = Modifier.size(16.dp)
                 )
-                Text(
-                  text = com.example.ui.theme.rememberKhmerLyricsText(
-                    text = activeLyricLine.text,
-                    khmerLyricsFont = khmerLyricsFont,
-                    baseFontSize = 13.sp,
-                    isBold = true
-                  ),
-                  style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                  color = Color.White.copy(alpha = 0.94f),
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
-                  modifier = Modifier.weight(1f)
-                )
+                Column(
+                  modifier = Modifier.weight(1f),
+                  verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                  Text(
+                    text = com.example.ui.theme.rememberKhmerLyricsText(
+                      text = activeLyricLine.text,
+                      khmerLyricsFont = khmerLyricsFont,
+                      baseFontSize = 13.sp,
+                      isBold = true
+                    ),
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = Color.White.copy(alpha = 0.94f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                  )
+                  if (!activeKhmerLine.isNullOrBlank()) {
+                    Text(
+                      text = com.example.ui.theme.rememberKhmerLyricsText(
+                        text = activeKhmerLine,
+                        khmerLyricsFont = khmerLyricsFont,
+                        baseFontSize = 11.5.sp,
+                        isBold = false
+                      ),
+                      style = MaterialTheme.typography.labelSmall,
+                      color = Color(0xFFBAE6FD).copy(alpha = 0.92f),
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis
+                    )
+                  }
+                }
               }
             }
 
@@ -1171,7 +1204,7 @@ fun NowPlayingSheet(
     if (showSkinPicker) {
       PlayerSkinPickerBottomSheet(
         currentSkin = activeSkin,
-        darkTheme = isSystemInDarkTheme() || activeSkin != AurixPlayerSkin.POP,
+        darkTheme = MaterialTheme.colorScheme.surface.luminance() < 0.5f,
         onSelectSkin = { chosen -> onSelectPlayerSkin(chosen.id) },
         onApplyFullTheme = onApplyPlayerTheme,
         onDismiss = { showSkinPicker = false }
@@ -1387,7 +1420,7 @@ private fun SleepAndSpeedStudioSheet(
 ) {
   val surfaceColor = MaterialTheme.colorScheme.surface
   val bgColor = MaterialTheme.colorScheme.background
-  val isDark = surfaceColor.luminance() < 0.5f || isSystemInDarkTheme()
+  val isDark = surfaceColor.luminance() < 0.5f
   val isAmoled = isDark && bgColor == Color.Black
   val accent = MaterialTheme.colorScheme.primary
 

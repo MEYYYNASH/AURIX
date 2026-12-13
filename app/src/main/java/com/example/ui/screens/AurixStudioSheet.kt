@@ -4,7 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -61,10 +60,11 @@ fun AurixStudioHubSheet(
 ) {
   val surfaceColor = MaterialTheme.colorScheme.surface
   val bgColor = MaterialTheme.colorScheme.background
-  val isDark = surfaceColor.luminance() < 0.5f || isSystemInDarkTheme()
+  val isDark = surfaceColor.luminance() < 0.5f
   val isAmoled = isDark && bgColor == Color.Black
   val liquidGlass = LocalAurixLiquidGlass.current
   val accent = MaterialTheme.colorScheme.primary
+  val secondaryAccent = MaterialTheme.colorScheme.secondary
 
   val sheetShape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
   val sheetFill = when {
@@ -98,7 +98,7 @@ fun AurixStudioHubSheet(
         .background(
           Brush.radialGradient(
             colors = listOf(
-              Color(0xFF8B5CF6).copy(alpha = if (isDark) 0.22f else 0.10f),
+              accent.copy(alpha = if (isDark) 0.22f else 0.11f),
               Color.Transparent
             ),
             center = Offset(180f, 90f),
@@ -108,7 +108,7 @@ fun AurixStudioHubSheet(
         .background(
           Brush.radialGradient(
             colors = listOf(
-              Color(0xFF22D3EE).copy(alpha = if (isDark) 0.16f else 0.08f),
+              secondaryAccent.copy(alpha = if (isDark) 0.16f else 0.08f),
               Color.Transparent
             ),
             center = Offset(860f, 420f),
@@ -153,7 +153,7 @@ fun AurixStudioHubSheet(
                   .size(30.dp)
                   .clip(RoundedCornerShape(10.dp))
                   .background(
-                    Brush.linearGradient(listOf(Color(0xFF8B5CF6), Color(0xFF22D3EE)))
+                    Brush.linearGradient(listOf(accent, secondaryAccent))
                   ),
                 contentAlignment = Alignment.Center
               ) {
@@ -222,7 +222,7 @@ fun AurixStudioHubSheet(
                 Text(
                   text = stringResource(id = R.string.studio_active_track_label),
                   style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                  color = Color(0xFF22D3EE)
+                  color = if (isDark) Color(0xFF22D3EE) else accent
                 )
                 Text(
                   text = "${currentSong.title} • ${currentSong.artist}",
@@ -336,7 +336,7 @@ fun AurixStudioHubSheet(
           StudioQuickPill(
             label = stringResource(id = R.string.studio_pill_recap),
             icon = Icons.Rounded.AutoStories,
-            tint = Color(0xFFA855F7),
+            tint = if (isDark) Color(0xFFA855F7) else Color(0xFF7C3AED),
             isDark = isDark,
             testTag = "studio_pill_recap",
             modifier = Modifier.weight(1f),
@@ -348,7 +348,7 @@ fun AurixStudioHubSheet(
           StudioQuickPill(
             label = stringResource(id = R.string.studio_pill_insights),
             icon = Icons.Rounded.Insights,
-            tint = Color(0xFF22D3EE),
+            tint = if (isDark) Color(0xFF22D3EE) else Color(0xFF0284C7),
             isDark = isDark,
             testTag = "studio_pill_insights",
             modifier = Modifier.weight(1f),

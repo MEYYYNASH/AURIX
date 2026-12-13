@@ -432,6 +432,7 @@ private fun AurixMainShell(
   val khmerLyricsFont = remember(khmerLyricsFontId) {
     com.example.ui.theme.KhmerLyricsFont.fromId(khmerLyricsFontId)
   }
+  val lyricsKhmerTranslationState by viewModel.lyricsKhmerTranslationState.collectAsStateWithLifecycle()
 
   val featuredTracks by viewModel.featuredTracks.collectAsStateWithLifecycle()
   val isLoadingFeatured by viewModel.isLoadingFeatured.collectAsStateWithLifecycle()
@@ -1961,7 +1962,9 @@ private fun AurixMainShell(
             onToggleAbLoopQuick = { viewModel.toggleAbLoopQuick() },
             onNudgeAbLoopA = { viewModel.nudgeAbLoopA(it) },
             onNudgeAbLoopB = { viewModel.nudgeAbLoopB(it) },
-            onClearAbLoop = { viewModel.clearAbLoop() }
+            onClearAbLoop = { viewModel.clearAbLoop() },
+            khmerTranslationState = lyricsKhmerTranslationState,
+            onToggleKhmerTranslation = { viewModel.toggleLyricsKhmerTranslation() }
           )
         }
       }
@@ -2561,6 +2564,7 @@ private fun AurixSettingsScreenDestination(
   val glassBlurRadiusDp by viewModel.navGlassBlur.collectAsStateWithLifecycle()
   val glassSurfaceOpacity by viewModel.glassSurfaceOpacity.collectAsStateWithLifecycle()
   val performanceMode by viewModel.performanceMode.collectAsStateWithLifecycle()
+  val lyricsKhmerTranslationEnabled by viewModel.lyricsKhmerTranslationEnabled.collectAsStateWithLifecycle()
   val backupBusy by viewModel.backupBusy.collectAsStateWithLifecycle()
   val backupStatusMessage by viewModel.backupStatusMessage.collectAsStateWithLifecycle()
 
@@ -2628,6 +2632,8 @@ private fun AurixSettingsScreenDestination(
     onSelectLyricsAnimApp = { viewModel.setLyricsAnimApp(it) },
     onSelectLyricsAnimWidget = { viewModel.setLyricsAnimWidget(it) },
     onSelectKhmerLyricsFont = { viewModel.setKhmerLyricsFont(it) },
+    lyricsKhmerTranslationEnabled = lyricsKhmerTranslationEnabled,
+    onLyricsKhmerTranslationChanged = { viewModel.setLyricsKhmerTranslationEnabled(it) },
     developerModeUnlocked = developerModeUnlocked,
     developerModeEnabled = developerModeEnabled,
     customLyricsList = allCustomLyrics,

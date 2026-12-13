@@ -292,6 +292,11 @@ class SyncedLyricsView @JvmOverloads constructor(
     adapter.setKhmerLyricsFont(font)
   }
 
+  fun setInlineTranslations(translations: Map<Int, String>) {
+    adapter.setInlineTranslations(translations)
+    recyclerView.invalidate()
+  }
+
   fun setPlaybackAndForeground(playing: Boolean, foreground: Boolean) {
     val changed = isPlayingNow != playing || isForegroundActive != foreground
     isPlayingNow = playing

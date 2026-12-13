@@ -10,7 +10,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -58,7 +57,7 @@ fun EditTrackInfoSheet(
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
-  val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f || isSystemInDarkTheme()
+  val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
   val accent = MaterialTheme.colorScheme.primary
 
   var title by remember(song.id, existingOverride) {

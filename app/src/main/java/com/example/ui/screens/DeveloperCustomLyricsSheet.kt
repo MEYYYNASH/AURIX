@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -43,11 +44,19 @@ fun DeveloperCustomLyricsSheet(
   var pendingDelete by remember { mutableStateOf<CustomLyricsEntity?>(null) }
   val dateFormatter = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()) }
 
+  val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+  val accent = MaterialTheme.colorScheme.primary
+  val sheetBg = if (isDark) Color(0xFF0E1525) else MaterialTheme.colorScheme.surface
+  val cardBg = if (isDark) Color(0xFF151F30) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+  val cardBorder = if (isDark) Color.White.copy(alpha = 0.10f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+  val primaryText = if (isDark) Color.White else MaterialTheme.colorScheme.onSurface
+  val secondaryText = if (isDark) Color.White.copy(alpha = 0.68f) else MaterialTheme.colorScheme.onSurfaceVariant
+
   ModalBottomSheet(
     onDismissRequest = onDismiss,
     sheetState = sheetState,
-    containerColor = Color(0xFF0E1525),
-    contentColor = Color.White,
+    containerColor = sheetBg,
+    contentColor = primaryText,
     modifier = Modifier.testTag("developer_custom_lyrics_sheet")
   ) {
     Column(
@@ -67,23 +76,23 @@ fun DeveloperCustomLyricsSheet(
           Text(
             text = stringResource(id = R.string.dev_mode_custom_lyrics_manager_title),
             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-            color = Color.White
+            color = primaryText
           )
           Text(
             text = stringResource(id = R.string.dev_mode_section_subtitle),
             style = MaterialTheme.typography.bodySmall,
-            color = Color.White.copy(alpha = 0.68f)
+            color = secondaryText
           )
         }
         Surface(
           shape = CircleShape,
-          color = Color(0xFF43C7F4).copy(alpha = 0.16f),
-          border = BorderStroke(1.dp, Color(0xFF43C7F4).copy(alpha = 0.4f))
+          color = accent.copy(alpha = 0.16f),
+          border = BorderStroke(1.dp, accent.copy(alpha = 0.40f))
         ) {
           Text(
             text = "${customLyrics.size}",
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-            color = Color(0xFF43C7F4),
+            color = accent,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
           )
         }
@@ -92,8 +101,8 @@ fun DeveloperCustomLyricsSheet(
       if (customLyrics.isEmpty()) {
         Surface(
           shape = RoundedCornerShape(18.dp),
-          color = Color(0xFF151F30),
-          border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
+          color = cardBg,
+          border = BorderStroke(1.dp, cardBorder),
           modifier = Modifier.fillMaxWidth()
         ) {
           Column(
@@ -104,13 +113,13 @@ fun DeveloperCustomLyricsSheet(
             Icon(
               imageVector = Icons.Rounded.Lyrics,
               contentDescription = null,
-              tint = Color(0xFF43C7F4),
+              tint = accent,
               modifier = Modifier.size(30.dp)
             )
             Text(
               text = stringResource(id = R.string.dev_mode_custom_lyrics_empty),
               style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
-              color = Color.White.copy(alpha = 0.78f)
+              color = secondaryText
             )
           }
         }
@@ -127,8 +136,8 @@ fun DeveloperCustomLyricsSheet(
             }
             Surface(
               shape = RoundedCornerShape(18.dp),
-              color = Color(0xFF151F30),
-              border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
+              color = cardBg,
+              border = BorderStroke(1.dp, cardBorder),
               modifier = Modifier.fillMaxWidth()
             ) {
               Row(
@@ -142,7 +151,7 @@ fun DeveloperCustomLyricsSheet(
                   Text(
                     text = item.title.ifBlank { item.songId },
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = Color.White,
+                    color = primaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                   )
@@ -154,7 +163,7 @@ fun DeveloperCustomLyricsSheet(
                       append(dateFormatter.format(Date(item.updatedAt)))
                     },
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.65f),
+                    color = secondaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                   )
@@ -184,7 +193,7 @@ fun DeveloperCustomLyricsSheet(
                   Icon(
                     imageVector = Icons.Rounded.Share,
                     contentDescription = stringResource(id = R.string.lyrics_editor_share_lrc),
-                    tint = Color(0xFF43C7F4)
+                    tint = accent
                   )
                 }
 
@@ -195,7 +204,7 @@ fun DeveloperCustomLyricsSheet(
                   Icon(
                     imageVector = Icons.Rounded.DeleteOutline,
                     contentDescription = stringResource(id = R.string.lyrics_editor_delete_custom),
-                    tint = Color(0xFFEF4444)
+                    tint = MaterialTheme.colorScheme.error
                   )
                 }
               }
@@ -209,9 +218,9 @@ fun DeveloperCustomLyricsSheet(
   pendingDelete?.let { target ->
     AlertDialog(
       onDismissRequest = { pendingDelete = null },
-      containerColor = Color(0xFF151F30),
-      titleContentColor = Color.White,
-      textContentColor = Color.White.copy(alpha = 0.85f),
+      containerColor = if (isDark) Color(0xFF151F30) else MaterialTheme.colorScheme.surface,
+      titleContentColor = primaryText,
+      textContentColor = secondaryText,
       title = {
         Text(
           text = stringResource(id = R.string.lyrics_editor_delete_confirm_title),
@@ -232,7 +241,7 @@ fun DeveloperCustomLyricsSheet(
             onDeleteCustomLyrics(id)
           },
           shape = CircleShape,
-          colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444), contentColor = Color.White)
+          colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = Color.White)
         ) {
           Text(
             text = stringResource(id = R.string.lyrics_editor_delete_confirm_yes),
@@ -244,7 +253,7 @@ fun DeveloperCustomLyricsSheet(
         TextButton(onClick = { pendingDelete = null }) {
           Text(
             text = stringResource(id = R.string.settings_dynamic_bg_reset_confirm_no),
-            color = Color.White
+            color = primaryText
           )
         }
       }

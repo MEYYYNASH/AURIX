@@ -8,9 +8,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -55,6 +57,12 @@ fun LyricsView(
   onOpenLyricsEditor: (() -> Unit)? = null,
   widgetCustomizerConfig: com.example.widget.WidgetCustomizerConfig = com.example.widget.WidgetCustomizerConfig.DEFAULT,
   songArtworkUrl: String? = null,
+  khmerTranslationEnabled: Boolean = false,
+  khmerTranslationLoading: Boolean = false,
+  khmerTranslations: Map<Int, String> = emptyMap(),
+  showKhmerFirebaseNotice: Boolean = false,
+  allLinesAlreadyKhmer: Boolean = false,
+  onToggleKhmerTranslation: (() -> Unit)? = null,
   modifier: Modifier = Modifier
 ) {
   val noLyricsLocalized = stringResource(id = R.string.no_lyrics_found)
@@ -198,73 +206,165 @@ fun LyricsView(
   }
 
   Box(modifier = modifier.fillMaxSize()) {
-    AndroidView(
-      modifier = Modifier
-        .fillMaxSize()
-        .testTag("synced_lyrics_recycler_host"),
-      factory = { context ->
-        val lyricsView = SyncedLyricsView(context)
-        lyricsView.setKhmerLyricsFont(khmerLyricsFont)
-        lyricsView.positionProvider = { latestPositionProvider() }
-        lyricsView.onLineClick = { targetSeekMs ->
-          if (latestIsPreview) {
-            latestOnAlignLine(targetSeekMs + latestOffsetMs)
-          } else {
-            latestOnLineClick(targetSeekMs)
-          }
-        }
-        lyricsView
-      },
-      update = { view ->
-        view.positionProvider = { latestPositionProvider() }
-        view.offsetMs = lyricOffsetMs
-        view.setStyleColors(accentColor.toArgb(), android.graphics.Color.WHITE)
-        view.setReducedMotion(reducedMotion)
-        view.setAnimationStyle(lyricsAnimationStyle)
-        view.setKhmerLyricsFont(khmerLyricsFont)
-        view.setPlaybackAndForeground(playing = isPlaying, foreground = isAppForeground)
-        if (rawLyricsText.isNullOrBlank()) {
-          view.clear()
-        } else {
-          view.setLyrics(rawLyricsText)
-          if (!isPlaying && isAppForeground) {
-            view.syncPositionOnce()
-          }
-        }
-      },
-      onRelease = { view ->
-        view.clear()
-      }
-    )
-
-    if (onShareLyrics != null) {
-      Surface(
-        onClick = onShareLyrics,
-        shape = CircleShape,
-        color = Color.White.copy(alpha = 0.14f),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.26f)),
-        modifier = Modifier
-          .align(Alignment.BottomEnd)
-          .padding(end = 6.dp, bottom = 8.dp)
-          .minimumInteractiveComponentSize()
-          .testTag("lyrics_share_button")
-      ) {
+    Column(modifier = Modifier.fillMaxSize()) {
+      if (khmerTranslationEnabled && (showKhmerFirebaseNotice || allLinesAlreadyKhmer)) {
         Row(
-          modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White.copy(alpha = 0.10f))
+            .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(14.dp))
+            .padding(horizontal = 12.dp, vertical = 7.dp)
+            .testTag("lyrics_khmer_translation_notice"),
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(6.dp)
+          horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
           Icon(
-            imageVector = Icons.Rounded.Share,
-            contentDescription = "Share lyrics",
-            tint = Color.White,
-            modifier = Modifier.size(17.dp)
+            imageVector = Icons.Rounded.Info,
+            contentDescription = null,
+            tint = Color(0xFF67E8F9),
+            modifier = Modifier.size(15.dp)
           )
           Text(
-            text = "Share",
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-            color = Color.White
+            text = if (allLinesAlreadyKhmer) {
+              stringResource(id = R.string.lyrics_khmer_already_khmer_notice)
+            } else {
+              stringResource(id = R.string.lyrics_khmer_firebase_notice)
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = Color.White.copy(alpha = 0.88f)
           )
+        }
+      }
+
+      AndroidView(
+        modifier = Modifier
+          .weight(1f)
+          .fillMaxWidth()
+          .testTag("synced_lyrics_recycler_host"),
+        factory = { context ->
+          val lyricsView = SyncedLyricsView(context)
+          lyricsView.setKhmerLyricsFont(khmerLyricsFont)
+          lyricsView.positionProvider = { latestPositionProvider() }
+          lyricsView.onLineClick = { targetSeekMs ->
+            if (latestIsPreview) {
+              latestOnAlignLine(targetSeekMs + latestOffsetMs)
+            } else {
+              latestOnLineClick(targetSeekMs)
+            }
+          }
+          lyricsView
+        },
+        update = { view ->
+          view.positionProvider = { latestPositionProvider() }
+          view.offsetMs = lyricOffsetMs
+          view.setStyleColors(accentColor.toArgb(), android.graphics.Color.WHITE)
+          view.setReducedMotion(reducedMotion)
+          view.setAnimationStyle(lyricsAnimationStyle)
+          view.setKhmerLyricsFont(khmerLyricsFont)
+          view.setPlaybackAndForeground(playing = isPlaying, foreground = isAppForeground)
+          if (rawLyricsText.isNullOrBlank()) {
+            view.clear()
+          } else {
+            view.setLyrics(rawLyricsText)
+            view.setInlineTranslations(if (khmerTranslationEnabled) khmerTranslations else emptyMap())
+            if (!isPlaying && isAppForeground) {
+              view.syncPositionOnce()
+            }
+          }
+        },
+        onRelease = { view ->
+          view.clear()
+        }
+      )
+    }
+
+    if (onToggleKhmerTranslation != null || onShareLyrics != null) {
+      Row(
+        modifier = Modifier
+          .align(Alignment.BottomEnd)
+          .padding(end = 6.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        if (onToggleKhmerTranslation != null) {
+          Surface(
+            onClick = onToggleKhmerTranslation,
+            shape = CircleShape,
+            color = if (khmerTranslationEnabled) {
+              Color(0xFF22D3EE).copy(alpha = 0.24f)
+            } else {
+              Color.White.copy(alpha = 0.14f)
+            },
+            border = androidx.compose.foundation.BorderStroke(
+              1.dp,
+              if (khmerTranslationEnabled) {
+                Color(0xFF67E8F9).copy(alpha = 0.72f)
+              } else {
+                Color.White.copy(alpha = 0.26f)
+              }
+            ),
+            modifier = Modifier
+              .minimumInteractiveComponentSize()
+              .testTag("lyrics_khmer_translate_button")
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+              if (khmerTranslationLoading) {
+                CircularProgressIndicator(
+                  strokeWidth = 2.dp,
+                  color = Color(0xFF67E8F9),
+                  modifier = Modifier.size(15.dp)
+                )
+              } else {
+                Icon(
+                  imageVector = Icons.Rounded.Translate,
+                  contentDescription = stringResource(id = R.string.lyrics_khmer_translate_cd),
+                  tint = if (khmerTranslationEnabled) Color(0xFF67E8F9) else Color.White,
+                  modifier = Modifier.size(17.dp)
+                )
+              }
+              Text(
+                text = stringResource(id = R.string.lyrics_khmer_translate_pill),
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = if (khmerTranslationEnabled) Color(0xFFE0F2FE) else Color.White
+              )
+            }
+          }
+        }
+
+        if (onShareLyrics != null) {
+          Surface(
+            onClick = onShareLyrics,
+            shape = CircleShape,
+            color = Color.White.copy(alpha = 0.14f),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.26f)),
+            modifier = Modifier
+              .minimumInteractiveComponentSize()
+              .testTag("lyrics_share_button")
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.Share,
+                contentDescription = "Share lyrics",
+                tint = Color.White,
+                modifier = Modifier.size(17.dp)
+              )
+              Text(
+                text = "Share",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = Color.White
+              )
+            }
+          }
         }
       }
     }

@@ -16,12 +16,15 @@ import android.os.SystemClock
 import android.text.Layout
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.graphics.ColorUtils
 import androidx.recyclerview.widget.RecyclerView
 import com.example.ui.theme.KhmerLyricsFont
 import com.example.ui.theme.KhmerTypography
@@ -428,6 +431,7 @@ class SyncedLyricsAdapter(
   private var khmerLyricsFont = KhmerLyricsFont.KANTUMRUY_PRO
   private var isPlayingNow = true
   private var isForegroundActive = true
+  private var inlineTranslations: Map<Int, String> = emptyMap()
 
   private val semiBoldTypeface: Typeface = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
     Typeface.create(Typeface.DEFAULT, 600, false)
@@ -447,6 +451,14 @@ class SyncedLyricsAdapter(
     activeIndex = -1
     previousActiveIndex = -1
     notifyDataSetChanged()
+  }
+
+  fun setInlineTranslations(translations: Map<Int, String>) {
+    if (inlineTranslations == translations) return
+    inlineTranslations = translations
+    if (lines.isNotEmpty()) {
+      notifyItemRangeChanged(0, lines.size, PAYLOAD_STATE_CHANGED)
+    }
   }
 
   fun clear() {
@@ -582,18 +594,45 @@ class SyncedLyricsAdapter(
       isFocusable = true
     }
 
-    val textView = LyricLineTextView(parent.context).apply {
+    val stack = LinearLayout(parent.context).apply {
+      orientation = LinearLayout.VERTICAL
       layoutParams = FrameLayout.LayoutParams(
         ViewGroup.LayoutParams.MATCH_PARENT,
         ViewGroup.LayoutParams.WRAP_CONTENT,
         Gravity.CENTER_VERTICAL
       )
+      clipChildren = false
+      clipToPadding = false
+    }
+
+    val textView = LyricLineTextView(parent.context).apply {
+      layoutParams = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.WRAP_CONTENT
+      )
       setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f)
       setLineSpacing((6f * dp), 1.04f)
       pivotX = 0f
     }
-    container.addView(textView)
-    return LyricViewHolder(container, textView, dp)
+
+    val translationView = TextView(parent.context).apply {
+      layoutParams = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.WRAP_CONTENT
+      ).apply {
+        topMargin = (5f * dp).toInt()
+      }
+      includeFontPadding = true
+      gravity = Gravity.START or Gravity.CENTER_VERTICAL
+      setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
+      setLineSpacing((4f * dp), 1.12f)
+      visibility = View.GONE
+    }
+
+    stack.addView(textView)
+    stack.addView(translationView)
+    container.addView(stack)
+    return LyricViewHolder(container, textView, translationView, dp)
   }
 
   override fun onBindViewHolder(holder: LyricViewHolder, position: Int) {
@@ -615,10 +654,14 @@ class SyncedLyricsAdapter(
   inner class LyricViewHolder(
     private val container: FrameLayout,
     private val textView: LyricLineTextView,
+    private val translationView: TextView,
     private val density: Float
   ) : RecyclerView.ViewHolder(container) {
 
     private var currentBoundLine: ParsedLyricLine? = null
+    private var lastBoundTranslation: String? = null
+    private var lastTranslationFont: KhmerLyricsFont? = null
+    private var lastTranslationActive: Boolean? = null
     private var lastAppliedActive: Boolean? = null
     private var lastAppliedAlpha: Float = -1f
     private var activeValueAnimator: ValueAnimator? = null
@@ -709,6 +752,37 @@ class SyncedLyricsAdapter(
         Color.blue(textColor)
       )
       textView.setHighlightColors(textColor, dimmedHighlight)
+
+      val translatedText = inlineTranslations[position]?.takeIf { it.isNotBlank() }
+      if (translatedText == null) {
+        if (translationView.visibility != View.GONE) {
+          translationView.visibility = View.GONE
+        }
+        lastBoundTranslation = null
+      } else {
+        if (translationView.visibility != View.VISIBLE) {
+          translationView.visibility = View.VISIBLE
+        }
+        if (lastBoundTranslation != translatedText || lastTranslationFont != khmerLyricsFont || lastTranslationActive != isActive) {
+          lastBoundTranslation = translatedText
+          lastTranslationFont = khmerLyricsFont
+          lastTranslationActive = isActive
+          translationView.text = KhmerTypography.buildStyledSpannable(
+            context = translationView.context,
+            text = translatedText,
+            isTitle = false,
+            khmerLyricsFont = khmerLyricsFont,
+            isBold = isActive
+          )
+        }
+        val activeKhmerColor = ColorUtils.blendARGB(textColor, Color.parseColor("#67E8F9"), 0.28f)
+        translationView.setTextColor(if (isActive || !isSynced) activeKhmerColor else textColor)
+        translationView.alpha = when {
+          !isSynced -> 0.82f
+          isActive -> 0.94f
+          else -> 0.36f
+        }
+      }
 
       val justBecameActive = isActive && !wasActive
       lastAppliedActive = isActive

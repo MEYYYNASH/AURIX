@@ -88,6 +88,7 @@ class PreferencesManager(private val context: Context) {
     val LIBRARY_RECENT_SEARCHES = stringPreferencesKey("library_recent_searches")
     val LYRICS_ANIM = stringPreferencesKey("lyrics_anim")
     val LYRICS_WIDGET_ANIM = stringPreferencesKey("lyrics_widget_anim")
+    val LYRICS_KHMER_TRANSLATION_ENABLED = booleanPreferencesKey("lyrics_khmer_translation_enabled")
     val DEVELOPER_MODE_UNLOCKED = booleanPreferencesKey("developer_mode_unlocked")
     val DEVELOPER_MODE_ENABLED = booleanPreferencesKey("developer_mode_enabled")
 
@@ -251,6 +252,9 @@ class PreferencesManager(private val context: Context) {
   }
   val khmerLyricsFont: Flow<String> = safeDataFlow.map { prefs ->
     com.example.ui.theme.KhmerLyricsFont.fromId(prefs[KHMER_LYRICS_FONT]).id
+  }
+  val lyricsKhmerTranslationEnabled: Flow<Boolean> = safeDataFlow.map { prefs ->
+    prefs[LYRICS_KHMER_TRANSLATION_ENABLED] ?: false
   }
   val developerModeUnlocked: Flow<Boolean> = safeDataFlow.map { prefs ->
     prefs[DEVELOPER_MODE_UNLOCKED] ?: false
@@ -621,5 +625,9 @@ class PreferencesManager(private val context: Context) {
 
   suspend fun setPerformanceMode(enabled: Boolean) {
     context.dataStore.edit { prefs -> prefs[PERFORMANCE_MODE] = enabled }
+  }
+
+  suspend fun setLyricsKhmerTranslationEnabled(enabled: Boolean) {
+    context.dataStore.edit { prefs -> prefs[LYRICS_KHMER_TRANSLATION_ENABLED] = enabled }
   }
 }
