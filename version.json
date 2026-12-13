@@ -2,9 +2,9 @@
   "versionName": "2.7.5",
   "versionCode": 20705,
   "releaseDate": "2026-12-13",
-  "releaseTimestampMs": 1797153300000,
+  "releaseTimestampMs": 1797154497000,
   "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.7.5/AURIX-v2.7.5.apk",
-  "sha256": "069e6cdde5aad11464036aca699d9567c58c4e6035a1772fe4d8395895a958ed",
+  "sha256": "df8c7614205bf63d54dd6b9366a55e21c73df179d35c00bbd8f22edc12cd495b",
   "mandatory": false,
   "notes": [
     "True Liquid Glass Navigation & Live-Blur Mini-Player (v2.7.5): Fixed real-time optical backdrop blur so both the floating bottom navigation island and floating Mini-Player now genuinely blur live scrolling album covers and content underneath at 28dp (zero recursion, reduced smoothly in Performance Mode); upgraded both bars to iOS 26 Liquid Glass optics (18%-to-5% translucent white sheen, bright top inner specular catch-light, soft bottom bounce rim, crisp 1dp optical edge, and luminous translucent active tab lens pill); added swipe-up on Mini-Player to open Now Playing; and enriched the near-black #07060D backdrop with subtle electric purple & cyan ambient light glows",
