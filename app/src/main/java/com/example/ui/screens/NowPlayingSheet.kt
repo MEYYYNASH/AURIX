@@ -867,278 +867,199 @@ fun NowPlayingSheet(
             }
           }
 
-          Spacer(modifier = Modifier.height(6.dp))
+          Spacer(modifier = Modifier.height(8.dp))
 
-          // Controls Utility Header: Art Blur Toggle + Beat Visualizer Toggle + Media Output Pill + Open/Close Feature Dock Toggle
+          // Clean 4-Action Primary Utility Row: Output · EQ · Queue · More
+          val activeQueueIdx = remember(queue, song.id) { queue.indexOfFirst { it.id == song.id } }
+          val upcomingCount = remember(queue, activeQueueIdx) {
+            if (queue.isEmpty()) 0
+            else if (activeQueueIdx >= 0) (queue.size - activeQueueIdx - 1).coerceAtLeast(0)
+            else queue.size
+          }
+          val isExternalRoute = audioOutputInfo.route != com.example.playback.AudioOutputRoute.SPEAKER
+          val outputIcon = when (audioOutputInfo.route) {
+            com.example.playback.AudioOutputRoute.BLUETOOTH -> Icons.Rounded.BluetoothAudio
+            com.example.playback.AudioOutputRoute.HEADPHONES -> Icons.Rounded.Headphones
+            com.example.playback.AudioOutputRoute.SPEAKER -> Icons.Rounded.SpeakerGroup
+          }
+          val outputLabel = when (audioOutputInfo.route) {
+            com.example.playback.AudioOutputRoute.BLUETOOTH ->
+              audioOutputInfo.deviceName.ifBlank { stringResource(id = R.string.audio_route_bluetooth) }
+            com.example.playback.AudioOutputRoute.HEADPHONES ->
+              audioOutputInfo.deviceName.ifBlank { stringResource(id = R.string.media_output_wired_headphones) }
+            com.example.playback.AudioOutputRoute.SPEAKER ->
+              stringResource(id = R.string.audio_route_speaker)
+          }
+          val eqActive = equalizerState.enabled
+          val eqPresetName = presetDisplayName(EqPreset.fromId(equalizerState.presetId))
+          val sleepActive = sleepEndOfTrack || sleepRemainingSeconds > 0L || sleepMinutes > 0
+          val sleepChipText = when {
+            sleepEndOfTrack -> stringResource(id = R.string.np_sleep_end_short)
+            sleepRemainingSeconds > 0L -> "${sleepRemainingSeconds / 60}:${String.format("%02d", sleepRemainingSeconds % 60)}"
+            sleepMinutes > 0 -> "${sleepMinutes}m"
+            else -> stringResource(id = R.string.np_sleep_chip_off)
+          }
+          val speedActive = abs(playbackSpeed - 1.0f) > 0.01f
+          val speedText = formatPlaybackSpeed(playbackSpeed)
+
           Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
           ) {
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-              IconButton(
-                onClick = { dynamicControlsBlur = !dynamicControlsBlur },
-                modifier = Modifier
-                  .minimumInteractiveComponentSize()
-                  .testTag("np_toggle_controls_blur_button")
-              ) {
-                Icon(
-                  imageVector = if (controlsBlurActive) Icons.Rounded.BlurOn else Icons.Rounded.BlurOff,
-                  contentDescription = stringResource(id = R.string.np_controls_blur_cd),
-                  tint = if (controlsBlurActive) Color.White else Color.White.copy(alpha = 0.62f),
-                  modifier = Modifier.size(20.dp)
-                )
-              }
-
-              IconButton(
-                onClick = { onToggleVisualizer(!visualizerEnabled) },
-                modifier = Modifier
-                  .minimumInteractiveComponentSize()
-                  .testTag("np_toggle_visualizer_button")
-              ) {
-                Icon(
-                  imageVector = Icons.Rounded.GraphicEq,
-                  contentDescription = stringResource(id = R.string.np_visualizer_toggle_cd),
-                  tint = if (visualizerEnabled) c1 else Color.White.copy(alpha = 0.62f),
-                  modifier = Modifier.size(20.dp)
-                )
-              }
-
-              val isExternalRoute = audioOutputInfo.route != com.example.playback.AudioOutputRoute.SPEAKER
-              val outputIcon = when (audioOutputInfo.route) {
-                com.example.playback.AudioOutputRoute.BLUETOOTH -> Icons.Rounded.BluetoothAudio
-                com.example.playback.AudioOutputRoute.HEADPHONES -> Icons.Rounded.Headphones
-                com.example.playback.AudioOutputRoute.SPEAKER -> Icons.Rounded.SpeakerGroup
-              }
-              val outputLabel = when (audioOutputInfo.route) {
-                com.example.playback.AudioOutputRoute.BLUETOOTH ->
-                  audioOutputInfo.deviceName.ifBlank { stringResource(id = R.string.audio_route_bluetooth) }
-                com.example.playback.AudioOutputRoute.HEADPHONES ->
-                  audioOutputInfo.deviceName.ifBlank { stringResource(id = R.string.media_output_wired_headphones) }
-                com.example.playback.AudioOutputRoute.SPEAKER ->
-                  stringResource(id = R.string.audio_route_speaker)
-              }
-
-              Surface(
-                onClick = { showMediaOutput = true },
-                shape = CircleShape,
-                color = if (isExternalRoute) c1.copy(alpha = 0.26f) else Color.White.copy(alpha = 0.10f),
-                border = BorderStroke(
-                  1.dp,
-                  if (isExternalRoute) c1.copy(alpha = 0.78f) else Color.White.copy(alpha = 0.18f)
-                ),
-                modifier = Modifier
-                  .minimumInteractiveComponentSize()
-                  .testTag("np_media_output_button")
-              ) {
-                Row(
-                  modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                  Icon(
-                    imageVector = outputIcon,
-                    contentDescription = stringResource(id = R.string.media_output_title),
-                    tint = if (isExternalRoute) Color.White else Color.White.copy(alpha = 0.85f),
-                    modifier = Modifier.size(15.dp)
-                  )
-                  Text(
-                    text = outputLabel,
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    color = Color.White,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 76.dp)
-                  )
-                }
-              }
-            }
-
-            Surface(
-              onClick = { showControlsExtras = !showControlsExtras },
-              shape = CircleShape,
-              color = if (showControlsExtras) Color.White.copy(alpha = 0.10f) else c1.copy(alpha = 0.28f),
-              border = BorderStroke(
-                1.dp,
-                if (showControlsExtras) Color.White.copy(alpha = 0.18f) else c1.copy(alpha = 0.72f)
+            DockControlPill(
+              icon = outputIcon,
+              label = outputLabel,
+              active = isExternalRoute,
+              accent = c1,
+              contentDescription = stringResource(id = R.string.media_output_title),
+              testTag = "np_media_output_button",
+              modifier = Modifier.weight(1f),
+              onClick = { showMediaOutput = true }
+            )
+            DockControlPill(
+              icon = Icons.Rounded.Equalizer,
+              label = if (eqActive) eqPresetName else stringResource(id = R.string.eq_button_short),
+              active = eqActive,
+              accent = c1,
+              contentDescription = stringResource(id = R.string.eq_title),
+              testTag = "np_equalizer_button",
+              modifier = Modifier.weight(1f),
+              onClick = { showEqualizer = true }
+            )
+            DockControlPill(
+              icon = Icons.AutoMirrored.Rounded.QueueMusic,
+              label = if (upcomingCount > 0) "${stringResource(id = R.string.np_queue_button)} · $upcomingCount" else stringResource(id = R.string.np_queue_button),
+              active = upcomingCount > 0,
+              accent = c1,
+              contentDescription = stringResource(id = R.string.queue_title),
+              testTag = "np_queue_button",
+              modifier = Modifier.weight(1f),
+              onClick = { showQueue = true }
+            )
+            DockControlPill(
+              icon = if (showControlsExtras) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.Tune,
+              label = if (showControlsExtras) "Less" else "More",
+              active = showControlsExtras || sleepActive || speedActive,
+              accent = c1,
+              contentDescription = stringResource(
+                id = if (showControlsExtras) R.string.np_controls_hide else R.string.np_controls_show
               ),
-              modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .testTag("np_toggle_extras_button")
-            ) {
-              Row(
-                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-              ) {
-                Icon(
-                  imageVector = if (showControlsExtras) Icons.Rounded.Close else Icons.Rounded.KeyboardArrowUp,
-                  contentDescription = stringResource(
-                    id = if (showControlsExtras) R.string.np_controls_hide else R.string.np_controls_show
-                  ),
-                  tint = Color.White,
-                  modifier = Modifier.size(15.dp)
-                )
-                Text(
-                  text = stringResource(
-                    id = if (showControlsExtras) R.string.np_controls_hide else R.string.np_controls_show
-                  ),
-                  style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                  color = Color.White,
-                  maxLines = 1,
-                  softWrap = false,
-                  overflow = TextOverflow.Ellipsis
-                )
-              }
-            }
+              testTag = "np_toggle_extras_button",
+              modifier = Modifier.weight(0.9f),
+              onClick = { showControlsExtras = !showControlsExtras }
+            )
           }
 
           AnimatedVisibility(
             visible = showControlsExtras,
-            enter = if (reducedMotion) fadeIn(snap()) else expandVertically(tween(240)) + fadeIn(tween(200)),
-            exit = if (reducedMotion) fadeOut(snap()) else shrinkVertically(tween(200)) + fadeOut(tween(150))
+            enter = if (reducedMotion) fadeIn(snap()) else expandVertically(tween(220)) + fadeIn(tween(180)),
+            exit = if (reducedMotion) fadeOut(snap()) else shrinkVertically(tween(180)) + fadeOut(tween(140))
           ) {
             Column(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalAlignment = Alignment.CenterHorizontally
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp),
+              verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-              Spacer(modifier = Modifier.height(6.dp))
-
-              // MoodFlow Intelligent Mood Shuffle Toggle Chip + Live Match % Badge
               Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
               ) {
-                Surface(
-                  onClick = onToggleMoodFlow,
-                  shape = CircleShape,
-                  color = if (moodFlowEnabled) c1.copy(alpha = 0.26f) else Color.White.copy(alpha = 0.12f),
-                  border = androidx.compose.foundation.BorderStroke(
-                    1.dp,
-                    if (moodFlowEnabled) c1.copy(alpha = 0.80f) else Color.White.copy(alpha = 0.20f)
-                  ),
-                  modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("np_moodflow_chip")
-                ) {
-                  Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                  ) {
-                    Icon(
-                      imageVector = Icons.Rounded.AutoAwesome,
-                      contentDescription = stringResource(id = R.string.moodflow_toggle_cd),
-                      tint = if (moodFlowEnabled) Color.White else Color.White.copy(alpha = 0.72f),
-                      modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                      text = stringResource(
-                        id = if (moodFlowEnabled) R.string.moodflow_on_label else R.string.moodflow_off_label
-                      ),
-                      style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                      color = if (moodFlowEnabled) Color.White else Color.White.copy(alpha = 0.78f)
-                    )
-                    if (moodFlowEnabled && moodFlowPick != null) {
-                      Surface(
-                        shape = CircleShape,
-                        color = Color.White.copy(alpha = 0.20f),
-                        modifier = Modifier.testTag("np_moodflow_match_badge")
-                      ) {
-                        Text(
-                          text = stringResource(id = R.string.moodflow_match_badge, moodFlowPick.matchPercent),
-                          style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 11.sp
-                          ),
-                          color = Color.White,
-                          modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                      }
-                    }
-                  }
-                }
+                DockControlPill(
+                  icon = Icons.Rounded.Bedtime,
+                  label = sleepChipText,
+                  active = sleepActive,
+                  accent = c1,
+                  contentDescription = stringResource(id = R.string.sleep_sheet_title),
+                  testTag = "np_sleep_button",
+                  modifier = Modifier.weight(1f),
+                  onClick = { showSleepSpeed = true }
+                )
+                DockControlPill(
+                  icon = Icons.Rounded.Speed,
+                  label = speedText,
+                  active = speedActive,
+                  accent = c1,
+                  contentDescription = stringResource(id = R.string.speed_sheet_title),
+                  testTag = "np_speed_button",
+                  modifier = Modifier.weight(1f),
+                  onClick = { showSleepSpeed = true }
+                )
+                DockControlPill(
+                  icon = Icons.Rounded.GraphicEq,
+                  label = "Beats",
+                  active = visualizerEnabled,
+                  accent = c1,
+                  contentDescription = stringResource(id = R.string.np_visualizer_toggle_cd),
+                  testTag = "np_toggle_visualizer_button",
+                  modifier = Modifier.weight(1f),
+                  onClick = { onToggleVisualizer(!visualizerEnabled) }
+                )
+                DockControlPill(
+                  icon = if (controlsBlurActive) Icons.Rounded.BlurOn else Icons.Rounded.BlurOff,
+                  label = "Glass",
+                  active = controlsBlurActive,
+                  accent = c1,
+                  contentDescription = stringResource(id = R.string.np_controls_blur_cd),
+                  testTag = "np_toggle_controls_blur_button",
+                  modifier = Modifier.weight(1f),
+                  onClick = { dynamicControlsBlur = !dynamicControlsBlur }
+                )
               }
 
-              Spacer(modifier = Modifier.height(6.dp))
-
-              // Unified Liquid Glass Control Dock: Sleep, EQ, Queue, Speed
-              val activeQueueIdx = remember(queue, song.id) { queue.indexOfFirst { it.id == song.id } }
-              val upcomingCount = remember(queue, activeQueueIdx) {
-                if (queue.isEmpty()) 0
-                else if (activeQueueIdx >= 0) (queue.size - activeQueueIdx - 1).coerceAtLeast(0)
-                else queue.size
-              }
-              val sleepActive = sleepEndOfTrack || sleepRemainingSeconds > 0L || sleepMinutes > 0
-              val sleepChipText = when {
-                sleepEndOfTrack -> stringResource(id = R.string.np_sleep_end_short)
-                sleepRemainingSeconds > 0L -> "${sleepRemainingSeconds / 60}:${String.format("%02d", sleepRemainingSeconds % 60)}"
-                sleepMinutes > 0 -> "${sleepMinutes}m"
-                else -> stringResource(id = R.string.np_sleep_chip_off)
-              }
-              val eqActive = equalizerState.enabled
-              val eqPresetName = presetDisplayName(EqPreset.fromId(equalizerState.presetId))
-              val speedActive = abs(playbackSpeed - 1.0f) > 0.01f
-              val speedText = formatPlaybackSpeed(playbackSpeed)
-
+              // MoodFlow Intelligent Mood Shuffle Pill
               Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = Color.White.copy(alpha = 0.10f),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
-                modifier = Modifier.fillMaxWidth()
+                onClick = onToggleMoodFlow,
+                shape = CircleShape,
+                color = if (moodFlowEnabled) c1.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.09f),
+                border = BorderStroke(
+                  1.dp,
+                  if (moodFlowEnabled) c1.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.16f)
+                ),
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .defaultMinSize(minHeight = 44.dp)
+                  .testTag("np_moodflow_chip")
               ) {
                 Row(
-                  modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(4.dp),
-                  horizontalArrangement = Arrangement.spacedBy(5.dp),
-                  verticalAlignment = Alignment.CenterVertically
+                  modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.Center
                 ) {
-                  DockControlPill(
-                    icon = Icons.Rounded.Bedtime,
-                    label = sleepChipText,
-                    active = sleepActive,
-                    accent = c1,
-                    contentDescription = stringResource(id = R.string.sleep_sheet_title),
-                    testTag = "np_sleep_button",
-                    modifier = Modifier.weight(1f),
-                    onClick = { showSleepSpeed = true }
+                  Icon(
+                    imageVector = Icons.Rounded.AutoAwesome,
+                    contentDescription = stringResource(id = R.string.moodflow_toggle_cd),
+                    tint = if (moodFlowEnabled) Color.White else Color.White.copy(alpha = 0.72f),
+                    modifier = Modifier.size(16.dp)
                   )
-                  DockControlPill(
-                    icon = Icons.Rounded.Equalizer,
-                    label = if (eqActive) eqPresetName else stringResource(id = R.string.eq_button_short),
-                    active = eqActive,
-                    accent = c1,
-                    contentDescription = stringResource(id = R.string.eq_title),
-                    testTag = "np_equalizer_button",
-                    modifier = Modifier.weight(1f),
-                    onClick = { showEqualizer = true }
+                  Spacer(modifier = Modifier.width(8.dp))
+                  Text(
+                    text = stringResource(
+                      id = if (moodFlowEnabled) R.string.moodflow_on_label else R.string.moodflow_off_label
+                    ),
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = if (moodFlowEnabled) Color.White else Color.White.copy(alpha = 0.78f)
                   )
-                  DockControlPill(
-                    icon = Icons.AutoMirrored.Rounded.QueueMusic,
-                    label = if (upcomingCount > 0) "${stringResource(id = R.string.np_queue_button)} · $upcomingCount" else stringResource(id = R.string.np_queue_button),
-                    active = upcomingCount > 0,
-                    accent = c1,
-                    contentDescription = stringResource(id = R.string.queue_title),
-                    testTag = "np_queue_button",
-                    modifier = Modifier.weight(1f),
-                    onClick = { showQueue = true }
-                  )
-                  DockControlPill(
-                    icon = Icons.Rounded.Speed,
-                    label = speedText,
-                    active = speedActive,
-                    accent = c1,
-                    contentDescription = stringResource(id = R.string.speed_sheet_title),
-                    testTag = "np_speed_button",
-                    modifier = Modifier.weight(1f),
-                    onClick = { showSleepSpeed = true }
-                  )
+                  if (moodFlowEnabled && moodFlowPick != null) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Surface(
+                      shape = CircleShape,
+                      color = Color.White.copy(alpha = 0.20f),
+                      modifier = Modifier.testTag("np_moodflow_match_badge")
+                    ) {
+                      Text(
+                        text = stringResource(id = R.string.moodflow_match_badge, moodFlowPick.matchPercent),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                          fontWeight = FontWeight.ExtraBold,
+                          fontSize = 10.5.sp
+                        ),
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                      )
+                    }
+                  }
                 }
               }
             }

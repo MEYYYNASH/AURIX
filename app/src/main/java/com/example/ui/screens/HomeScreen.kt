@@ -156,23 +156,6 @@ fun HomeScreen(
 ) {
   var homeVideoTab by rememberSaveable { mutableStateOf(0) }
   var showHomeSkinPicker by remember { mutableStateOf(false) }
-  var selectedNewFilter by rememberSaveable { mutableStateOf(NewForYouFilter.ALL) }
-  var showQuickAccessSection by rememberSaveable { mutableStateOf(true) }
-  var showArtistMixesSection by rememberSaveable { mutableStateOf(true) }
-  var showMyMixSection by rememberSaveable { mutableStateOf(true) }
-  var showNewForYouSection by rememberSaveable { mutableStateOf(true) }
-  var showRecentPlaySection by rememberSaveable { mutableStateOf(true) }
-  var showMoodsSection by rememberSaveable { mutableStateOf(true) }
-  var showMadeForYouSection by rememberSaveable { mutableStateOf(true) }
-  var showBecauseSection by rememberSaveable { mutableStateOf(true) }
-  var showTrendingSection by rememberSaveable { mutableStateOf(true) }
-
-  val sectionEnter = remember(reducedMotion) {
-    if (reducedMotion) fadeIn(snap()) else expandVertically(tween(240)) + fadeIn(tween(200))
-  }
-  val sectionExit = remember(reducedMotion) {
-    if (reducedMotion) fadeOut(snap()) else shrinkVertically(tween(200)) + fadeOut(tween(150))
-  }
 
   val greetingRes = remember {
     when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
@@ -180,15 +163,6 @@ fun HomeScreen(
       in 12..16 -> R.string.home_greeting_afternoon
       in 17..21 -> R.string.home_greeting_evening
       else -> R.string.home_greeting_night
-    }
-  }
-
-  val filteredNewItems = remember(newForYouItems, selectedNewFilter) {
-    when (selectedNewFilter) {
-      NewForYouFilter.ALL -> newForYouItems
-      NewForYouFilter.SONGS -> newForYouItems.filter { it.song != null }
-      NewForYouFilter.ALBUMS -> newForYouItems.filter { it.album != null }
-      NewForYouFilter.ARTIST_RELEASES -> newForYouItems.filter { it.isFromFavoriteArtist }
     }
   }
 
@@ -349,7 +323,24 @@ fun HomeScreen(
       }
 
       if (homeVideoTab == 0) {
-        // Ranked Trending Chart immediately visible on For You (Video 00:01–00:04)
+        // Optional Continue Listening strip right above Trending when a recent track exists
+        val latestPlay = recentPlayEntries.firstOrNull()
+        if (latestPlay != null) {
+          item {
+            ContinueListeningBanner(
+              entry = latestPlay,
+              isCurrent = currentSong?.id == latestPlay.song.id,
+              isPlaying = isPlaying,
+              darkTheme = darkTheme,
+              reducedMotion = reducedMotion,
+              onResumeClick = {
+                onSongClick(latestPlay.song, recentlyPlayed.ifEmpty { listOf(latestPlay.song) })
+              }
+            )
+          }
+        }
+
+        // Ranked Trending Chart immediately visible on For You
         item {
           VideoRankedTrendingChartSection(
             songs = trendingSongs,
@@ -365,470 +356,16 @@ fun HomeScreen(
           )
         }
       } else {
-      // Continue Listening Instant Resume Banner (shown in Community & Mixes tab)
-      val latestPlay = recentPlayEntries.firstOrNull()
-      if (latestPlay != null) {
+        // DISCOVER TAB: 4 Clean, Zero-Duplication Editorial Shelves (no duplicate Quick Grids, no duplicate Trending, no noisy accordions)
+
+        // 1. MADE FOR YOU (Daily Discovery, Discover Weekly, Favorites Mix, Music DNA)
         item {
-          ContinueListeningBanner(
-            entry = latestPlay,
-            isCurrent = currentSong?.id == latestPlay.song.id,
-            isPlaying = isPlaying,
-            darkTheme = darkTheme,
-            reducedMotion = reducedMotion,
-            onResumeClick = {
-              onSongClick(latestPlay.song, recentlyPlayed.ifEmpty { listOf(latestPlay.song) })
-            }
-          )
-        }
-      }
-
-      // Smart Playlists & DJ Auto-Mix Shelf (Mood, BPM & Artist)
-      if (smartPlaylists.isNotEmpty()) {
-        item {
-          SmartPlaylistsSection(
-            playlists = smartPlaylists,
-            djAutoMixEnabled = djAutoMixEnabled,
-            darkTheme = darkTheme,
-            reducedMotion = reducedMotion,
-            onToggleDjAutoMix = onToggleDjAutoMix,
-            onOpenPlaylist = onOpenSmartPlaylist,
-            onStartDjMix = onStartDjMix
-          )
-        }
-      }
-
-      // Compact Library & Music DNA Quick Access
-      item {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          val quickAccessTitle = stringResource(id = R.string.home_quick_access_title)
-          CleanSectionHeader(
-            title = quickAccessTitle,
-            isOpen = showQuickAccessSection,
-            onToggle = { showQuickAccessSection = !showQuickAccessSection },
-            toggleTestTag = "home_toggle_quick_access_button",
-            darkTheme = darkTheme,
-            reducedMotion = reducedMotion
-          )
-          AnimatedVisibility(
-            visible = showQuickAccessSection,
-            enter = sectionEnter,
-            exit = sectionExit
-          ) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-              ) {
-                HomeLibraryPill(
-                  title = stringResource(id = R.string.my_songs),
-                  countLabel = "$localSongsCount",
-                  icon = Icons.Rounded.FolderOpen,
-                  iconTint = MaterialTheme.colorScheme.primary,
-                  darkTheme = darkTheme,
-                  modifier = Modifier
-                    .weight(1f)
-                    .testTag("home_library_local_tile"),
-                  onClick = { onOpenLibraryTab(0) }
-                )
-                HomeLibraryPill(
-                  title = stringResource(id = R.string.home_favorites),
-                  countLabel = "$favoritesCount",
-                  icon = Icons.Rounded.Favorite,
-                  iconTint = HeartRed,
-                  darkTheme = darkTheme,
-                  modifier = Modifier
-                    .weight(1f)
-                    .testTag("home_library_favorites_tile"),
-                  onClick = { onOpenLibraryTab(1) }
-                )
-              }
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-              ) {
-                HomeLibraryPill(
-                  title = stringResource(id = R.string.library_tab_albums),
-                  countLabel = stringResource(id = R.string.album_nav_label),
-                  icon = Icons.Rounded.Album,
-                  iconTint = Color(0xFFC4B5FF),
-                  darkTheme = darkTheme,
-                  modifier = Modifier
-                    .weight(1f)
-                    .testTag("home_album_tile"),
-                  onClick = onOpenAlbum
-                )
-                HomeLibraryPill(
-                  title = stringResource(id = R.string.insights_pill_title),
-                  countLabel = musicDna?.takeIf { it.hasEnoughHistory }?.let { "${it.totalQualifiedPlays}" }
-                    ?: stringResource(id = R.string.insights_pill_sub),
-                  icon = Icons.Rounded.GraphicEq,
-                  iconTint = AurixTealAccent,
-                  darkTheme = darkTheme,
-                  modifier = Modifier
-                    .weight(1f)
-                    .testTag("home_insights_tile"),
-                  onClick = onOpenInsights
-                )
-              }
-            }
-          }
-        }
-      }
-
-      // 1. ARTIST MIXES FOR YOU
-      item {
-        val isPersonalized = artistMixes.any { it.isPersonalized }
-        Column(
-          modifier = Modifier
-            .fillMaxWidth()
-            .testTag("home_artist_mixes_section"),
-          verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-          CleanSectionHeader(
-            title = stringResource(id = R.string.home_artist_mixes_title),
-            subtitle = stringResource(
-              id = if (isPersonalized) R.string.home_artist_mixes_sub else R.string.home_artist_mixes_starter_sub
-            ),
-            badgeText = if (artistMixes.isNotEmpty()) {
-              stringResource(id = if (isPersonalized) R.string.mix_personalized_badge else R.string.mix_starter_badge)
-            } else null,
-            isOpen = showArtistMixesSection,
-            onToggle = { showArtistMixesSection = !showArtistMixesSection },
-            toggleTestTag = "home_toggle_artist_mixes_button",
-            darkTheme = darkTheme,
-            reducedMotion = reducedMotion
-          )
-          AnimatedVisibility(
-            visible = showArtistMixesSection,
-            enter = sectionEnter,
-            exit = sectionExit
-          ) {
-            if (artistMixes.isEmpty()) {
-              EmptyMixPlaceholderCard(
-                message = stringResource(id = R.string.mix_empty_loading),
-                darkTheme = darkTheme
-              )
-            } else {
-              Row(
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-              ) {
-                artistMixes.forEach { mix ->
-                  ArtistMixCard(
-                    mix = mix,
-                    darkTheme = darkTheme,
-                    onOpenMix = { onOpenArtistMix(mix) },
-                    onPlayMix = { onPlayTracks(mix.tracks) },
-                    onShuffleMix = { onShuffleTracks(mix.tracks) }
-                  )
-                }
-              }
-            }
-          }
-        }
-      }
-
-      // 2. MY MIX (My Mix 1 .. My Mix 4)
-      item {
-        val isPersonalized = myMixes.any { it.isPersonalized }
-        Column(
-          modifier = Modifier
-            .fillMaxWidth()
-            .testTag("home_my_mix_section"),
-          verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-          CleanSectionHeader(
-            title = stringResource(id = R.string.home_my_mix_title),
-            subtitle = stringResource(
-              id = if (isPersonalized) R.string.home_my_mix_sub else R.string.home_my_mix_starter_sub
-            ),
-            actionLabel = if (myMixes.isNotEmpty()) stringResource(id = R.string.mix_refresh) else null,
-            onActionClick = onRefreshMixes,
-            actionTestTag = "home_refresh_my_mix_button",
-            isOpen = showMyMixSection,
-            onToggle = { showMyMixSection = !showMyMixSection },
-            toggleTestTag = "home_toggle_my_mix_button",
-            darkTheme = darkTheme,
-            reducedMotion = reducedMotion
-          )
-          AnimatedVisibility(
-            visible = showMyMixSection,
-            enter = sectionEnter,
-            exit = sectionExit
-          ) {
-            if (myMixes.isEmpty()) {
-              EmptyMixPlaceholderCard(
-                message = stringResource(id = R.string.mix_empty_loading),
-                darkTheme = darkTheme
-              )
-            } else {
-              Row(
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-              ) {
-                myMixes.forEach { mix ->
-                  PersonalMixCard(
-                    mix = mix,
-                    darkTheme = darkTheme,
-                    onOpenMix = { onOpenPersonalMix(mix) },
-                    onPlayMix = { onPlayTracks(mix.tracks) },
-                    onShuffleMix = { onShuffleTracks(mix.tracks) },
-                    onSaveMix = { onSaveMix(mix.title, mix.tracks) },
-                    onShareMix = { onShareMix(mix.title, mix.subtitle, mix.tracks) }
-                  )
-                }
-              }
-            }
-          }
-        }
-      }
-
-      // 3. NEW FOR YOU (All | Songs | Albums | Artists)
-      item {
-        Column(
-          modifier = Modifier
-            .fillMaxWidth()
-            .testTag("home_new_for_you_section"),
-          verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-          CleanSectionHeader(
-            title = stringResource(id = R.string.home_new_for_you_title),
-            subtitle = stringResource(id = R.string.home_new_for_you_sub),
-            isOpen = showNewForYouSection,
-            onToggle = { showNewForYouSection = !showNewForYouSection },
-            toggleTestTag = "home_toggle_new_for_you_button",
-            darkTheme = darkTheme,
-            reducedMotion = reducedMotion
-          )
-          AnimatedVisibility(
-            visible = showNewForYouSection,
-            enter = sectionEnter,
-            exit = sectionExit
-          ) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-              val hazeState = LocalAurixHazeState.current
-              val filterOptions = listOf(
-                SegOption(
-                  label = stringResource(id = R.string.nfy_filter_all),
-                  testTag = "nfy_filter_chip_${NewForYouFilter.ALL.name.lowercase()}"
-                ),
-                SegOption(
-                  label = stringResource(id = R.string.nfy_filter_songs),
-                  testTag = "nfy_filter_chip_${NewForYouFilter.SONGS.name.lowercase()}"
-                ),
-                SegOption(
-                  label = stringResource(id = R.string.nfy_filter_albums),
-                  testTag = "nfy_filter_chip_${NewForYouFilter.ALBUMS.name.lowercase()}"
-                ),
-                SegOption(
-                  label = stringResource(id = R.string.nfy_filter_artists),
-                  testTag = "nfy_filter_chip_${NewForYouFilter.ARTIST_RELEASES.name.lowercase()}"
-                )
-              )
-              Row(
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .horizontalScroll(rememberScrollState())
-              ) {
-                val glassHazeStyle = aurixGlassHazeStyle(
-                  darkTheme = darkTheme,
-                  backgroundColor = MaterialTheme.colorScheme.background
-                )
-                GlassSegmented(
-                  options = filterOptions,
-                  selectedIndex = NewForYouFilter.entries.indexOf(selectedNewFilter).coerceAtLeast(0),
-                  onSelect = { idx ->
-                    NewForYouFilter.entries.getOrNull(idx)?.let { selectedNewFilter = it }
-                  },
-                  fillWidth = false,
-                  darkTheme = darkTheme,
-                  backdrop = if (hazeState != null) {
-                    Modifier.hazeChild(state = hazeState, style = glassHazeStyle)
-                  } else {
-                    Modifier
-                  }
-                )
-              }
-
-              if (filteredNewItems.isEmpty()) {
-                EmptyMixPlaceholderCard(
-                  message = stringResource(id = R.string.nfy_empty_filter),
-                  darkTheme = darkTheme
-                )
-              } else {
-                Row(
-                  modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                  horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                  filteredNewItems.forEach { item ->
-                    NewForYouCard(
-                      item = item,
-                      darkTheme = darkTheme,
-                      onClick = { onOpenNewForYouItem(item) }
-                    )
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-
-      // 4. RECENT PLAY (Chronological Shelf with Timestamps & Instant Resume)
-      if (recentPlayEntries.isNotEmpty() || recentlyPlayed.isNotEmpty()) {
-        item {
-          Column(
-            modifier = Modifier
-              .fillMaxWidth()
-              .testTag("home_recent_play_section"),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-          ) {
-            CleanSectionHeader(
-              title = stringResource(id = R.string.home_recent_play_title),
-              subtitle = stringResource(id = R.string.home_recent_play_sub),
-              actionLabel = stringResource(id = R.string.home_history),
-              onActionClick = { onOpenLibraryTab(2) },
-              actionTestTag = "home_recent_history_link",
-              isOpen = showRecentPlaySection,
-              onToggle = { showRecentPlaySection = !showRecentPlaySection },
-              toggleTestTag = "home_toggle_recent_button",
-              darkTheme = darkTheme,
-              reducedMotion = reducedMotion
+          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+              text = stringResource(id = R.string.home_made_for_you_title),
+              style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+              color = MaterialTheme.colorScheme.onBackground
             )
-            AnimatedVisibility(
-              visible = showRecentPlaySection,
-              enter = sectionEnter,
-              exit = sectionExit
-            ) {
-              val entriesToShow = if (recentPlayEntries.isNotEmpty()) {
-                recentPlayEntries
-              } else {
-                recentlyPlayed.take(10).map {
-                  RecentPlayEntry(it, System.currentTimeMillis(), "Recent", 0f)
-                }
-              }
-              Row(
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-              ) {
-                entriesToShow.forEach { entry ->
-                  LaunchedEffect(entry.song.id) {
-                    onCheckLyrics(entry.song)
-                  }
-                  RecentPlayHistoryCard(
-                    entry = entry,
-                    isCurrent = currentSong?.id == entry.song.id,
-                    isPlaying = isPlaying,
-                    hasLyrics = entry.song.id in verifiedLyricsIds,
-                    darkTheme = darkTheme,
-                    reducedMotion = reducedMotion,
-                    onClick = { onSongClick(entry.song, recentlyPlayed.ifEmpty { listOf(entry.song) }) },
-                    onRemoveClick = { onRemoveRecentSong(entry.song) }
-                  )
-                }
-              }
-            }
-          }
-        }
-      }
-
-      // MOOD MIX (Chill, Focus, Sleep, Happy, Sad, Romantic, Workout, Party, Night Drive, Rainy Day)
-      item {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          CleanSectionHeader(
-            title = stringResource(id = R.string.home_mood_mix_title),
-            isOpen = showMoodsSection,
-            onToggle = { showMoodsSection = !showMoodsSection },
-            toggleTestTag = "home_toggle_discover_moods_button",
-            darkTheme = darkTheme,
-            reducedMotion = reducedMotion
-          )
-          AnimatedVisibility(
-            visible = showMoodsSection,
-            enter = sectionEnter,
-            exit = sectionExit
-          ) {
-            val playlistsToShow = if (moodPlaylists.isNotEmpty()) {
-              moodPlaylists
-            } else {
-              MoodCategory.entries.map { MoodPlaylist(it, emptyList()) }
-            }
-            Row(
-              modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-              horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-              playlistsToShow.forEach { playlist ->
-                val mood = playlist.mood
-                GlassCard(
-                  darkTheme = darkTheme,
-                  cornerRadius = 18.dp,
-                  modifier = Modifier
-                    .width(148.dp)
-                    .clickable { onOpenMoodPlaylist(mood) }
-                    .testTag("home_mood_card_${mood.id}")
-                ) {
-                  Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                  ) {
-                    Row(
-                      modifier = Modifier.fillMaxWidth(),
-                      horizontalArrangement = Arrangement.SpaceBetween,
-                      verticalAlignment = Alignment.CenterVertically
-                    ) {
-                      Text(
-                        text = mood.displayName,
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                      )
-                      Text(
-                        text = "${playlist.tracks.size}",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = AurixTealAccent
-                      )
-                    }
-                    Text(
-                      text = "${mood.bpmRange.first}–${mood.bpmRange.last} BPM",
-                      style = MaterialTheme.typography.labelSmall,
-                      color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-
-      // MADE FOR YOU (Daily Discovery, Discover Weekly, Favorites Mix, Recently Added)
-      item {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          CleanSectionHeader(
-            title = stringResource(id = R.string.home_made_for_you_title),
-            isOpen = showMadeForYouSection,
-            onToggle = { showMadeForYouSection = !showMadeForYouSection },
-            toggleTestTag = "home_toggle_made_for_you_button",
-            darkTheme = darkTheme,
-            reducedMotion = reducedMotion
-          )
-          AnimatedVisibility(
-            visible = showMadeForYouSection,
-            enter = sectionEnter,
-            exit = sectionExit
-          ) {
             Row(
               modifier = Modifier
                 .fillMaxWidth()
@@ -840,7 +377,7 @@ fun HomeScreen(
                 subtitle = dailyDiscovery?.subtitle ?: stringResource(id = R.string.mix_empty_loading),
                 badge = dailyDiscovery?.badgeLabel ?: "DISCOVERY",
                 icon = Icons.Rounded.Explore,
-                accentColor = AurixTealAccent,
+                accentColor = MaterialTheme.colorScheme.primary,
                 darkTheme = darkTheme,
                 testTag = "home_daily_discovery_card",
                 onClick = onOpenDailyDiscovery
@@ -876,40 +413,169 @@ fun HomeScreen(
                   onClick = onOpenFavoritesMix
                 )
               }
-              if (recentlyAddedCount > 0) {
-                MadeForYouMiniCard(
-                  title = stringResource(id = R.string.home_recently_added_title),
-                  subtitle = stringResource(id = R.string.home_recently_added_sub, recentlyAddedCount),
-                  badge = "LIBRARY",
-                  icon = Icons.Rounded.LibraryMusic,
-                  accentColor = Color(0xFF9F7AEA),
-                  darkTheme = darkTheme,
-                  testTag = "home_recently_added_card",
-                  onClick = onOpenRecentlyAdded
+              MadeForYouMiniCard(
+                title = stringResource(id = R.string.insights_pill_title),
+                subtitle = musicDna?.takeIf { it.hasEnoughHistory }?.let { "${it.totalQualifiedPlays} plays" }
+                  ?: stringResource(id = R.string.insights_pill_sub),
+                badge = "DNA",
+                icon = Icons.Rounded.GraphicEq,
+                accentColor = MaterialTheme.colorScheme.secondary,
+                darkTheme = darkTheme,
+                testTag = "home_insights_tile",
+                onClick = onOpenInsights
+              )
+            }
+          }
+        }
+
+        // 2. SMART PLAYLISTS & PERSONAL MIXES (Consolidated into a single calm mix shelf)
+        if (smartPlaylists.isNotEmpty()) {
+          item {
+            SmartPlaylistsSection(
+              playlists = smartPlaylists,
+              djAutoMixEnabled = djAutoMixEnabled,
+              darkTheme = darkTheme,
+              reducedMotion = reducedMotion,
+              onToggleDjAutoMix = onToggleDjAutoMix,
+              onOpenPlaylist = onOpenSmartPlaylist,
+              onStartDjMix = onStartDjMix
+            )
+          }
+        }
+
+        if (artistMixes.isNotEmpty() || myMixes.isNotEmpty()) {
+          item {
+            Column(
+              modifier = Modifier
+                .fillMaxWidth()
+                .testTag("home_my_mix_section"),
+              verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                Text(
+                  text = stringResource(id = R.string.home_my_mix_title),
+                  style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                  color = MaterialTheme.colorScheme.onBackground
                 )
+                TextButton(
+                  onClick = onRefreshMixes,
+                  modifier = Modifier.testTag("home_refresh_my_mix_button")
+                ) {
+                  Text(
+                    text = stringResource(id = R.string.mix_refresh),
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.primary
+                  )
+                }
+              }
+              Row(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+              ) {
+                myMixes.forEach { mix ->
+                  PersonalMixCard(
+                    mix = mix,
+                    darkTheme = darkTheme,
+                    onOpenMix = { onOpenPersonalMix(mix) },
+                    onPlayMix = { onPlayTracks(mix.tracks) },
+                    onShuffleMix = { onShuffleTracks(mix.tracks) },
+                    onSaveMix = { onSaveMix(mix.title, mix.tracks) },
+                    onShareMix = { onShareMix(mix.title, mix.subtitle, mix.tracks) }
+                  )
+                }
+                artistMixes.forEach { mix ->
+                  ArtistMixCard(
+                    mix = mix,
+                    darkTheme = darkTheme,
+                    onOpenMix = { onOpenArtistMix(mix) },
+                    onPlayMix = { onPlayTracks(mix.tracks) },
+                    onShuffleMix = { onShuffleTracks(mix.tracks) }
+                  )
+                }
               }
             }
           }
         }
-      }
 
-      // BECAUSE YOU LISTEN (Smart Recommendations)
-      if (smartRecommendations.isNotEmpty()) {
+        // 3. BROWSE BY MOOD (Theme-matched, clean horizontal cards)
         item {
           Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            CleanSectionHeader(
-              title = stringResource(id = R.string.home_smart_recs_title),
-              isOpen = showBecauseSection,
-              onToggle = { showBecauseSection = !showBecauseSection },
-              toggleTestTag = "home_toggle_smart_recs_button",
-              darkTheme = darkTheme,
-              reducedMotion = reducedMotion
+            Text(
+              text = stringResource(id = R.string.home_mood_mix_title),
+              style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+              color = MaterialTheme.colorScheme.onBackground
             )
-            AnimatedVisibility(
-              visible = showBecauseSection,
-              enter = sectionEnter,
-              exit = sectionExit
+            val playlistsToShow = if (moodPlaylists.isNotEmpty()) {
+              moodPlaylists
+            } else {
+              MoodCategory.entries.map { MoodPlaylist(it, emptyList()) }
+            }
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+              horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+              playlistsToShow.forEach { playlist ->
+                val mood = playlist.mood
+                GlassCard(
+                  darkTheme = darkTheme,
+                  cornerRadius = 18.dp,
+                  modifier = Modifier
+                    .width(146.dp)
+                    .clickable { onOpenMoodPlaylist(mood) }
+                    .testTag("home_mood_card_${mood.id}")
+                ) {
+                  Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                  ) {
+                    Row(
+                      modifier = Modifier.fillMaxWidth(),
+                      horizontalArrangement = Arrangement.SpaceBetween,
+                      verticalAlignment = Alignment.CenterVertically
+                    ) {
+                      Text(
+                        text = mood.displayName,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                      )
+                      Text(
+                        text = "${playlist.tracks.size}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.primary
+                      )
+                    }
+                    Text(
+                      text = "${mood.bpmRange.first}–${mood.bpmRange.last} BPM",
+                      style = MaterialTheme.typography.labelSmall,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        // 4. RECOMMENDED FOR YOU (Clean 4-track preview, no duplicate Trending section)
+        if (smartRecommendations.isNotEmpty()) {
+          item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+              Text(
+                text = stringResource(id = R.string.home_smart_recs_title),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                color = MaterialTheme.colorScheme.onBackground
+              )
               val recQueue = smartRecommendations.map { it.song }
               val previewRecs = smartRecommendations.take(4)
               Column(
@@ -919,7 +585,7 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
               ) {
                 previewRecs.forEach { rec ->
-                  Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                  Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     SongRow(
                       song = rec.song,
                       isPlaying = isPlaying,
@@ -934,8 +600,8 @@ fun HomeScreen(
                     )
                     Text(
                       text = rec.reason,
-                      style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                      color = AurixTealAccent,
+                      style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                      color = MaterialTheme.colorScheme.primary,
                       maxLines = 1,
                       overflow = TextOverflow.Ellipsis,
                       modifier = Modifier.padding(horizontal = 14.dp)
@@ -946,201 +612,7 @@ fun HomeScreen(
             }
           }
         }
-      }
-
-      // UNIFIED TRENDING MUSIC & REGIONAL CHARTS (Zero Duplicate Headers)
-      item {
-        Column(
-          modifier = Modifier
-            .fillMaxWidth()
-            .testTag("home_trending_music_section"),
-          verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-          TrendingMusicHeader(
-            title = stringResource(id = R.string.home_trending_music_title),
-            selectedFeed = selectedFeed,
-            subtitle = feedLocalizedSubtitle(selectedFeed),
-            actionLabel = if (tiktokViralChartSongs.isNotEmpty()) stringResource(id = R.string.home_see_all) else null,
-            onActionClick = onOpenAllTiktokViral,
-            actionTestTag = "home_tiktok_viral_see_all",
-            darkTheme = darkTheme,
-            reducedMotion = reducedMotion
-          )
-
-          AnimatedVisibility(
-            visible = showTrendingSection,
-            enter = sectionEnter,
-            exit = sectionExit
-          ) {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-              TrendingCategoryFilterBar(
-                selectedFeed = selectedFeed,
-                onSelectFeed = onSelectFeed,
-                darkTheme = darkTheme,
-                reducedMotion = reducedMotion
-              )
-
-              val cardBgColor = if (darkTheme) Color(0xFF151F30) else Color.White.copy(alpha = 0.92f)
-              val cardBorderColor = if (darkTheme) Color(0xFF273348) else Color.White
-              val cardShape = RoundedCornerShape(24.dp)
-              val cardState = when {
-                isLoadingFeatured && trendingSongs.isEmpty() -> DailyCardState.LOADING
-                trendingSongs.isEmpty() -> DailyCardState.ERROR
-                else -> DailyCardState.LOADED
-              }
-
-              Box(
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .semantics { liveRegion = LiveRegionMode.Polite }
-                  .testTag("home_daily_feed_card")
-              ) {
-                AnimatedContent(
-                  targetState = Pair(cardState, selectedFeed),
-                  modifier = Modifier.fillMaxWidth(),
-                  transitionSpec = {
-                    if (reducedMotion) {
-                      fadeIn(snap()) togetherWith fadeOut(snap())
-                    } else if (initialState.first == DailyCardState.LOADED && targetState.first == DailyCardState.LOADED && initialState.second != targetState.second) {
-                      val direction = if (targetState.second.ordinal >= initialState.second.ordinal) 1 else -1
-                      (fadeIn(tween(260, easing = FastOutSlowInEasing)) +
-                        slideInHorizontally(
-                          animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioNoBouncy,
-                            stiffness = Spring.StiffnessMediumLow
-                          )
-                        ) { fullWidth -> direction * (fullWidth / 7) }) togetherWith
-                        (fadeOut(tween(180)) +
-                          slideOutHorizontally(tween(200)) { fullWidth -> -direction * (fullWidth / 9) })
-                    } else if (targetState.first == DailyCardState.LOADED) {
-                      (fadeIn(tween(320)) + slideInVertically(tween(320)) { it / 16 }) togetherWith fadeOut(tween(180))
-                    } else {
-                      fadeIn(tween(220)) togetherWith fadeOut(tween(160))
-                    }
-                  },
-                  label = "daily_card_state_transition"
-                ) { (state, activeFeed) ->
-                  when (state) {
-                    DailyCardState.ERROR -> {
-                      Column(
-                        modifier = Modifier
-                          .fillMaxWidth()
-                          .height(220.dp)
-                          .clip(cardShape)
-                          .background(cardBgColor)
-                          .border(1.dp, cardBorderColor, cardShape)
-                          .padding(horizontal = 24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                      ) {
-                        Icon(
-                          imageVector = Icons.Rounded.MusicNote,
-                          contentDescription = null,
-                          tint = AurixTealAccent,
-                          modifier = Modifier.size(28.dp)
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                          text = featuredError ?: stringResource(id = R.string.home_refresh_error),
-                          style = MaterialTheme.typography.bodyMedium,
-                          color = MaterialTheme.colorScheme.onSurfaceVariant,
-                          textAlign = TextAlign.Center
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Button(
-                          onClick = {
-                            if (!isLoadingFeatured) onRefreshDailyFeed()
-                            if (!isLoadingTiktokViralChart) onRefreshTiktokViral()
-                          },
-                          shape = CircleShape,
-                          colors = ButtonDefaults.buttonColors(
-                            containerColor = AurixTealAccent,
-                            contentColor = Color(0xFF06201C)
-                          ),
-                          modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("home_daily_retry_button")
-                        ) {
-                          Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                          Spacer(modifier = Modifier.width(6.dp))
-                          Text(stringResource(id = R.string.home_retry), fontWeight = FontWeight.Bold)
-                        }
-                      }
-                    }
-
-                    DailyCardState.LOADING -> {
-                      Box(
-                        modifier = Modifier
-                          .fillMaxWidth()
-                          .testTag("home_daily_orbit_loader")
-                      ) {
-                        OrbiDataLoadingScreen(
-                          statusText = stringResource(id = R.string.home_refreshing_title),
-                          runner = OrbiRunner.Refresh,
-                          outcome = OrbiStatusOutcome.Loading,
-                          reducedMotion = reducedMotion
-                        )
-                      }
-                    }
-
-                    DailyCardState.LOADED -> {
-                      val displayTracks = trendingSongs.take(8)
-                      Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                      ) {
-                        displayTracks.forEachIndexed { idx, song ->
-                          TrendingStaggeredTrackItem(
-                            index = idx,
-                            feedKey = activeFeed.id,
-                            songKey = song.id,
-                            reducedMotion = reducedMotion
-                          ) {
-                            if (song.id.startsWith("yt_")) {
-                              SongDownloadRow(
-                                song = song,
-                                index = idx + 1,
-                                isPlaying = isPlaying,
-                                isCurrent = currentSong?.id == song.id,
-                                isResolving = resolvingSongId == song.id,
-                                reducedMotion = reducedMotion,
-                                darkTheme = darkTheme,
-                                hasLyrics = song.id in verifiedLyricsIds,
-                                downloadProgress = songDownloadProgress[song.id],
-                                isDownloaded = song.id in downloadedSongIds,
-                                onCheckLyrics = onCheckLyrics,
-                                onSongClick = { onSongClick(song, trendingSongs) },
-                                onFavoriteClick = { onFavoriteClick(song) },
-                                onDownloadClick = { onYoutubeSongDownloadClick(song) },
-                                modifier = Modifier.testTag("home_yt_song_row_${song.id}")
-                              )
-                            } else {
-                              SongRow(
-                                song = song,
-                                isPlaying = isPlaying,
-                                isCurrent = currentSong?.id == song.id,
-                                reducedMotion = reducedMotion,
-                                darkTheme = darkTheme,
-                                hasLyrics = song.id in verifiedLyricsIds,
-                                rank = idx + 1,
-                                showSourceBadge = false,
-                                onCheckLyrics = onCheckLyrics,
-                                onSongClick = { onSongClick(song, trendingSongs) },
-                                onFavoriteClick = { onFavoriteClick(song) }
-                              )
-                            }
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-      } // end Community & Mixes tab branch
+      } // end Discover tab branch
     }
 
     if (showHomeSkinPicker) {
