@@ -32,12 +32,20 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DesktopWindows
+import androidx.compose.material.icons.rounded.DownloadForOffline
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -67,7 +75,9 @@ import com.example.R
 import com.example.data.UpdateStage
 import com.example.model.YoutubeFormatSheetState
 import com.example.recommendation.MoodCategory
+import com.example.ui.glass.AurixLiquidGlassConfig
 import com.example.ui.glass.LocalAurixHazeState
+import com.example.ui.glass.LocalAurixLiquidGlass
 import com.example.ui.glass.LocalAurixReducedMotion
 import com.example.ui.glass.aurixGlassHazeStyle
 import com.example.ui.theme.*
@@ -475,8 +485,12 @@ private fun AurixMainShell(
   var showMonthlyRecapStory by remember { mutableStateOf(false) }
   var showMediaOutputSheet by remember { mutableStateOf(false) }
   var showEqualizerFromIsland by remember { mutableStateOf(false) }
+  var showStudioHub by remember { mutableStateOf(false) }
+  var showShareLyricsFromStudio by remember { mutableStateOf(false) }
   var pcDesktopModeOverride by remember { mutableStateOf<Boolean?>(null) }
   var editingTrackInfoSong by remember { mutableStateOf<com.example.model.Song?>(null) }
+  val performanceMode by viewModel.performanceMode.collectAsStateWithLifecycle()
+  val abLoopState by viewModel.abLoopState.collectAsStateWithLifecycle()
   val monthlyRecap by viewModel.monthlyRecap.collectAsStateWithLifecycle()
   val audioOutputInfo by viewModel.audioOutputInfo.collectAsStateWithLifecycle()
   val connectedAudioDevices by viewModel.connectedAudioDevices.collectAsStateWithLifecycle()
@@ -516,6 +530,7 @@ private fun AurixMainShell(
   val nowPlayingVisualizerEnabled by viewModel.nowPlayingVisualizerEnabled.collectAsStateWithLifecycle()
   val navGlassTheme by viewModel.navGlassTheme.collectAsStateWithLifecycle()
   val navGlassBlur by viewModel.navGlassBlur.collectAsStateWithLifecycle()
+  val glassSurfaceOpacity by viewModel.glassSurfaceOpacity.collectAsStateWithLifecycle()
   val smartRecommendations by viewModel.smartRecommendations.collectAsStateWithLifecycle()
   val moodFlowEnabled by viewModel.moodFlowEnabled.collectAsStateWithLifecycle()
   val moodFlowCurrentPick by viewModel.moodFlowCurrentPick.collectAsStateWithLifecycle()
@@ -693,18 +708,33 @@ private fun AurixMainShell(
     )
   }
 
+  val effectiveReducedMotion = reducedMotion || performanceMode
+  val effectiveGlassBlur = if (performanceMode) 0f else navGlassBlur
+  val effectiveGlassOpacity = if (performanceMode) glassSurfaceOpacity.coerceAtLeast(0.46f) else glassSurfaceOpacity
+
   val appHazeState = remember { HazeState() }
   val dockHazeState = remember { HazeState() }
   val hazeBgColor = if (amoledTheme) Color.Black else MaterialTheme.colorScheme.background
-  val appHazeStyle = remember(darkTheme, hazeBgColor) {
-    aurixGlassHazeStyle(darkTheme = darkTheme, backgroundColor = hazeBgColor)
+  val liquidGlassConfig = remember(effectiveGlassBlur, effectiveGlassOpacity) {
+    AurixLiquidGlassConfig(
+      blurRadiusDp = effectiveGlassBlur,
+      surfaceOpacity = effectiveGlassOpacity
+    )
+  }
+  val appHazeStyle = remember(darkTheme, hazeBgColor, effectiveGlassBlur) {
+    aurixGlassHazeStyle(
+      darkTheme = darkTheme,
+      backgroundColor = hazeBgColor,
+      blurRadiusDp = effectiveGlassBlur
+    )
   }
 
   CompositionLocalProvider(
     LocalDynamicBgCustomization provides dynamicBgCustomization,
     LocalAurixHazeState provides appHazeState,
     LocalHazeStyle provides appHazeStyle,
-    LocalAurixReducedMotion provides reducedMotion
+    LocalAurixReducedMotion provides effectiveReducedMotion,
+    LocalAurixLiquidGlass provides liquidGlassConfig
   ) {
   Box(
     modifier = Modifier
@@ -1389,6 +1419,13 @@ private fun AurixMainShell(
                 viewModel.setSearchMode("youtube_url")
                 currentScreen = Screen.Search
               },
+              onOpenStudioHub = { showStudioHub = true },
+              onPlaySongWithQueue = { picked, customQueue ->
+                viewModel.playSong(picked, customQueue.ifEmpty { listOf(picked) })
+              },
+              onPlayNextBatch = { songs -> viewModel.playNextBatch(songs) },
+              onFavoriteBatch = { songs -> viewModel.favoriteBatch(songs) },
+              onRemoveBatch = { songs -> viewModel.removeSongsBatch(songs) },
               onSongClick = { song ->
                 val listQueue = when (libraryTab) {
                   0 -> localSongs
@@ -1422,6 +1459,7 @@ private fun AurixMainShell(
               dynamicAlbumTheme = dynamicAlbumTheme,
               albumDynamicPalette = albumDynamicPalette,
               onOpenWidgetCustomizer = { showWidgetCustomizer = true },
+              onOpenStudioHub = { showStudioHub = true },
               isDesktopMode = isPcDesktopMode,
               onToggleDesktopMode = { pcDesktopModeOverride = !isPcDesktopMode },
               autoMusicEnabled = autoMusicEnabled,
@@ -1614,7 +1652,7 @@ private fun AurixMainShell(
               }
             ) {
               val miniSong = currentSong ?: retainedSheetSong
-              val effectiveDockBlurDp = navGlassBlur.coerceIn(14f, 36f).dp
+              val effectiveDockBlurDp = navGlassBlur.coerceIn(0f, 40f).dp
               Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 MiniPlayer(
                   song = miniSong,
@@ -1627,6 +1665,7 @@ private fun AurixMainShell(
                   hasLyrics = miniSong?.id?.let { it in verifiedLyricsIds } == true,
                   audioOutputInfo = audioOutputInfo,
                   blurDp = effectiveDockBlurDp,
+                  glassOpacity = glassSurfaceOpacity,
                   hazeStateOverride = dockHazeState,
                   onCheckLyrics = { viewModel.ensureLyricsVerified(it) },
                   onPlayPauseClick = { viewModel.togglePlayPause() },
@@ -1639,15 +1678,125 @@ private fun AurixMainShell(
               }
             }
 
+            val quickAutoMixLabel = stringResource(id = R.string.dock_quick_auto_mix)
+            val quickRecapLabel = stringResource(id = R.string.dock_quick_recap)
+            val quickOrbiLabel = stringResource(id = R.string.dock_quick_orbi)
+            val quickOutputLabel = stringResource(id = R.string.dock_quick_output)
+            val quickEqLabel = stringResource(id = R.string.dock_quick_eq)
+            val quickDownloadsLabel = stringResource(id = R.string.dock_quick_downloads)
+            val quickPlayerLabel = stringResource(id = R.string.dock_quick_now_playing)
+            val quickWidgetsLabel = stringResource(id = R.string.dock_quick_widgets)
+            val quickDesktopLabel = stringResource(id = R.string.dock_quick_desktop)
+            val dockQuickActions = remember(
+              currentSong != null,
+              isPcDesktopMode,
+              quickAutoMixLabel,
+              quickRecapLabel,
+              quickOrbiLabel,
+              quickOutputLabel,
+              quickEqLabel,
+              quickDownloadsLabel,
+              quickPlayerLabel,
+              quickWidgetsLabel,
+              quickDesktopLabel
+            ) {
+              mapOf(
+                0 to listOf(
+                  DockQuickAction(
+                    id = "auto_mix",
+                    label = quickAutoMixLabel,
+                    icon = Icons.Rounded.AutoAwesome,
+                    onClick = { viewModel.generateContinuousMusicQueue() }
+                  ),
+                  DockQuickAction(
+                    id = "recap",
+                    label = quickRecapLabel,
+                    icon = Icons.Rounded.Insights,
+                    onClick = { showMonthlyRecapStory = true }
+                  ),
+                  DockQuickAction(
+                    id = "orbi",
+                    label = quickOrbiLabel,
+                    icon = Icons.Rounded.MusicNote,
+                    onClick = { showOrbiCompanionSheet = true }
+                  )
+                ),
+                1 to listOf(
+                  DockQuickAction(
+                    id = "output",
+                    label = quickOutputLabel,
+                    icon = Icons.Rounded.Headphones,
+                    onClick = { showMediaOutputSheet = true }
+                  ),
+                  DockQuickAction(
+                    id = "eq",
+                    label = quickEqLabel,
+                    icon = Icons.Rounded.GraphicEq,
+                    onClick = { showEqualizerFromIsland = true }
+                  )
+                ),
+                2 to buildList {
+                  add(
+                    DockQuickAction(
+                      id = "studio",
+                      label = "Studio",
+                      icon = Icons.Rounded.AutoAwesome,
+                      onClick = { showStudioHub = true }
+                    )
+                  )
+                  add(
+                    DockQuickAction(
+                      id = "downloads",
+                      label = quickDownloadsLabel,
+                      icon = Icons.Rounded.DownloadForOffline,
+                      onClick = { showDownloadQueueSheet = true }
+                    )
+                  )
+                  if (currentSong != null) {
+                    add(
+                      DockQuickAction(
+                        id = "player",
+                        label = quickPlayerLabel,
+                        icon = Icons.Rounded.MusicNote,
+                        onClick = { showNowPlaying = true }
+                      )
+                    )
+                  }
+                },
+                3 to listOf(
+                  DockQuickAction(
+                    id = "eq_settings",
+                    label = quickEqLabel,
+                    icon = Icons.Rounded.GraphicEq,
+                    onClick = { showEqualizerFromIsland = true }
+                  ),
+                  DockQuickAction(
+                    id = "widgets",
+                    label = quickWidgetsLabel,
+                    icon = Icons.Rounded.Widgets,
+                    onClick = { showWidgetCustomizer = true }
+                  ),
+                  DockQuickAction(
+                    id = "desktop",
+                    label = quickDesktopLabel,
+                    icon = Icons.Rounded.DesktopWindows,
+                    onClick = { pcDesktopModeOverride = !isPcDesktopMode }
+                  )
+                )
+              )
+            }
+
             AurixCleanDock(
               tabs = navTabs,
               selectedIndex = selectedIndex,
               onSelect = { index -> currentScreen = screens[index] },
               darkTheme = darkTheme,
               amoledTheme = amoledTheme,
-              reducedMotion = reducedMotion,
-              blurDp = navGlassBlur.coerceIn(14f, 36f).dp,
-              hazeStateOverride = dockHazeState
+              reducedMotion = effectiveReducedMotion,
+              blurDp = effectiveGlassBlur.coerceIn(0f, 40f).dp,
+              glassOpacity = effectiveGlassOpacity,
+              hazeStateOverride = dockHazeState,
+              quickActionsByTab = dockQuickActions
             )
           }
         }
@@ -1778,7 +1927,7 @@ private fun AurixMainShell(
             moodFlowEnabled = moodFlowEnabled,
             moodFlowPick = moodFlowCurrentPick,
             onToggleMoodFlow = { viewModel.toggleMoodFlow() },
-            visualizerEnabled = nowPlayingVisualizerEnabled,
+            visualizerEnabled = nowPlayingVisualizerEnabled && !performanceMode,
             onToggleVisualizer = { viewModel.setNowPlayingVisualizerEnabled(it) },
             spectrumBars = nowPlayingSpectrum,
             initialShowLyrics = nowPlayingInitialShowLyrics,
@@ -1805,7 +1954,14 @@ private fun AurixMainShell(
               viewModel.setThemeMode(chosen.themeMode)
               viewModel.setAccentColor(chosen.accentHex)
               viewModel.setPlayerSkin(chosen.id)
-            }
+            },
+            abLoopState = abLoopState,
+            onSetAbLoopA = { viewModel.setAbLoopPointA() },
+            onSetAbLoopB = { viewModel.setAbLoopPointB() },
+            onToggleAbLoopQuick = { viewModel.toggleAbLoopQuick() },
+            onNudgeAbLoopA = { viewModel.nudgeAbLoopA(it) },
+            onNudgeAbLoopB = { viewModel.nudgeAbLoopB(it) },
+            onClearAbLoop = { viewModel.clearAbLoop() }
           )
         }
       }
@@ -1952,6 +2108,54 @@ private fun AurixMainShell(
             viewModel.deleteCustomLyrics(editorSong.id, editorSong)
           },
           onClose = { showCustomLyricsEditor = false }
+        )
+      }
+
+      if (showStudioHub) {
+        AurixStudioHubSheet(
+          currentSong = currentSong,
+          customLyricsCount = allCustomLyrics.size,
+          albumsCount = libraryAlbums.size,
+          onOpenLyricsSyncStudio = {
+            if (currentSong != null) {
+              showCustomLyricsEditor = true
+            }
+          },
+          onOpenLyricVideoMaker = {
+            if (currentSong != null) {
+              showShareLyricsFromStudio = true
+            }
+          },
+          onOpenCoverArtStudio = {
+            val firstAlbum = libraryAlbums.firstOrNull()
+            if (firstAlbum != null) {
+              viewModel.openAlbum(firstAlbum.albumId)
+              albumReturnScreen = currentScreen
+              currentScreen = Screen.Album
+            } else {
+              libraryTab = 3
+              currentScreen = Screen.Library
+            }
+          },
+          onOpenWidgetStudio = { showWidgetCustomizer = true },
+          onOpenMonthlyRecap = { showMonthlyRecapStory = true },
+          onOpenInsights = { currentScreen = Screen.Insights },
+          onOpenEqualizer = { showEqualizerFromIsland = true },
+          onDismiss = { showStudioHub = false }
+        )
+      }
+
+      if (showShareLyricsFromStudio && currentSong != null) {
+        ShareLyricsSheet(
+          song = currentSong!!,
+          lyricsResult = lyrics,
+          currentPositionMs = viewModel.getLivePlaybackPositionMs(),
+          positionProvider = { viewModel.getLivePlaybackPositionMs() },
+          isPlaying = isPlaying,
+          lyricsAnimationStyle = appLyricsAnimStyle,
+          lyricOffsetMs = lyricOffsetMs,
+          reducedMotion = effectiveReducedMotion,
+          onDismiss = { showShareLyricsFromStudio = false }
         )
       }
 
@@ -2328,6 +2532,7 @@ private fun AurixSettingsScreenDestination(
   dynamicAlbumTheme: Boolean,
   albumDynamicPalette: com.example.ui.theme.AlbumDynamicPalette?,
   onOpenWidgetCustomizer: () -> Unit,
+  onOpenStudioHub: () -> Unit,
   isDesktopMode: Boolean,
   onToggleDesktopMode: () -> Unit,
   autoMusicEnabled: Boolean,
@@ -2353,6 +2558,11 @@ private fun AurixSettingsScreenDestination(
   val widgetShowLikeButton by viewModel.widgetShowLikeButton.collectAsStateWithLifecycle()
   val widgetShowLyrics by viewModel.widgetShowLyrics.collectAsStateWithLifecycle()
   val playerSkinId by viewModel.playerSkin.collectAsStateWithLifecycle()
+  val glassBlurRadiusDp by viewModel.navGlassBlur.collectAsStateWithLifecycle()
+  val glassSurfaceOpacity by viewModel.glassSurfaceOpacity.collectAsStateWithLifecycle()
+  val performanceMode by viewModel.performanceMode.collectAsStateWithLifecycle()
+  val backupBusy by viewModel.backupBusy.collectAsStateWithLifecycle()
+  val backupStatusMessage by viewModel.backupStatusMessage.collectAsStateWithLifecycle()
 
   SettingsScreen(
     currentTheme = currentTheme,
@@ -2460,6 +2670,18 @@ private fun AurixSettingsScreenDestination(
       viewModel.setThemeMode(chosen.themeMode)
       viewModel.setAccentColor(chosen.accentHex)
       viewModel.setPlayerSkin(chosen.id)
-    }
+    },
+    glassBlurRadiusDp = glassBlurRadiusDp,
+    glassSurfaceOpacity = glassSurfaceOpacity,
+    onGlassBlurRadiusChanged = { viewModel.setNavGlassBlur(it) },
+    onGlassSurfaceOpacityChanged = { viewModel.setGlassSurfaceOpacity(it) },
+    onResetLiquidGlass = { viewModel.resetLiquidGlassSurface() },
+    performanceMode = performanceMode,
+    onPerformanceModeChanged = { viewModel.setPerformanceMode(it) },
+    onOpenStudioHub = onOpenStudioHub,
+    backupBusy = backupBusy,
+    backupStatusMessage = backupStatusMessage,
+    onExportBackupUri = { viewModel.exportBackupToUri(it) },
+    onImportBackupUri = { viewModel.importBackupFromUri(it) }
   )
 }

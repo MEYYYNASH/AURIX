@@ -4,21 +4,28 @@ import android.os.Build
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -31,13 +38,22 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,14 +64,20 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -69,15 +91,30 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeChild
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+
+@Immutable
+data class DockQuickAction(
+  val id: String,
+  val label: String,
+  val icon: ImageVector,
+  val onClick: () -> Unit
+)
 
 /**
  * Flagship iOS 26 Liquid Glass floating navigation dock ("island") for AURIX.
  *
- * Optical recipe:
- * - True real-time Haze backdrop blur (28dp default, reduced cleanly in Performance mode) over live scrolling content.
- * - Translucent Liquid Glass surface gradient (18% -> 5% white sheen in dark mode) with zero opaque muddiness.
- * - Crisp 1dp specular optical rim, bright top inner catch-light, soft inner bottom bounce, and deep floating shadow.
- * - Luminous translucent glass lens highlight on the active tab pill with 120Hz spring horizontal morphing.
+ * Tactile & Optical Features:
+ * - True real-time Haze backdrop blur (0–40dp, default 28dp) + live glass opacity (5%–80%).
+ * - Continuous GPU-accelerated sliding Liquid Glass lens pill with 120Hz spring glide & velocity stretch.
+ * - Press & Hold pickup: blooms the dock & magnifies the glass lens smoothly under your finger.
+ * - Hold & Slide across tabs: 1:1 finger-tracked glass lens scrubbing with proximity icon lift, edge
+ *   rubber-banding, and crisp haptic ticks when crossing tabs.
+ * - Long-Press Quick Actions: holding a tab in place springs open a matching frosted Liquid Glass
+ *   quick-action pill menu directly above the dock.
  */
 @Composable
 fun AurixCleanDock(
@@ -88,13 +125,17 @@ fun AurixCleanDock(
   amoledTheme: Boolean = false,
   reducedMotion: Boolean = false,
   blurDp: Dp = 28.dp,
+  glassOpacity: Float = 0.30f,
   hazeStateOverride: HazeState? = null,
+  quickActionsByTab: Map<Int, List<DockQuickAction>> = emptyMap(),
   modifier: Modifier = Modifier
 ) {
   if (tabs.isEmpty()) return
 
   val context = LocalContext.current
   val haptic = LocalHapticFeedback.current
+  val density = LocalDensity.current
+  val scope = rememberCoroutineScope()
   val systemAnimScale = remember(context) {
     try {
       Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1.0f)
@@ -106,57 +147,59 @@ fun AurixCleanDock(
 
   val scheme = MaterialTheme.colorScheme
   val effectiveHazeState = hazeStateOverride ?: LocalAurixHazeState.current
-  val supportsHazeBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && effectiveHazeState != null
   val effectiveBlurDp = remember(blurDp, reducedMotion) {
-    if (reducedMotion) blurDp.coerceAtMost(10.dp) else blurDp.coerceIn(14.dp, 36.dp)
+    val clamped = blurDp.coerceIn(0.dp, 40.dp)
+    if (reducedMotion) clamped.coerceAtMost(10.dp) else clamped
   }
+  val supportsHazeBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+    effectiveHazeState != null &&
+    effectiveBlurDp > 0.5.dp
+  val clampedOpacity = glassOpacity.coerceIn(0.05f, 0.80f)
 
   val baseGlassColor = when {
     amoledTheme -> Color(0xFF07060D)
     darkTheme -> Color(0xFF0E0D18)
     else -> Color(0xFFFFFFFF)
   }
-  // Keep Haze tint ultra-clean and airy so live blurred colors shine right through the crystal surface
   val hazeTintColor = if (darkTheme) {
-    baseGlassColor.copy(alpha = if (amoledTheme) 0.24f else 0.18f)
+    baseGlassColor.copy(alpha = (clampedOpacity * if (amoledTheme) 0.78f else 0.62f).coerceIn(0.03f, 0.78f))
   } else {
-    Color.White.copy(alpha = 0.42f)
+    Color.White.copy(alpha = (0.16f + clampedOpacity * 0.82f).coerceIn(0.18f, 0.90f))
   }
   val fallbackSurfaceColor = if (darkTheme) {
-    baseGlassColor.copy(alpha = 0.68f)
+    baseGlassColor.copy(alpha = (0.28f + clampedOpacity * 0.85f).coerceIn(0.24f, 0.94f))
   } else {
-    Color.White.copy(alpha = 0.84f)
+    Color.White.copy(alpha = (0.42f + clampedOpacity * 0.70f).coerceIn(0.38f, 0.96f))
   }
 
-  // Translucent Liquid Glass gradient sheen (18% top -> 5% bottom in dark mode)
-  val liquidGlassSheenBrush = remember(darkTheme, amoledTheme) {
+  val liquidGlassSheenBrush = remember(darkTheme, amoledTheme, clampedOpacity) {
+    val opacityScale = (clampedOpacity / 0.30f).coerceIn(0.25f, 2.2f)
     if (darkTheme) {
       Brush.verticalGradient(
         colorStops = arrayOf(
-          0.0f to Color.White.copy(alpha = if (amoledTheme) 0.15f else 0.18f),
-          0.42f to Color.White.copy(alpha = if (amoledTheme) 0.06f else 0.08f),
-          1.0f to Color.White.copy(alpha = 0.05f)
+          0.0f to Color.White.copy(alpha = ((if (amoledTheme) 0.14f else 0.18f) * opacityScale).coerceIn(0.04f, 0.38f)),
+          0.42f to Color.White.copy(alpha = ((if (amoledTheme) 0.06f else 0.08f) * opacityScale).coerceIn(0.02f, 0.22f)),
+          1.0f to Color.White.copy(alpha = (0.05f * opacityScale).coerceIn(0.01f, 0.16f))
         )
       )
     } else {
       Brush.verticalGradient(
         colorStops = arrayOf(
-          0.0f to Color.White.copy(alpha = 0.68f),
-          0.50f to Color.White.copy(alpha = 0.42f),
-          1.0f to Color.White.copy(alpha = 0.34f)
+          0.0f to Color.White.copy(alpha = (0.42f + clampedOpacity * 0.65f).coerceIn(0.35f, 0.94f)),
+          0.50f to Color.White.copy(alpha = (0.24f + clampedOpacity * 0.58f).coerceIn(0.22f, 0.86f)),
+          1.0f to Color.White.copy(alpha = (0.18f + clampedOpacity * 0.52f).coerceIn(0.18f, 0.82f))
         )
       )
     }
   }
 
-  // Crisp 1dp specular optical border
   val opticalBorderBrush = remember(darkTheme, amoledTheme) {
     if (darkTheme) {
       Brush.verticalGradient(
         colorStops = arrayOf(
-          0.0f to Color.White.copy(alpha = if (amoledTheme) 0.36f else 0.44f),
+          0.0f to Color.White.copy(alpha = if (amoledTheme) 0.36f else 0.46f),
           0.45f to Color.White.copy(alpha = 0.12f),
-          1.0f to Color.White.copy(alpha = 0.22f)
+          1.0f to Color.White.copy(alpha = 0.24f)
         )
       )
     } else {
@@ -170,21 +213,20 @@ fun AurixCleanDock(
     }
   }
 
-  // Active tab luminous glass lens fill (subtle purple/cyan or active theme sheen over frosted white)
   val activeLensBrush = remember(scheme.primary, scheme.tertiary, darkTheme) {
     if (darkTheme) {
       Brush.horizontalGradient(
         colors = listOf(
-          scheme.primary.copy(alpha = 0.34f),
-          Color.White.copy(alpha = 0.20f),
-          scheme.tertiary.copy(alpha = 0.28f)
+          scheme.primary.copy(alpha = 0.36f),
+          Color.White.copy(alpha = 0.22f),
+          scheme.tertiary.copy(alpha = 0.30f)
         )
       )
     } else {
       Brush.horizontalGradient(
         colors = listOf(
           scheme.primary.copy(alpha = 0.18f),
-          Color.White.copy(alpha = 0.80f),
+          Color.White.copy(alpha = 0.86f),
           scheme.tertiary.copy(alpha = 0.16f)
         )
       )
@@ -194,15 +236,15 @@ fun AurixCleanDock(
     if (darkTheme) {
       Brush.verticalGradient(
         colors = listOf(
-          Color.White.copy(alpha = 0.46f),
-          scheme.primary.copy(alpha = 0.24f)
+          Color.White.copy(alpha = 0.54f),
+          scheme.primary.copy(alpha = 0.28f)
         )
       )
     } else {
       Brush.verticalGradient(
         colors = listOf(
-          Color.White.copy(alpha = 0.96f),
-          scheme.primary.copy(alpha = 0.22f)
+          Color.White.copy(alpha = 0.98f),
+          scheme.primary.copy(alpha = 0.24f)
         )
       )
     }
@@ -225,197 +267,469 @@ fun AurixCleanDock(
     )
   }
 
-  Box(
+  // Interactive Hold + Drag Lens State
+  val tabCount = tabs.size
+  val safeSelectedIndex = selectedIndex.coerceIn(0, (tabCount - 1).coerceAtLeast(0))
+  val currentSelectedState by rememberUpdatedState(safeSelectedIndex)
+  val currentOnSelect by rememberUpdatedState(onSelect)
+  val currentQuickActions by rememberUpdatedState(quickActionsByTab)
+
+  var innerRowWidthPx by remember { mutableFloatStateOf(0f) }
+  var isHoldingDock by remember { mutableStateOf(false) }
+  var isDraggingLens by remember { mutableStateOf(false) }
+  var pressedTabIndex by remember { mutableIntStateOf(-1) }
+  var hoveredTabIndex by remember { mutableIntStateOf(safeSelectedIndex) }
+  var openQuickActionsTab by remember { mutableStateOf<Int?>(null) }
+
+  // Fractional lens position in tab coordinates [0f .. tabCount - 1]
+  val lensPosition = remember { Animatable(safeSelectedIndex.toFloat()) }
+  val dragStretch = remember { Animatable(0f) }
+
+  // Sync sliding lens smoothly whenever external selectedIndex changes (e.g. Back button or direct tap)
+  LaunchedEffect(safeSelectedIndex, skipAnimations) {
+    if (!isDraggingLens) {
+      hoveredTabIndex = safeSelectedIndex
+      if (skipAnimations) {
+        lensPosition.snapTo(safeSelectedIndex.toFloat())
+      } else {
+        lensPosition.animateTo(
+          targetValue = safeSelectedIndex.toFloat(),
+          animationSpec = spring(dampingRatio = 0.74f, stiffness = 460f)
+        )
+      }
+    }
+  }
+
+  // Dismiss quick-action popover automatically if user switches tabs externally
+  LaunchedEffect(safeSelectedIndex) {
+    if (openQuickActionsTab != null && openQuickActionsTab != safeSelectedIndex) {
+      openQuickActionsTab = null
+    }
+  }
+
+  val dockScaleX by animateFloatAsState(
+    targetValue = if (isHoldingDock && !skipAnimations) 1.022f else 1f,
+    animationSpec = if (skipAnimations) snap() else spring(dampingRatio = 0.68f, stiffness = 420f),
+    label = "dock_hold_scale_x"
+  )
+  val dockScaleY by animateFloatAsState(
+    targetValue = if (isHoldingDock && !skipAnimations) 1.045f else 1f,
+    animationSpec = if (skipAnimations) snap() else spring(dampingRatio = 0.68f, stiffness = 420f),
+    label = "dock_hold_scale_y"
+  )
+  val lensHoldScale by animateFloatAsState(
+    targetValue = when {
+      skipAnimations -> 1f
+      isDraggingLens -> 1.12f
+      isHoldingDock -> 1.07f
+      else -> 1f
+    },
+    animationSpec = if (skipAnimations) snap() else spring(dampingRatio = 0.66f, stiffness = 460f),
+    label = "dock_lens_hold_scale"
+  )
+  val lensGlowAlpha by animateFloatAsState(
+    targetValue = when {
+      isDraggingLens -> 0.42f
+      isHoldingDock -> 0.30f
+      else -> 0.14f
+    },
+    animationSpec = if (skipAnimations) snap() else tween(160),
+    label = "dock_lens_glow_alpha"
+  )
+
+  val innerPadPx = with(density) { 5.dp.toPx() }
+  val activePopupActions = openQuickActionsTab?.let { quickActionsByTab[it] }.orEmpty()
+
+  Column(
     modifier = modifier
       .padding(horizontal = 22.dp)
       .widthIn(max = 390.dp)
-      .fillMaxWidth()
-      .height(62.dp)
-      .shadow(
-        elevation = if (darkTheme) 22.dp else 12.dp,
-        shape = CircleShape,
-        ambientColor = Color.Black.copy(alpha = if (darkTheme) 0.48f else 0.12f),
-        spotColor = Color.Black.copy(alpha = if (darkTheme) 0.56f else 0.18f)
-      )
-      .clip(CircleShape)
-      .then(
-        if (supportsHazeBlur) {
-          Modifier.hazeChild(state = effectiveHazeState!!, style = hazeStyle)
-        } else {
-          Modifier.background(fallbackSurfaceColor)
-        }
-      )
-      .background(liquidGlassSheenBrush)
-      .drawBehind {
-        if (size.width <= 1f || size.height <= 1f) return@drawBehind
-        val pillRadius = size.height * 0.5f
-        val cr = CornerRadius(pillRadius, pillRadius)
-        // Bright inner top specular catch-light (iOS 26 curved optical glass top lip)
-        drawRoundRect(
-          brush = Brush.verticalGradient(
-            colors = listOf(
-              Color.White.copy(alpha = if (darkTheme) 0.26f else 0.62f),
-              Color.Transparent
-            ),
-            startY = 0f,
-            endY = size.height * 0.44f
-          ),
-          topLeft = Offset(1.dp.toPx(), 1.dp.toPx()),
-          size = Size(
-            (size.width - 2.dp.toPx()).coerceAtLeast(0f),
-            (size.height - 2.dp.toPx()).coerceAtLeast(0f)
-          ),
-          cornerRadius = cr
-        )
-        // Subtle inner bottom bounce rim
-        drawRoundRect(
-          brush = Brush.verticalGradient(
-            colors = listOf(
-              Color.Transparent,
-              Color.White.copy(alpha = if (darkTheme) 0.11f else 0.26f)
-            ),
-            startY = size.height * 0.65f,
-            endY = size.height
-          ),
-          topLeft = Offset(1.dp.toPx(), 1.dp.toPx()),
-          size = Size(
-            (size.width - 2.dp.toPx()).coerceAtLeast(0f),
-            (size.height - 2.dp.toPx()).coerceAtLeast(0f)
-          ),
-          cornerRadius = cr,
-          style = Stroke(width = 1.dp.toPx())
-        )
-      }
-      .border(width = 1.dp, brush = opticalBorderBrush, shape = CircleShape)
-      .testTag("aurix_clean_dock"),
-    contentAlignment = Alignment.Center
+      .fillMaxWidth(),
+    horizontalAlignment = Alignment.CenterHorizontally
   ) {
-    Row(
-      modifier = Modifier
-        .fillMaxSize()
-        .padding(5.dp),
-      horizontalArrangement = Arrangement.spacedBy(4.dp),
-      verticalAlignment = Alignment.CenterVertically
+    // Floating Liquid Glass Quick-Action Bubble triggered by Holding a Tab
+    AnimatedVisibility(
+      visible = openQuickActionsTab != null && activePopupActions.isNotEmpty(),
+      enter = if (skipAnimations) {
+        fadeIn(snap())
+      } else {
+        fadeIn(tween(150)) +
+          scaleIn(
+            initialScale = 0.88f,
+            transformOrigin = TransformOrigin(0.5f, 1f),
+            animationSpec = spring(dampingRatio = 0.72f, stiffness = 460f)
+          ) +
+          slideInVertically(
+            animationSpec = spring(dampingRatio = 0.76f, stiffness = 460f)
+          ) { it / 3 }
+      },
+      exit = if (skipAnimations) {
+        fadeOut(snap())
+      } else {
+        fadeOut(tween(120)) +
+          scaleOut(
+            targetScale = 0.90f,
+            transformOrigin = TransformOrigin(0.5f, 1f),
+            animationSpec = tween(130)
+          ) +
+          slideOutVertically(animationSpec = tween(130)) { it / 4 }
+      }
     ) {
-      tabs.forEachIndexed { index, tab ->
-        val isSelected = index == selectedIndex
-        val interactionSource = remember(index) { MutableInteractionSource() }
-        val isPressed by interactionSource.collectIsPressedAsState()
-
-        val slotWeight by animateFloatAsState(
-          targetValue = if (isSelected) 1.72f else 1.0f,
-          animationSpec = if (skipAnimations) {
-            snap()
-          } else {
-            spring(dampingRatio = 0.80f, stiffness = 430f)
-          },
-          label = "clean_dock_weight_$index"
-        )
-        val pressScale by animateFloatAsState(
-          targetValue = if (isPressed) 0.94f else 1.0f,
-          animationSpec = if (skipAnimations) {
-            snap()
-          } else {
-            spring(dampingRatio = 0.72f, stiffness = 540f)
-          },
-          label = "clean_dock_press_$index"
-        )
-        val activeLensAlpha by animateFloatAsState(
-          targetValue = if (isSelected) 1f else 0f,
-          animationSpec = if (skipAnimations) snap() else tween(200),
-          label = "clean_dock_lens_alpha_$index"
-        )
-        val contentTint by animateColorAsState(
-          targetValue = if (isSelected) activeContentColor else inactiveContentColor,
-          animationSpec = if (skipAnimations) snap() else tween(180),
-          label = "clean_dock_tint_$index"
-        )
-        val iconTint by animateColorAsState(
-          targetValue = if (isSelected) activeIconAccent else inactiveContentColor,
-          animationSpec = if (skipAnimations) snap() else tween(180),
-          label = "clean_dock_icon_tint_$index"
-        )
-
-        Box(
-          modifier = Modifier
-            .weight(slotWeight)
-            .fillMaxHeight()
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .graphicsLayer {
-              scaleX = pressScale
-              scaleY = pressScale
+      Row(
+        modifier = Modifier
+          .padding(bottom = 10.dp)
+          .shadow(
+            elevation = if (darkTheme) 18.dp else 10.dp,
+            shape = RoundedCornerShape(22.dp),
+            ambientColor = Color.Black.copy(alpha = if (darkTheme) 0.46f else 0.12f),
+            spotColor = Color.Black.copy(alpha = if (darkTheme) 0.54f else 0.18f)
+          )
+          .clip(RoundedCornerShape(22.dp))
+          .then(
+            if (supportsHazeBlur) {
+              Modifier.hazeChild(state = effectiveHazeState!!, style = hazeStyle)
+            } else {
+              Modifier.background(fallbackSurfaceColor)
             }
-            .clip(CircleShape)
-            .clickable(
-              interactionSource = interactionSource,
-              indication = ripple(
-                bounded = true,
-                color = if (isSelected) activeContentColor else scheme.primary
-              )
-            ) {
-              if (!isSelected) {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onSelect(index)
+          )
+          .background(liquidGlassSheenBrush)
+          .border(width = 1.dp, brush = opticalBorderBrush, shape = RoundedCornerShape(22.dp))
+          .padding(horizontal = 6.dp, vertical = 5.dp)
+          .testTag("dock_quick_actions_popup"),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        activePopupActions.forEach { action ->
+          DockQuickActionChip(
+            action = action,
+            darkTheme = darkTheme,
+            accentColor = scheme.primary,
+            skipAnimations = skipAnimations,
+            onDismissAndRun = {
+              haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+              openQuickActionsTab = null
+              action.onClick()
+            }
+          )
+        }
+      }
+    }
+
+    // Main Floating Liquid Glass Navigation Island
+    Box(
+      modifier = Modifier
+        .fillMaxWidth()
+        .height(62.dp)
+        .graphicsLayer {
+          scaleX = dockScaleX
+          scaleY = dockScaleY
+          transformOrigin = TransformOrigin(0.5f, 0.5f)
+        }
+        .shadow(
+          elevation = if (darkTheme) 22.dp else 12.dp,
+          shape = CircleShape,
+          ambientColor = Color.Black.copy(alpha = if (darkTheme) 0.48f else 0.12f),
+          spotColor = Color.Black.copy(alpha = if (darkTheme) 0.56f else 0.18f)
+        )
+        .clip(CircleShape)
+        .then(
+          if (supportsHazeBlur) {
+            Modifier.hazeChild(state = effectiveHazeState!!, style = hazeStyle)
+          } else {
+            Modifier.background(fallbackSurfaceColor)
+          }
+        )
+        .background(liquidGlassSheenBrush)
+        .drawBehind {
+          if (size.width <= 1f || size.height <= 1f) return@drawBehind
+          val pillRadius = size.height * 0.5f
+          val cr = CornerRadius(pillRadius, pillRadius)
+          // Bright inner top specular catch-light (iOS 26 curved optical glass top lip)
+          drawRoundRect(
+            brush = Brush.verticalGradient(
+              colors = listOf(
+                Color.White.copy(alpha = if (darkTheme) 0.26f else 0.62f),
+                Color.Transparent
+              ),
+              startY = 0f,
+              endY = size.height * 0.44f
+            ),
+            topLeft = Offset(1.dp.toPx(), 1.dp.toPx()),
+            size = Size(
+              (size.width - 2.dp.toPx()).coerceAtLeast(0f),
+              (size.height - 2.dp.toPx()).coerceAtLeast(0f)
+            ),
+            cornerRadius = cr
+          )
+          // Subtle inner bottom bounce rim
+          drawRoundRect(
+            brush = Brush.verticalGradient(
+              colors = listOf(
+                Color.Transparent,
+                Color.White.copy(alpha = if (darkTheme) 0.11f else 0.26f)
+              ),
+              startY = size.height * 0.65f,
+              endY = size.height
+            ),
+            topLeft = Offset(1.dp.toPx(), 1.dp.toPx()),
+            size = Size(
+              (size.width - 2.dp.toPx()).coerceAtLeast(0f),
+              (size.height - 2.dp.toPx()).coerceAtLeast(0f)
+            ),
+            cornerRadius = cr,
+            style = Stroke(width = 1.dp.toPx())
+          )
+        }
+        .border(width = 1.dp, brush = opticalBorderBrush, shape = CircleShape)
+        .testTag("aurix_clean_dock"),
+      contentAlignment = Alignment.Center
+    ) {
+      Box(
+        modifier = Modifier
+          .fillMaxSize()
+          .padding(5.dp)
+          .onSizeChanged { innerRowWidthPx = it.width.toFloat() }
+          .pointerInput(tabCount, skipAnimations) {
+            val dragSlopPx = viewConfiguration.touchSlop * 0.55f
+            awaitEachGesture {
+              val down = awaitFirstDown(requireUnconsumed = false)
+              val width = size.width.toFloat().coerceAtLeast(1f)
+              val slotW = width / tabCount.toFloat()
+              val startX = down.position.x
+              val startTab = (startX / slotW).toInt().coerceIn(0, tabCount - 1)
+
+              isHoldingDock = true
+              pressedTabIndex = startTab
+              var dragging = false
+              var longPressTriggered = false
+              var lastCrossedTab = startTab
+              var lastX = startX
+
+              // Long-press timer: holding stationary for 380ms pops open Quick Actions for that tab
+              val longPressJob: Job = scope.launch {
+                delay(380L)
+                if (isHoldingDock && !dragging) {
+                  val actions = currentQuickActions[startTab].orEmpty()
+                  if (actions.isNotEmpty()) {
+                    longPressTriggered = true
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    openQuickActionsTab = if (openQuickActionsTab == startTab) null else startTab
+                  }
+                }
+              }
+
+              try {
+                while (true) {
+                  val event = awaitPointerEvent()
+                  val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
+                  if (change == null || !change.pressed) {
+                    // Pointer released
+                    longPressJob.cancel()
+                    val finalTab = if (dragging) {
+                      hoveredTabIndex.coerceIn(0, tabCount - 1)
+                    } else {
+                      startTab
+                    }
+                    isHoldingDock = false
+                    isDraggingLens = false
+                    pressedTabIndex = -1
+                    scope.launch {
+                      dragStretch.animateTo(
+                        targetValue = 0f,
+                        animationSpec = if (skipAnimations) snap() else spring(dampingRatio = 0.65f, stiffness = 420f)
+                      )
+                    }
+                    if (!longPressTriggered) {
+                      openQuickActionsTab = null
+                      hoveredTabIndex = finalTab
+                      scope.launch {
+                        if (skipAnimations) {
+                          lensPosition.snapTo(finalTab.toFloat())
+                        } else {
+                          lensPosition.animateTo(
+                            targetValue = finalTab.toFloat(),
+                            animationSpec = spring(dampingRatio = 0.72f, stiffness = 460f)
+                          )
+                        }
+                      }
+                      if (finalTab != currentSelectedState) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        currentOnSelect(finalTab)
+                      }
+                    }
+                    break
+                  }
+
+                  val x = change.position.x
+                  val dxFromStart = x - startX
+                  val stepDx = x - lastX
+                  lastX = x
+
+                  if (!dragging && abs(dxFromStart) > dragSlopPx) {
+                    dragging = true
+                    isDraggingLens = true
+                    longPressJob.cancel()
+                    openQuickActionsTab = null
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  }
+
+                  if (dragging) {
+                    change.consume()
+                    // Convert finger X to continuous fractional tab index with gentle edge rubber-banding
+                    val rawFrac = (x - slotW * 0.5f) / slotW
+                    val maxIdx = (tabCount - 1).toFloat()
+                    val rubberBanded = when {
+                      rawFrac < 0f -> rawFrac * 0.22f
+                      rawFrac > maxIdx -> maxIdx + (rawFrac - maxIdx) * 0.22f
+                      else -> rawFrac
+                    }
+                    scope.launch {
+                      lensPosition.snapTo(rubberBanded)
+                      val velocityStretch = (abs(stepDx) / 36f).coerceIn(0f, 0.14f)
+                      dragStretch.snapTo(velocityStretch)
+                    }
+                    val targetTab = rawFrac.coerceIn(0f, maxIdx).let { kotlin.math.round(it).toInt() }
+                      .coerceIn(0, tabCount - 1)
+                    if (targetTab != lastCrossedTab) {
+                      lastCrossedTab = targetTab
+                      hoveredTabIndex = targetTab
+                      haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                  }
+                }
+              } finally {
+                longPressJob.cancel()
+                isHoldingDock = false
+                isDraggingLens = false
+                pressedTabIndex = -1
               }
             }
-            .semantics {
-              role = Role.Tab
-              selected = isSelected
-              contentDescription = tab.label
-            }
-            .testTag("nav_tab_${tab.label.lowercase()}"),
-          contentAlignment = Alignment.Center
+          }
+      ) {
+        // Continuous GPU-Accelerated Sliding Liquid Glass Lens Pill
+        if (innerRowWidthPx > 1f) {
+          val slotWidthPx = innerRowWidthPx / tabCount.toFloat()
+          val slotWidthDp = with(density) { slotWidthPx.toDp() }
+          Box(
+            modifier = Modifier
+              .width(slotWidthDp)
+              .fillMaxHeight()
+              .graphicsLayer {
+                val stretch = dragStretch.value
+                translationX = lensPosition.value * slotWidthPx
+                scaleX = lensHoldScale + stretch
+                scaleY = (lensHoldScale - stretch * 0.35f).coerceAtLeast(0.92f)
+                transformOrigin = TransformOrigin(0.5f, 0.5f)
+              }
+              .drawBehind {
+                if (size.width <= 1f || size.height <= 1f) return@drawBehind
+                val r = size.height * 0.5f
+                drawRoundRect(
+                  brush = Brush.horizontalGradient(
+                    colors = listOf(
+                      scheme.primary.copy(alpha = lensGlowAlpha * 0.72f),
+                      scheme.tertiary.copy(alpha = lensGlowAlpha * 0.58f)
+                    )
+                  ),
+                  cornerRadius = CornerRadius(r, r)
+                )
+              }
+              .clip(CircleShape)
+              .background(activeLensBrush)
+              .border(width = 0.9.dp, brush = activeLensBorderBrush, shape = CircleShape)
+          )
+        }
+
+        // Foreground Tab Slots (Icons + Crisp Labels + Proximity Lift + Accessibility/Test Support)
+        Row(
+          modifier = Modifier.fillMaxSize(),
+          verticalAlignment = Alignment.CenterVertically
         ) {
-          // Luminous Liquid Glass active lens highlight (fades smoothly in GPU layer)
-          if (activeLensAlpha > 0.01f) {
+          tabs.forEachIndexed { index, tab ->
+            val isHighlighted = if (isDraggingLens) index == hoveredTabIndex else index == safeSelectedIndex
+            val isSlotPressed = pressedTabIndex == index && !isDraggingLens
+
+            // Proximity boost when the sliding glass lens glides over this tab
+            val distFromLens = abs(lensPosition.value - index.toFloat()).coerceIn(0f, 1.25f)
+            val lensProximity = (1f - distFromLens).coerceIn(0f, 1f)
+
+            val slotScale by animateFloatAsState(
+              targetValue = when {
+                skipAnimations -> 1f
+                isSlotPressed -> 0.91f
+                isDraggingLens -> 1f + (0.14f * lensProximity)
+                isHighlighted -> 1.03f
+                else -> 1f
+              },
+              animationSpec = if (skipAnimations) snap() else spring(dampingRatio = 0.68f, stiffness = 520f),
+              label = "dock_slot_scale_$index"
+            )
+            val slotLiftPx by animateFloatAsState(
+              targetValue = if (!skipAnimations && isDraggingLens) {
+                with(density) { (-3.dp * lensProximity).toPx() }
+              } else {
+                0f
+              },
+              animationSpec = if (skipAnimations) snap() else spring(dampingRatio = 0.74f, stiffness = 480f),
+              label = "dock_slot_lift_$index"
+            )
+            val contentTint by animateColorAsState(
+              targetValue = if (isHighlighted) activeContentColor else inactiveContentColor,
+              animationSpec = if (skipAnimations) snap() else tween(160),
+              label = "clean_dock_tint_$index"
+            )
+            val iconTint by animateColorAsState(
+              targetValue = if (isHighlighted) activeIconAccent else inactiveContentColor,
+              animationSpec = if (skipAnimations) snap() else tween(160),
+              label = "clean_dock_icon_tint_$index"
+            )
+
             Box(
               modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer { alpha = activeLensAlpha }
+                .weight(1f)
+                .fillMaxHeight()
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .graphicsLayer {
+                  scaleX = slotScale
+                  scaleY = slotScale
+                  translationY = slotLiftPx
+                  transformOrigin = TransformOrigin(0.5f, 0.5f)
+                }
                 .clip(CircleShape)
-                .background(activeLensBrush)
-                .border(width = 0.85.dp, brush = activeLensBorderBrush, shape = CircleShape)
-            )
-          }
-
-          Row(
-            modifier = Modifier.padding(horizontal = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-          ) {
-            Icon(
-              imageVector = if (isSelected) tab.icon else tab.inactiveIcon,
-              contentDescription = null,
-              tint = iconTint,
-              modifier = Modifier.size(if (isSelected) 20.dp else 22.dp)
-            )
-            AnimatedVisibility(
-              visible = isSelected,
-              enter = if (skipAnimations) {
-                fadeIn(snap())
-              } else {
-                fadeIn(tween(170)) + expandHorizontally(
-                  animationSpec = spring(dampingRatio = 0.84f, stiffness = 440f),
-                  expandFrom = Alignment.Start
-                )
-              },
-              exit = if (skipAnimations) {
-                fadeOut(snap())
-              } else {
-                fadeOut(tween(110)) + shrinkHorizontally(
-                  animationSpec = tween(150),
-                  shrinkTowards = Alignment.Start
-                )
-              }
+                .semantics(mergeDescendants = true) {
+                  role = Role.Tab
+                  selected = index == safeSelectedIndex
+                  contentDescription = tab.label
+                  onClick {
+                    openQuickActionsTab = null
+                    if (index != safeSelectedIndex) {
+                      onSelect(index)
+                    }
+                    true
+                  }
+                }
+                .testTag("nav_tab_${tab.label.lowercase()}"),
+              contentAlignment = Alignment.Center
             ) {
-              Row(verticalAlignment = Alignment.CenterVertically) {
-                Spacer(modifier = Modifier.width(6.dp))
+              Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier.padding(horizontal = 4.dp)
+              ) {
+                Icon(
+                  imageVector = if (isHighlighted) tab.icon else tab.inactiveIcon,
+                  contentDescription = null,
+                  tint = iconTint,
+                  modifier = Modifier.size(if (isHighlighted) 21.dp else 20.dp)
+                )
+                Spacer(modifier = Modifier.height(1.5.dp))
                 Text(
                   text = tab.displayLabel,
-                  style = MaterialTheme.typography.labelMedium.copy(
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = (-0.1).sp
+                  style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 10.sp,
+                    fontWeight = if (isHighlighted) FontWeight.Bold else FontWeight.Medium,
+                    letterSpacing = (-0.1).sp,
+                    lineHeight = 11.sp
                   ),
                   color = contentTint,
                   maxLines = 1,
@@ -428,5 +742,62 @@ fun AurixCleanDock(
         }
       }
     }
+  }
+}
+
+@Composable
+private fun DockQuickActionChip(
+  action: DockQuickAction,
+  darkTheme: Boolean,
+  accentColor: Color,
+  skipAnimations: Boolean,
+  onDismissAndRun: () -> Unit
+) {
+  val interactionSource = remember { MutableInteractionSource() }
+  val isPressed by interactionSource.collectIsPressedAsState()
+  val chipScale by animateFloatAsState(
+    targetValue = if (isPressed && !skipAnimations) 0.92f else 1f,
+    animationSpec = if (skipAnimations) snap() else spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 520f),
+    label = "dock_quick_chip_${action.id}"
+  )
+
+  Row(
+    modifier = Modifier
+      .defaultMinSize(minHeight = 40.dp)
+      .graphicsLayer {
+        scaleX = chipScale
+        scaleY = chipScale
+      }
+      .clip(CircleShape)
+      .background(
+        if (darkTheme) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.05f)
+      )
+      .clickable(
+        interactionSource = interactionSource,
+        indication = ripple(bounded = true, color = accentColor),
+        onClick = onDismissAndRun
+      )
+      .padding(horizontal = 12.dp, vertical = 8.dp)
+      .testTag("dock_quick_action_${action.id}"),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(6.dp)
+  ) {
+    Icon(
+      imageVector = action.icon,
+      contentDescription = null,
+      tint = accentColor,
+      modifier = Modifier.size(16.dp)
+    )
+    Text(
+      text = action.label,
+      style = MaterialTheme.typography.labelMedium.copy(
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold
+      ),
+      color = if (darkTheme) Color.White else Color(0xFF0E111A),
+      maxLines = 1,
+      softWrap = false,
+      overflow = TextOverflow.Ellipsis
+    )
   }
 }

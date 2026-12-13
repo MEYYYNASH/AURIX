@@ -28,6 +28,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
@@ -39,6 +40,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -51,11 +54,14 @@ import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.History
@@ -218,6 +224,11 @@ fun LibraryScreen(
   onToggleAutoLibraryCleaner: (Boolean) -> Unit = {},
   onRunLibraryCleaner: (LibraryScanReport) -> Unit = {},
   onOpenSpotifyOrLinkImporter: (() -> Unit)? = null,
+  onOpenStudioHub: () -> Unit = {},
+  onPlaySongWithQueue: ((Song, List<Song>) -> Unit)? = null,
+  onPlayNextBatch: (List<Song>) -> Unit = {},
+  onFavoriteBatch: (List<Song>) -> Unit = {},
+  onRemoveBatch: (List<Song>) -> Unit = {},
   onSongClick: (Song) -> Unit,
   onFavoriteClick: (Song) -> Unit
 ) {
@@ -244,6 +255,15 @@ fun LibraryScreen(
   var songPendingDelete by remember { mutableStateOf<Song?>(null) }
   var showCreateAlbumDialog by remember { mutableStateOf(false) }
   var showLibraryCleanerSheet by remember { mutableStateOf(false) }
+  var multiSelectMode by remember { mutableStateOf(false) }
+  var selectedSongIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+  var showBatchAlbumPicker by remember { mutableStateOf(false) }
+  LaunchedEffect(selectedTab) {
+    if (multiSelectMode) {
+      multiSelectMode = false
+      selectedSongIds = emptySet()
+    }
+  }
   var createBackdropFactor by remember { mutableFloatStateOf(0f) }
   var flyingCoverPayload by remember { mutableStateOf<FlyingAlbumCoverPayload?>(null) }
   var pulsingAlbumId by remember { mutableStateOf<String?>(null) }
@@ -339,21 +359,28 @@ fun LibraryScreen(
       .windowInsetsPadding(WindowInsets.statusBars),
   ) {
     Spacer(modifier = Modifier.height(14.dp))
-    // Clean Minimal Header: Title + Subtitle on left, sleek circular action buttons on right
+    // Tier 1: Clean Minimal Header (Title + Subtitle on left, compact Sync + Primary CTA on right — never squeezes title)
     Row(
       modifier = Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically
     ) {
-      Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+      Column(
+        modifier = Modifier
+          .weight(1f)
+          .padding(end = 10.dp)
+      ) {
         Text(
           text = stringResource(id = R.string.library_title),
           style = MaterialTheme.typography.displayLarge.copy(
-            fontSize = 26.sp,
-            lineHeight = 32.sp,
+            fontSize = 28.sp,
+            lineHeight = 33.sp,
             fontWeight = FontWeight.ExtraBold
           ),
-          color = MaterialTheme.colorScheme.onBackground
+          color = MaterialTheme.colorScheme.onBackground,
+          maxLines = 1,
+          softWrap = false,
+          overflow = TextOverflow.Ellipsis
         )
         Text(
           text = stringResource(id = R.string.library_subtitle),
@@ -371,7 +398,7 @@ fun LibraryScreen(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
       ) {
-        // Circular Sync / Refresh button matching the circular top-right action in the photo
+        // Circular Sync / Refresh button
         Surface(
           onClick = { triggerLibrarySync(720L) },
           shape = CircleShape,
@@ -394,87 +421,9 @@ fun LibraryScreen(
           }
         }
 
+        // Single primary contextual action button
         when {
           selectedTab == 0 -> {
-            val quickReport = remember(localSongs) {
-              LibraryCleanerEngine.scanLibrary(localSongs)
-            }
-            val issueCount = quickReport.missingFileTracks.size + quickReport.duplicateTracks.size
-            Surface(
-              onClick = { showLibraryCleanerSheet = true },
-              shape = CircleShape,
-              color = if (quickReport.hasIssues) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-              } else if (darkTheme) {
-                Color.White.copy(alpha = 0.08f)
-              } else {
-                Color(0xFF94A3B8).copy(alpha = 0.16f)
-              },
-              border = BorderStroke(
-                0.9.dp,
-                if (quickReport.hasIssues) {
-                  MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-                } else if (darkTheme) {
-                  Color.White.copy(alpha = 0.14f)
-                } else {
-                  Color(0xFF64748B).copy(alpha = 0.16f)
-                }
-              ),
-              modifier = Modifier
-                .height(38.dp)
-                .testTag("library_cleaner_button")
-            ) {
-              Row(
-                modifier = Modifier.padding(horizontal = 11.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-              ) {
-                Icon(
-                  imageVector = Icons.Rounded.CleaningServices,
-                  contentDescription = stringResource(id = R.string.library_cleaner_title),
-                  tint = if (quickReport.hasIssues) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                  modifier = Modifier.size(16.dp)
-                )
-                if (issueCount > 0) {
-                  Text(
-                    text = issueCount.toString(),
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                    color = MaterialTheme.colorScheme.primary
-                  )
-                }
-              }
-            }
-
-            if (onOpenSpotifyOrLinkImporter != null) {
-              Surface(
-                onClick = onOpenSpotifyOrLinkImporter,
-                shape = CircleShape,
-                color = SpotifyBrandGreen.copy(alpha = if (darkTheme) 0.22f else 0.16f),
-                border = BorderStroke(1.dp, SpotifyBrandGreen.copy(alpha = 0.55f)),
-                modifier = Modifier
-                  .height(38.dp)
-                  .testTag("library_spotify_import_button")
-              ) {
-                Row(
-                  modifier = Modifier.padding(horizontal = 11.dp),
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                  Icon(
-                    imageVector = Icons.Rounded.AutoAwesome,
-                    contentDescription = "Import from Spotify or Link",
-                    tint = SpotifyBrandGreen,
-                    modifier = Modifier.size(16.dp)
-                  )
-                  Text(
-                    text = "Spotify",
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
-                    color = SpotifyBrandGreen
-                  )
-                }
-              }
-            }
-
             Surface(
               onClick = { audioLauncher.launch(arrayOf("audio/*")) },
               shape = CircleShape,
@@ -484,7 +433,7 @@ fun LibraryScreen(
                 .testTag("library_add_local_button")
             ) {
               Row(
-                modifier = Modifier.padding(horizontal = 13.dp),
+                modifier = Modifier.padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
               ) {
@@ -497,7 +446,9 @@ fun LibraryScreen(
                 Text(
                   text = stringResource(id = R.string.library_add_local_short),
                   style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                  color = MaterialTheme.colorScheme.onPrimary
+                  color = MaterialTheme.colorScheme.onPrimary,
+                  maxLines = 1,
+                  softWrap = false
                 )
               }
             }
@@ -512,7 +463,7 @@ fun LibraryScreen(
                 .testTag("library_create_album_button")
             ) {
               Row(
-                modifier = Modifier.padding(horizontal = 13.dp),
+                modifier = Modifier.padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
               ) {
@@ -525,44 +476,231 @@ fun LibraryScreen(
                 Text(
                   text = stringResource(id = R.string.album_new_button),
                   style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                  color = MaterialTheme.colorScheme.onPrimary
+                  color = MaterialTheme.colorScheme.onPrimary,
+                  maxLines = 1,
+                  softWrap = false
                 )
               }
             }
           }
           selectedTab == 2 && recentlyPlayed.isNotEmpty() -> {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-              OutlinedButton(
-                onClick = onOpenInsights,
-                shape = CircleShape,
-                contentPadding = PaddingValues(horizontal = 11.dp, vertical = 5.dp),
-                modifier = Modifier
-                  .height(36.dp)
-                  .testTag("library_open_insights_button")
-              ) {
-                Text(
-                  stringResource(id = R.string.insights_pill_title),
-                  style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
-                )
-              }
-              OutlinedButton(
-                onClick = onClearRecentHistory,
-                shape = CircleShape,
-                contentPadding = PaddingValues(horizontal = 11.dp, vertical = 5.dp),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                modifier = Modifier
-                  .height(36.dp)
-                  .testTag("library_clear_recent_button")
-              ) {
-                Icon(Icons.Rounded.DeleteSweep, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                  stringResource(id = R.string.library_clear),
-                  style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
-                )
-              }
+            OutlinedButton(
+              onClick = onClearRecentHistory,
+              shape = CircleShape,
+              contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
+              border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
+              colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+              modifier = Modifier
+                .height(38.dp)
+                .testTag("library_clear_recent_button")
+            ) {
+              Icon(Icons.Rounded.DeleteSweep, contentDescription = null, modifier = Modifier.size(16.dp))
+              Spacer(modifier = Modifier.width(4.dp))
+              Text(
+                stringResource(id = R.string.library_clear),
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                maxLines = 1,
+                softWrap = false
+              )
             }
+          }
+        }
+      }
+    }
+
+    Spacer(modifier = Modifier.height(10.dp))
+
+    // Tier 2: Compact Horizontally-Scrollable Quick Tools Strip (Studio, Spotify, Select, Cleaner, Insights)
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .horizontalScroll(rememberScrollState()),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      verticalAlignment = Alignment.CenterVertically
+    ) {
+      Surface(
+        onClick = onOpenStudioHub,
+        shape = CircleShape,
+        color = Color(0xFF8B5CF6).copy(alpha = if (darkTheme) 0.20f else 0.14f),
+        border = BorderStroke(1.dp, Color(0xFF8B5CF6).copy(alpha = 0.50f)),
+        modifier = Modifier
+          .height(34.dp)
+          .testTag("library_studio_hub_button")
+      ) {
+        Row(
+          modifier = Modifier.padding(horizontal = 12.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.AutoAwesome,
+            contentDescription = stringResource(id = R.string.studio_hub_title),
+            tint = Color(0xFFA78BFA),
+            modifier = Modifier.size(15.dp)
+          )
+          Text(
+            text = stringResource(id = R.string.studio_short_label),
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+            color = if (darkTheme) Color(0xFFE9D5FF) else Color(0xFF6D28D9),
+            maxLines = 1,
+            softWrap = false
+          )
+        }
+      }
+
+      if (selectedTab == 0 && onOpenSpotifyOrLinkImporter != null) {
+        Surface(
+          onClick = onOpenSpotifyOrLinkImporter,
+          shape = CircleShape,
+          color = SpotifyBrandGreen.copy(alpha = if (darkTheme) 0.18f else 0.14f),
+          border = BorderStroke(1.dp, SpotifyBrandGreen.copy(alpha = 0.50f)),
+          modifier = Modifier
+            .height(34.dp)
+            .testTag("library_spotify_import_button")
+        ) {
+          Row(
+            modifier = Modifier.padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.AutoAwesome,
+              contentDescription = "Import from Spotify or Link",
+              tint = SpotifyBrandGreen,
+              modifier = Modifier.size(15.dp)
+            )
+            Text(
+              text = "Spotify",
+              style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+              color = SpotifyBrandGreen,
+              maxLines = 1,
+              softWrap = false
+            )
+          }
+        }
+      }
+
+      if (selectedTab in 0..2) {
+        Surface(
+          onClick = {
+            multiSelectMode = !multiSelectMode
+            if (!multiSelectMode) selectedSongIds = emptySet()
+          },
+          shape = CircleShape,
+          color = if (multiSelectMode) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+          } else if (darkTheme) {
+            Color.White.copy(alpha = 0.08f)
+          } else {
+            Color(0xFF94A3B8).copy(alpha = 0.16f)
+          },
+          border = BorderStroke(
+            0.9.dp,
+            if (multiSelectMode) MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
+            else if (darkTheme) Color.White.copy(alpha = 0.14f) else Color(0xFF64748B).copy(alpha = 0.16f)
+          ),
+          modifier = Modifier
+            .height(34.dp)
+            .testTag("library_multiselect_toggle_button")
+        ) {
+          Row(
+            modifier = Modifier.padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.Checklist,
+              contentDescription = stringResource(id = R.string.library_multiselect_toggle_cd),
+              tint = if (multiSelectMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+              modifier = Modifier.size(15.dp)
+            )
+            Text(
+              text = if (multiSelectMode) stringResource(id = R.string.playlist_done_selecting) else stringResource(id = R.string.library_multiselect_short),
+              style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+              color = if (multiSelectMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+              maxLines = 1,
+              softWrap = false
+            )
+          }
+        }
+      }
+
+      if (selectedTab == 0) {
+        val quickReport = remember(localSongs) {
+          LibraryCleanerEngine.scanLibrary(localSongs)
+        }
+        val issueCount = quickReport.missingFileTracks.size + quickReport.duplicateTracks.size
+        Surface(
+          onClick = { showLibraryCleanerSheet = true },
+          shape = CircleShape,
+          color = if (quickReport.hasIssues) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+          } else if (darkTheme) {
+            Color.White.copy(alpha = 0.08f)
+          } else {
+            Color(0xFF94A3B8).copy(alpha = 0.16f)
+          },
+          border = BorderStroke(
+            0.9.dp,
+            if (quickReport.hasIssues) {
+              MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+            } else if (darkTheme) {
+              Color.White.copy(alpha = 0.14f)
+            } else {
+              Color(0xFF64748B).copy(alpha = 0.16f)
+            }
+          ),
+          modifier = Modifier
+            .height(34.dp)
+            .testTag("library_cleaner_button")
+        ) {
+          Row(
+            modifier = Modifier.padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.CleaningServices,
+              contentDescription = stringResource(id = R.string.library_cleaner_title),
+              tint = if (quickReport.hasIssues) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+              modifier = Modifier.size(15.dp)
+            )
+            Text(
+              text = if (issueCount > 0) "${stringResource(id = R.string.library_cleaner_short)} ($issueCount)" else stringResource(id = R.string.library_cleaner_short),
+              style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+              color = if (quickReport.hasIssues) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+              maxLines = 1,
+              softWrap = false
+            )
+          }
+        }
+      }
+
+      if (selectedTab == 2 && recentlyPlayed.isNotEmpty()) {
+        Surface(
+          onClick = onOpenInsights,
+          shape = CircleShape,
+          color = if (darkTheme) Color.White.copy(alpha = 0.08f) else Color(0xFF94A3B8).copy(alpha = 0.16f),
+          border = BorderStroke(
+            0.9.dp,
+            if (darkTheme) Color.White.copy(alpha = 0.14f) else Color(0xFF64748B).copy(alpha = 0.16f)
+          ),
+          modifier = Modifier
+            .height(34.dp)
+            .testTag("library_open_insights_button")
+        ) {
+          Row(
+            modifier = Modifier.padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+          ) {
+            Text(
+              text = stringResource(id = R.string.insights_pill_title),
+              style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+              color = MaterialTheme.colorScheme.onSurface,
+              maxLines = 1,
+              softWrap = false
+            )
           }
         }
       }
@@ -834,39 +972,127 @@ fun LibraryScreen(
       darkTheme = darkTheme,
       backgroundColor = MaterialTheme.colorScheme.background
     )
-    GlassSegmented(
-      options = listOf(
-        SegOption(
-          label = stringResource(id = R.string.library_tab_my_songs),
-          testTag = "library_tab_songs"
-        ),
-        SegOption(
-          label = stringResource(id = R.string.library_tab_favorites),
-          testTag = "library_tab_favorites"
-        ),
-        SegOption(
-          label = stringResource(id = R.string.library_tab_recent),
-          testTag = "library_tab_recent"
-        ),
-        SegOption(
-          label = stringResource(id = R.string.library_tab_albums),
-          testTag = "library_tab_albums"
-        )
+    val tabOptions = listOf(
+      SegOption(
+        label = stringResource(id = R.string.library_tab_my_songs),
+        testTag = "library_tab_songs"
       ),
-      selectedIndex = selectedTab,
-      onSelect = { newTab ->
-        if (newTab != selectedTab) {
-          onTabSelected(newTab)
-        }
-      },
-      fillWidth = true,
-      darkTheme = darkTheme,
-      backdrop = if (hazeState != null) {
-        Modifier.hazeChild(state = hazeState, style = glassHazeStyle)
-      } else {
-        Modifier
-      }
+      SegOption(
+        label = stringResource(id = R.string.library_tab_favorites),
+        testTag = "library_tab_favorites"
+      ),
+      SegOption(
+        label = stringResource(id = R.string.library_tab_recent),
+        testTag = "library_tab_recent"
+      ),
+      SegOption(
+        label = stringResource(id = R.string.library_tab_albums),
+        testTag = "library_tab_albums"
+      ),
+      SegOption(
+        label = stringResource(id = R.string.library_tab_artists),
+        testTag = "library_tab_artists"
+      ),
+      SegOption(
+        label = stringResource(id = R.string.library_tab_folders),
+        testTag = "library_tab_folders"
+      )
     )
+    val tabsListState = rememberLazyListState()
+    val haptic = LocalHapticFeedback.current
+    LaunchedEffect(selectedTab) {
+      val idx = selectedTab.coerceIn(0, tabOptions.lastIndex)
+      if (!effectiveReducedMotion) {
+        tabsListState.animateScrollToItem((idx - 1).coerceAtLeast(0))
+      } else {
+        tabsListState.scrollToItem((idx - 1).coerceAtLeast(0))
+      }
+    }
+
+    val trackShape = CircleShape
+    val trackBorder = if (darkTheme) Color.White.copy(alpha = 0.16f) else Color(0xFF64748B).copy(alpha = 0.18f)
+    val trackBg = if (darkTheme) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.72f)
+    val accentPrimary = MaterialTheme.colorScheme.primary
+    val accentSecondary = MaterialTheme.colorScheme.secondary
+
+    Box(
+      modifier = Modifier
+        .fillMaxWidth()
+        .height(46.dp)
+        .clip(trackShape)
+        .then(
+          if (hazeState != null) Modifier.hazeChild(state = hazeState, style = glassHazeStyle)
+          else Modifier
+        )
+        .background(trackBg)
+        .border(1.dp, trackBorder, trackShape)
+    ) {
+      LazyRow(
+        state = tabsListState,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        itemsIndexed(tabOptions) { idx, option ->
+          val isSelected = selectedTab.coerceIn(0, tabOptions.lastIndex) == idx
+          val pillBgBrush = if (isSelected) {
+            Brush.horizontalGradient(
+              colors = if (darkTheme) {
+                listOf(
+                  accentPrimary.copy(alpha = 0.34f),
+                  accentSecondary.copy(alpha = 0.28f)
+                )
+              } else {
+                listOf(
+                  accentPrimary.copy(alpha = 0.20f),
+                  accentSecondary.copy(alpha = 0.16f)
+                )
+              }
+            )
+          } else {
+            Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
+          }
+          val pillBorderColor = if (isSelected) {
+            if (darkTheme) Color.White.copy(alpha = 0.34f) else accentPrimary.copy(alpha = 0.42f)
+          } else {
+            Color.Transparent
+          }
+
+          Box(
+            modifier = Modifier
+              .fillMaxHeight()
+              .clip(CircleShape)
+              .background(pillBgBrush)
+              .border(if (isSelected) 1.dp else 0.dp, pillBorderColor, CircleShape)
+              .clickable(role = Role.Tab) {
+                if (idx != selectedTab) {
+                  haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  onTabSelected(idx)
+                }
+              }
+              .padding(horizontal = 14.dp)
+              .then(if (option.testTag != null) Modifier.testTag(option.testTag) else Modifier),
+            contentAlignment = Alignment.Center
+          ) {
+            Text(
+              text = option.label,
+              style = MaterialTheme.typography.labelLarge.copy(
+                fontSize = 13.sp,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+              ),
+              color = if (isSelected) {
+                if (darkTheme) Color.White else accentPrimary
+              } else {
+                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (darkTheme) 0.85f else 0.90f)
+              },
+              maxLines = 1,
+              softWrap = false
+            )
+          }
+        }
+      }
+    }
 
     Spacer(modifier = Modifier.height(10.dp))
 
@@ -942,7 +1168,42 @@ fun LibraryScreen(
           onSongClick(song)
         }
 
-        if (activeTab == 3) {
+        val allLibraryTracks = remember(localSongs, favorites, recentlyPlayed, normalizedSearchQuery) {
+          val merged = (localSongs + favorites + recentlyPlayed).distinctBy { it.id }
+          if (normalizedSearchQuery.isEmpty()) merged
+          else merged.filter {
+            it.title.contains(normalizedSearchQuery, ignoreCase = true) ||
+              it.artist.contains(normalizedSearchQuery, ignoreCase = true)
+          }
+        }
+
+        if (activeTab == 4) {
+          LibraryArtistsBrowser(
+            songs = allLibraryTracks,
+            currentSongId = currentSong?.id,
+            isPlaying = isPlaying,
+            darkTheme = darkTheme,
+            onPlaySong = { picked, queue ->
+              onPlaySongWithQueue?.invoke(picked, queue) ?: handleSongClickWithSearchRecord(picked)
+            },
+            onFavoriteClick = onFavoriteClick,
+            onMoreClick = { picked -> onAddSongToAlbumClick?.invoke(picked) },
+            modifier = Modifier.fillMaxSize()
+          )
+        } else if (activeTab == 5) {
+          LibraryFoldersBrowser(
+            songs = allLibraryTracks,
+            currentSongId = currentSong?.id,
+            isPlaying = isPlaying,
+            darkTheme = darkTheme,
+            onPlaySong = { picked, queue ->
+              onPlaySongWithQueue?.invoke(picked, queue) ?: handleSongClickWithSearchRecord(picked)
+            },
+            onFavoriteClick = onFavoriteClick,
+            onMoreClick = { picked -> onAddSongToAlbumClick?.invoke(picked) },
+            modifier = Modifier.fillMaxSize()
+          )
+        } else if (activeTab == 3) {
           if (albums.isEmpty()) {
             Box(
               modifier = Modifier
@@ -1384,136 +1645,305 @@ fun LibraryScreen(
                   }
                 }
               } else {
-                LazyColumn(
-                  modifier = Modifier.fillMaxSize(),
-                  verticalArrangement = Arrangement.spacedBy(4.dp),
-                  contentPadding = PaddingValues(bottom = if (currentSong != null) 195.dp else 125.dp)
-                ) {
-                  // Unified 3-Column Frameless Albums Row above the Track List (matching the reference photo)
-                  item(key = "unified_3col_albums_showcase") {
-                    LibraryUnifiedAlbumsRow(
-                      albums = displayAlbums,
+                val songListState = rememberLazyListState()
+                val visibleSongs = remember(filteredPairs) { filteredPairs.map { it.first } }
+                val toggleSongSelection: (Song) -> Unit = { target ->
+                  selectedSongIds = if (target.id in selectedSongIds) {
+                    selectedSongIds - target.id
+                  } else {
+                    selectedSongIds + target.id
+                  }
+                }
+                val selectedSongs = remember(visibleSongs, selectedSongIds) {
+                  visibleSongs.filter { it.id in selectedSongIds }
+                }
+
+                Box(modifier = Modifier.fillMaxSize()) {
+                  LazyColumn(
+                    state = songListState,
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    contentPadding = PaddingValues(
+                      end = if (!groupByGenre && visibleSongs.size >= 12) 26.dp else 0.dp,
+                      bottom = if (multiSelectMode) 250.dp else if (currentSong != null) 195.dp else 125.dp
+                    )
+                  ) {
+                    // Unified 3-Column Frameless Albums Row above the Track List (matching the reference photo)
+                    item(key = "unified_3col_albums_showcase") {
+                      LibraryUnifiedAlbumsRow(
+                        albums = displayAlbums,
+                        darkTheme = darkTheme,
+                        reducedMotion = effectiveReducedMotion,
+                        flyingAlbumId = flyingCoverPayload?.albumId,
+                        pulsingAlbumId = pulsingAlbumId,
+                        onCoverBoundsMeasured = { id, rect -> albumCoverBoundsMap[id] = rect },
+                        onPulseFinished = { id ->
+                          if (pulsingAlbumId == id) pulsingAlbumId = null
+                        },
+                        onAlbumClick = handleAlbumClickWithSearchRecord,
+                        onAlbumLongClick = { albumPendingHoldOptions = it },
+                        onCreateAlbumClick = { showCreateAlbumDialog = true },
+                        onSeeAllAlbumsClick = { onTabSelected(3) },
+                        modifier = Modifier.padding(bottom = 8.dp)
+                      )
+                    }
+
+                    if (groupByGenre) {
+                      groupedPairs.forEach { (genreName, genreSongs) ->
+                        val genreKey = libraryGenreTagKey(genreName)
+                        item(key = "genre_header_${activeTab}_$genreKey") {
+                          LibraryGenreCategoryHeader(
+                            genre = genreName,
+                            trackCount = genreSongs.size,
+                            isFocused = selectedGenre.equals(genreName, ignoreCase = true),
+                            darkTheme = darkTheme,
+                            onFilterToggle = {
+                              selectedGenre = if (selectedGenre.equals(genreName, ignoreCase = true)) {
+                                GENRE_FILTER_ALL
+                              } else {
+                                genreName
+                              }
+                            },
+                            onPlayCategory = {
+                              genreSongs.firstOrNull()?.let(handleSongClickWithSearchRecord)
+                            },
+                            modifier = Modifier.testTag("library_genre_header_$genreKey")
+                          )
+                        }
+                        itemsIndexed(
+                          items = genreSongs,
+                          key = { idx, song -> "${activeTab}_grp_${genreKey}_${idx}_${song.id}_${song.artworkUrl}" }
+                        ) { _, song ->
+                          val isSelected = song.id in selectedSongIds
+                          Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                          ) {
+                            if (multiSelectMode) {
+                              IconButton(
+                                onClick = { toggleSongSelection(song) },
+                                modifier = Modifier.size(36.dp)
+                              ) {
+                                Icon(
+                                  imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                                  contentDescription = null,
+                                  tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                  modifier = Modifier.size(21.dp)
+                                )
+                              }
+                            }
+                            Box(modifier = Modifier.weight(1f)) {
+                              LibraryFramelessTrackRow(
+                                song = song,
+                                isPlaying = isPlaying,
+                                isCurrent = currentSong?.id == song.id,
+                                reducedMotion = reducedMotion,
+                                darkTheme = darkTheme,
+                                hasLyrics = song.id in verifiedLyricsIds,
+                                genreBadge = genreName,
+                                onGenreBadgeClick = {
+                                  selectedGenre = if (selectedGenre.equals(genreName, ignoreCase = true)) {
+                                    GENRE_FILTER_ALL
+                                  } else {
+                                    genreName
+                                  }
+                                },
+                                onCheckLyrics = onCheckLyrics,
+                                onSongClick = {
+                                  if (multiSelectMode) toggleSongSelection(song)
+                                  else handleSongClickWithSearchRecord(song)
+                                },
+                                onFavoriteClick = { onFavoriteClick(song) },
+                                onAddToAlbumClick = onAddSongToAlbumClick?.let { callback -> { callback(song) } },
+                                onEditPhotoClick = if (activeTab == 0) {
+                                  {
+                                    pendingPhotoSongId = song.id
+                                    photoPickerLauncher.launch(
+                                      PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                  }
+                                } else {
+                                  null
+                                },
+                                onDeleteClick = when (activeTab) {
+                                  0 -> { { songPendingDelete = song } }
+                                  1 -> { { onFavoriteClick(song) } }
+                                  else -> { { onRemoveRecentSong(song) } }
+                                }
+                              )
+                            }
+                          }
+                        }
+                      }
+                    } else {
+                      itemsIndexed(
+                        items = filteredPairs,
+                        key = { idx, pair -> "${activeTab}_${idx}_${pair.first.id}_${pair.first.artworkUrl}" }
+                      ) { _, (song, songGenre) ->
+                        val isSelected = song.id in selectedSongIds
+                        Row(
+                          modifier = Modifier.fillMaxWidth(),
+                          verticalAlignment = Alignment.CenterVertically
+                        ) {
+                          if (multiSelectMode) {
+                            IconButton(
+                              onClick = { toggleSongSelection(song) },
+                              modifier = Modifier.size(36.dp)
+                            ) {
+                              Icon(
+                                imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                                contentDescription = null,
+                                tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(21.dp)
+                              )
+                            }
+                          }
+                          Box(modifier = Modifier.weight(1f)) {
+                            LibraryFramelessTrackRow(
+                              song = song,
+                              isPlaying = isPlaying,
+                              isCurrent = currentSong?.id == song.id,
+                              reducedMotion = reducedMotion,
+                              darkTheme = darkTheme,
+                              hasLyrics = song.id in verifiedLyricsIds,
+                              genreBadge = songGenre,
+                              onGenreBadgeClick = {
+                                selectedGenre = if (selectedGenre.equals(songGenre, ignoreCase = true)) {
+                                  GENRE_FILTER_ALL
+                                } else {
+                                  songGenre
+                                }
+                              },
+                              onCheckLyrics = onCheckLyrics,
+                              onSongClick = {
+                                if (multiSelectMode) toggleSongSelection(song)
+                                else handleSongClickWithSearchRecord(song)
+                              },
+                              onFavoriteClick = { onFavoriteClick(song) },
+                              onAddToAlbumClick = onAddSongToAlbumClick?.let { callback -> { callback(song) } },
+                              onEditPhotoClick = if (activeTab == 0) {
+                                {
+                                  pendingPhotoSongId = song.id
+                                  photoPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                  )
+                                }
+                              } else {
+                                null
+                              },
+                              onDeleteClick = when (activeTab) {
+                                0 -> { { songPendingDelete = song } }
+                                1 -> { { onFavoriteClick(song) } }
+                                else -> { { onRemoveRecentSong(song) } }
+                              }
+                            )
+                          }
+                        }
+                      }
+                    }
+                  }
+
+                  // A-Z Alphabet Fast Scroller Rail on the right edge for long lists
+                  if (!groupByGenre && visibleSongs.size >= 12) {
+                    LibraryAlphabetFastScroller(
+                      songs = visibleSongs,
+                      listState = songListState,
                       darkTheme = darkTheme,
-                      reducedMotion = effectiveReducedMotion,
-                      flyingAlbumId = flyingCoverPayload?.albumId,
-                      pulsingAlbumId = pulsingAlbumId,
-                      onCoverBoundsMeasured = { id, rect -> albumCoverBoundsMap[id] = rect },
-                      onPulseFinished = { id ->
-                        if (pulsingAlbumId == id) pulsingAlbumId = null
-                      },
-                      onAlbumClick = handleAlbumClickWithSearchRecord,
-                      onAlbumLongClick = { albumPendingHoldOptions = it },
-                      onCreateAlbumClick = { showCreateAlbumDialog = true },
-                      onSeeAllAlbumsClick = { onTabSelected(3) },
-                      modifier = Modifier.padding(bottom = 8.dp)
+                      modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(end = 2.dp, bottom = 120.dp)
                     )
                   }
 
-                  if (groupByGenre) {
-                    groupedPairs.forEach { (genreName, genreSongs) ->
-                      val genreKey = libraryGenreTagKey(genreName)
-                      item(key = "genre_header_${activeTab}_$genreKey") {
-                        LibraryGenreCategoryHeader(
-                          genre = genreName,
-                          trackCount = genreSongs.size,
-                          isFocused = selectedGenre.equals(genreName, ignoreCase = true),
-                          darkTheme = darkTheme,
-                          onFilterToggle = {
-                            selectedGenre = if (selectedGenre.equals(genreName, ignoreCase = true)) {
-                              GENRE_FILTER_ALL
-                            } else {
-                              genreName
-                            }
-                          },
-                          onPlayCategory = {
-                            genreSongs.firstOrNull()?.let(handleSongClickWithSearchRecord)
-                          },
-                          modifier = Modifier.testTag("library_genre_header_$genreKey")
-                        )
+                  // Floating Liquid Glass Multi-Select Batch Action Bar
+                  LibraryMultiSelectActionBar(
+                    visible = multiSelectMode,
+                    selectedCount = selectedSongs.size,
+                    totalCount = visibleSongs.size,
+                    darkTheme = darkTheme,
+                    onSelectAllToggle = {
+                      selectedSongIds = if (selectedSongs.size >= visibleSongs.size) {
+                        emptySet()
+                      } else {
+                        visibleSongs.map { it.id }.toSet()
                       }
-                      itemsIndexed(
-                        items = genreSongs,
-                        key = { idx, song -> "${activeTab}_grp_${genreKey}_${idx}_${song.id}_${song.artworkUrl}" }
-                      ) { _, song ->
-                        LibraryFramelessTrackRow(
-                          song = song,
-                          isPlaying = isPlaying,
-                          isCurrent = currentSong?.id == song.id,
-                          reducedMotion = reducedMotion,
-                          darkTheme = darkTheme,
-                          hasLyrics = song.id in verifiedLyricsIds,
-                          genreBadge = genreName,
-                          onGenreBadgeClick = {
-                            selectedGenre = if (selectedGenre.equals(genreName, ignoreCase = true)) {
-                              GENRE_FILTER_ALL
-                            } else {
-                              genreName
-                            }
-                          },
-                          onCheckLyrics = onCheckLyrics,
-                          onSongClick = { handleSongClickWithSearchRecord(song) },
-                          onFavoriteClick = { onFavoriteClick(song) },
-                          onAddToAlbumClick = onAddSongToAlbumClick?.let { callback -> { callback(song) } },
-                          onEditPhotoClick = if (activeTab == 0) {
-                            {
-                              pendingPhotoSongId = song.id
-                              photoPickerLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                              )
-                            }
-                          } else {
-                            null
-                          },
-                          onDeleteClick = when (activeTab) {
-                            0 -> { { songPendingDelete = song } }
-                            1 -> { { onFavoriteClick(song) } }
-                            else -> { { onRemoveRecentSong(song) } }
-                          }
-                        )
+                    },
+                    onPlayNextBatch = {
+                      onPlayNextBatch(selectedSongs)
+                      multiSelectMode = false
+                      selectedSongIds = emptySet()
+                    },
+                    onFavoriteBatch = {
+                      onFavoriteBatch(selectedSongs)
+                      multiSelectMode = false
+                      selectedSongIds = emptySet()
+                    },
+                    onAddToAlbumBatch = {
+                      if (albums.isNotEmpty()) {
+                        showBatchAlbumPicker = true
+                      } else {
+                        showCreateAlbumDialog = true
                       }
-                    }
-                  } else {
-                    itemsIndexed(
-                      items = filteredPairs,
-                      key = { idx, pair -> "${activeTab}_${idx}_${pair.first.id}_${pair.first.artworkUrl}" }
-                    ) { _, (song, songGenre) ->
-                      LibraryFramelessTrackRow(
-                        song = song,
-                        isPlaying = isPlaying,
-                        isCurrent = currentSong?.id == song.id,
-                        reducedMotion = reducedMotion,
-                        darkTheme = darkTheme,
-                        hasLyrics = song.id in verifiedLyricsIds,
-                        genreBadge = songGenre,
-                        onGenreBadgeClick = {
-                          selectedGenre = if (selectedGenre.equals(songGenre, ignoreCase = true)) {
-                            GENRE_FILTER_ALL
-                          } else {
-                            songGenre
-                          }
-                        },
-                        onCheckLyrics = onCheckLyrics,
-                        onSongClick = { handleSongClickWithSearchRecord(song) },
-                        onFavoriteClick = { onFavoriteClick(song) },
-                        onAddToAlbumClick = onAddSongToAlbumClick?.let { callback -> { callback(song) } },
-                        onEditPhotoClick = if (activeTab == 0) {
-                          {
-                            pendingPhotoSongId = song.id
-                            photoPickerLauncher.launch(
-                              PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
-                          }
-                        } else {
-                          null
-                        },
-                        onDeleteClick = when (activeTab) {
-                          0 -> { { songPendingDelete = song } }
-                          1 -> { { onFavoriteClick(song) } }
-                          else -> { { onRemoveRecentSong(song) } }
-                        }
+                    },
+                    onRemoveBatch = {
+                      onRemoveBatch(selectedSongs)
+                      multiSelectMode = false
+                      selectedSongIds = emptySet()
+                    },
+                    onCancel = {
+                      multiSelectMode = false
+                      selectedSongIds = emptySet()
+                    },
+                    modifier = Modifier
+                      .align(Alignment.BottomCenter)
+                      .padding(bottom = if (currentSong != null) 168.dp else 102.dp)
+                  )
+                }
+
+                if (showBatchAlbumPicker && selectedSongs.isNotEmpty()) {
+                  AlertDialog(
+                    onDismissRequest = { showBatchAlbumPicker = false },
+                    title = {
+                      Text(
+                        text = stringResource(id = R.string.library_batch_pick_album_title, selectedSongs.size),
+                        fontWeight = FontWeight.Bold
                       )
+                    },
+                    text = {
+                      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        albums.forEach { targetAlbum ->
+                          Surface(
+                            onClick = {
+                              onAddSongsToAlbum(targetAlbum, selectedSongs)
+                              showBatchAlbumPicker = false
+                              multiSelectMode = false
+                              selectedSongIds = emptySet()
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
+                            modifier = Modifier.fillMaxWidth()
+                          ) {
+                            Row(
+                              modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                              verticalAlignment = Alignment.CenterVertically,
+                              horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                              Icon(Icons.Rounded.Album, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                              Column(modifier = Modifier.weight(1f)) {
+                                Text(targetAlbum.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(targetAlbum.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    confirmButton = {
+                      TextButton(onClick = { showBatchAlbumPicker = false }) {
+                        Text(stringResource(id = R.string.cancel_label))
+                      }
                     }
-                  }
+                  )
                 }
               }
             }

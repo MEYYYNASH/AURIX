@@ -360,6 +360,9 @@ interface AurixDao {
   @Query("SELECT offsetMs FROM lyric_offsets WHERE songId = :songId")
   suspend fun getLyricOffset(songId: String): Long?
 
+  @Query("SELECT * FROM lyric_offsets")
+  suspend fun getAllLyricOffsets(): List<LyricOffsetEntity>
+
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun saveLyricOffset(entity: LyricOffsetEntity)
 

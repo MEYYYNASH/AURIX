@@ -147,7 +147,7 @@ fun LyricsView(
             }
           }
         }
-        if (developerModeEnabled && onOpenLyricsEditor != null) {
+        if (onOpenLyricsEditor != null) {
           Button(
             onClick = onOpenLyricsEditor,
             shape = CircleShape,

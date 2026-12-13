@@ -119,20 +119,28 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
+@Immutable
+data class AurixLiquidGlassConfig(
+  val blurRadiusDp: Float = 28f,
+  val surfaceOpacity: Float = 0.30f
+)
+
 val LocalAurixHazeState = compositionLocalOf<HazeState?> { null }
 val LocalAurixReducedMotion = compositionLocalOf { false }
+val LocalAurixLiquidGlass = compositionLocalOf { AurixLiquidGlassConfig() }
 
 fun aurixGlassHazeStyle(
   darkTheme: Boolean,
-  backgroundColor: Color
+  backgroundColor: Color,
+  blurRadiusDp: Float = 24f
 ): HazeStyle {
   val safeBg = backgroundColor.takeOrElse {
-    if (darkTheme) Color(0xFF0A0E1A) else Color(0xFFEAF0FF)
+    if (darkTheme) Color(0xFF07060D) else Color(0xFFEAF0FF)
   }
   return HazeStyle(
     backgroundColor = safeBg,
     tint = HazeTint(Color.Transparent),
-    blurRadius = 18.dp,
+    blurRadius = blurRadiusDp.coerceIn(0f, 40f).dp,
     noiseFactor = 0f
   )
 }
@@ -512,11 +520,18 @@ fun GlassSegmented(
     }
   }
 
-  val supportsBackdropBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-  val trackFill = if (supportsBackdropBlur) {
-    Color.White.copy(alpha = if (darkTheme) 0.07f else 0.40f)
+  val liquidGlass = LocalAurixLiquidGlass.current
+  val effectiveBlurDp = if (reducedMotion) {
+    liquidGlass.blurRadiusDp.coerceIn(0f, 10f)
   } else {
-    Color.White.copy(alpha = if (darkTheme) 0.10f else 0.46f)
+    liquidGlass.blurRadiusDp.coerceIn(0f, 40f)
+  }
+  val supportsBackdropBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && effectiveBlurDp > 0.5f
+  val opacityScale = (liquidGlass.surfaceOpacity / 0.30f).coerceIn(0.25f, 2.2f)
+  val trackFill = if (supportsBackdropBlur) {
+    Color.White.copy(alpha = ((if (darkTheme) 0.08f else 0.40f) * opacityScale).coerceIn(0.03f, 0.78f))
+  } else {
+    Color.White.copy(alpha = ((if (darkTheme) 0.12f else 0.48f) * opacityScale).coerceIn(0.05f, 0.84f))
   }
   val trackBorder = Color.White.copy(alpha = if (darkTheme) 0.18f else 0.68f)
 
@@ -543,12 +558,9 @@ fun GlassSegmented(
 
   val currentHazeStyle = LocalHazeStyle.current
   val themeBackground = MaterialTheme.colorScheme.background
-  val resolvedHazeStyle = remember(currentHazeStyle, darkTheme, themeBackground) {
-    if (currentHazeStyle.backgroundColor.isSpecified && currentHazeStyle.blurRadius != Dp.Unspecified) {
-      currentHazeStyle
-    } else {
-      aurixGlassHazeStyle(darkTheme = darkTheme, backgroundColor = themeBackground)
-    }
+  val resolvedHazeStyle = remember(currentHazeStyle, darkTheme, themeBackground, effectiveBlurDp) {
+    val bg = if (currentHazeStyle.backgroundColor.isSpecified) currentHazeStyle.backgroundColor else themeBackground
+    aurixGlassHazeStyle(darkTheme = darkTheme, backgroundColor = bg, blurRadiusDp = effectiveBlurDp)
   }
 
   CompositionLocalProvider(LocalHazeStyle provides resolvedHazeStyle) {

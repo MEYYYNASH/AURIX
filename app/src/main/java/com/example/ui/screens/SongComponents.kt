@@ -61,8 +61,14 @@ import coil.request.SuccessResult
 import com.example.R
 import com.example.model.APP_ICON_ARTWORK
 import com.example.model.Song
+import com.example.ui.glass.LocalAurixHazeState
+import com.example.ui.glass.LocalAurixLiquidGlass
+import com.example.ui.glass.LocalAurixReducedMotion
 import com.example.ui.image.AurixImagePipeline
 import com.example.ui.image.rememberCrispArtworkRequest
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeChild
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -380,48 +386,85 @@ fun GlassCard(
   content: @Composable ColumnScope.() -> Unit
 ) {
   val custom = LocalDynamicBgCustomization.current
-  val glassScale = (custom.glassLevel / com.example.data.PreferencesManager.DEFAULT_DYNAMIC_BG_GLASS)
-    .coerceIn(0.28f, 1.32f)
+  val liquidGlass = LocalAurixLiquidGlass.current
+  val hazeState = LocalAurixHazeState.current
+  val reducedMotion = LocalAurixReducedMotion.current
+  val effectiveBlurDp = remember(liquidGlass.blurRadiusDp, reducedMotion) {
+    val clamped = liquidGlass.blurRadiusDp.coerceIn(0f, 40f).dp
+    if (reducedMotion) clamped.coerceAtMost(10.dp) else clamped
+  }
+  val supportsHazeBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+    hazeState != null &&
+    effectiveBlurDp > 0.5.dp
+  val dynamicGlassFactor = (custom.glassLevel / com.example.data.PreferencesManager.DEFAULT_DYNAMIC_BG_GLASS)
+    .coerceIn(0.65f, 1.25f)
+  val userOpacityFactor = (liquidGlass.surfaceOpacity / com.example.data.PreferencesManager.DEFAULT_GLASS_SURFACE_OPACITY)
+    .coerceIn(0.18f, 2.35f)
+  val glassScale = (userOpacityFactor * dynamicGlassFactor).coerceIn(0.16f, 2.10f)
   val shape = RoundedCornerShape(cornerRadius)
   val scheme = MaterialTheme.colorScheme
+  val hazeBaseColor = if (darkTheme) Color(0xFF0E0D18) else Color(0xFFFFFFFF)
+  val cardHazeStyle = remember(hazeBaseColor, effectiveBlurDp, darkTheme, liquidGlass.surfaceOpacity) {
+    HazeStyle(
+      backgroundColor = hazeBaseColor.copy(alpha = if (darkTheme) 0.14f else 0.28f),
+      tint = HazeTint(
+        hazeBaseColor.copy(
+          alpha = if (darkTheme) {
+            (liquidGlass.surfaceOpacity * 0.42f).coerceIn(0.02f, 0.50f)
+          } else {
+            (0.12f + liquidGlass.surfaceOpacity * 0.55f).coerceIn(0.14f, 0.72f)
+          }
+        )
+      ),
+      blurRadius = effectiveBlurDp,
+      noiseFactor = 0f
+    )
+  }
   val glassBrush = if (darkTheme) {
     val topTint = androidx.compose.ui.graphics.lerp(Color(0xFF1F2B42), scheme.surfaceContainerHigh, 0.58f)
     val midTint = androidx.compose.ui.graphics.lerp(Color(0xFF141C2E), scheme.surfaceContainer, 0.62f)
     val botTint = androidx.compose.ui.graphics.lerp(Color(0xFF0F1625), scheme.surfaceContainerLow, 0.65f)
+    val baseTop = if (supportsHazeBlur) 0.44f else 0.72f
+    val baseMid = if (supportsHazeBlur) 0.34f else 0.62f
+    val baseBot = if (supportsHazeBlur) 0.40f else 0.70f
     Brush.linearGradient(
       colors = listOf(
-        topTint.copy(alpha = (0.78f * glassScale).coerceIn(0.18f, 0.96f)),
-        midTint.copy(alpha = (0.68f * glassScale).coerceIn(0.15f, 0.92f)),
-        botTint.copy(alpha = (0.76f * glassScale).coerceIn(0.18f, 0.95f))
+        topTint.copy(alpha = (baseTop * glassScale).coerceIn(0.06f, 0.94f)),
+        midTint.copy(alpha = (baseMid * glassScale).coerceIn(0.04f, 0.90f)),
+        botTint.copy(alpha = (baseBot * glassScale).coerceIn(0.06f, 0.92f))
       )
     )
   } else {
     val midLightTint = androidx.compose.ui.graphics.lerp(Color(0xFFF3F6FF), scheme.surfaceContainerLow, 0.55f)
+    val baseTop = if (supportsHazeBlur) 0.62f else 0.86f
+    val baseMid = if (supportsHazeBlur) 0.50f else 0.74f
+    val baseBot = if (supportsHazeBlur) 0.58f else 0.82f
     Brush.linearGradient(
       colors = listOf(
-        Color.White.copy(alpha = (0.90f * glassScale).coerceIn(0.24f, 0.98f)),
-        midLightTint.copy(alpha = (0.78f * glassScale).coerceIn(0.20f, 0.94f)),
-        Color.White.copy(alpha = (0.85f * glassScale).coerceIn(0.22f, 0.96f))
+        Color.White.copy(alpha = (baseTop * glassScale).coerceIn(0.16f, 0.98f)),
+        midLightTint.copy(alpha = (baseMid * glassScale).coerceIn(0.12f, 0.94f)),
+        Color.White.copy(alpha = (baseBot * glassScale).coerceIn(0.14f, 0.96f))
       )
     )
   }
+  val borderScale = glassScale.coerceIn(0.45f, 1.35f)
   val borderBrush = Brush.verticalGradient(
     colors = if (darkTheme) {
       listOf(
-        Color.White.copy(alpha = (0.32f * glassScale).coerceIn(0.10f, 0.52f)),
-        Color.White.copy(alpha = (0.12f * glassScale).coerceIn(0.04f, 0.24f)),
-        Color.White.copy(alpha = (0.05f * glassScale).coerceIn(0.02f, 0.12f))
+        Color.White.copy(alpha = (0.34f * borderScale).coerceIn(0.12f, 0.56f)),
+        Color.White.copy(alpha = (0.12f * borderScale).coerceIn(0.04f, 0.24f)),
+        Color.White.copy(alpha = (0.06f * borderScale).coerceIn(0.02f, 0.14f))
       )
     } else {
       listOf(
-        Color.White.copy(alpha = (1.0f * glassScale).coerceIn(0.35f, 1.0f)),
-        Color.White.copy(alpha = (0.68f * glassScale).coerceIn(0.22f, 0.90f)),
-        Color.White.copy(alpha = (0.42f * glassScale).coerceIn(0.14f, 0.65f))
+        Color.White.copy(alpha = (0.96f * borderScale).coerceIn(0.42f, 1.0f)),
+        Color.White.copy(alpha = (0.64f * borderScale).coerceIn(0.24f, 0.90f)),
+        Color.White.copy(alpha = (0.40f * borderScale).coerceIn(0.16f, 0.65f))
       )
     }
   )
   val topSpecular = Color.White.copy(
-    alpha = ((if (darkTheme) 0.42f else 0.98f) * glassScale).coerceIn(0.12f, 1.0f)
+    alpha = ((if (darkTheme) 0.38f else 0.95f) * borderScale).coerceIn(0.12f, 1.0f)
   )
 
   Box(
@@ -442,6 +485,13 @@ fun GlassCard(
         )
       }
       .clip(shape)
+      .then(
+        if (supportsHazeBlur) {
+          Modifier.hazeChild(state = hazeState!!, style = cardHazeStyle)
+        } else {
+          Modifier
+        }
+      )
       .background(glassBrush)
       .border(1.dp, borderBrush, shape)
       .drawBehind {
@@ -479,8 +529,11 @@ fun GlassSegmentedBar(
 ) {
   if (options.isEmpty()) return
   val custom = LocalDynamicBgCustomization.current
-  val glassScale = (custom.glassLevel / com.example.data.PreferencesManager.DEFAULT_DYNAMIC_BG_GLASS)
-    .coerceIn(0.32f, 1.30f)
+  val liquidGlass = LocalAurixLiquidGlass.current
+  val opacityScale = (liquidGlass.surfaceOpacity / com.example.data.PreferencesManager.DEFAULT_GLASS_SURFACE_OPACITY)
+    .coerceIn(0.25f, 2.0f)
+  val glassScale = ((custom.glassLevel / com.example.data.PreferencesManager.DEFAULT_DYNAMIC_BG_GLASS) * opacityScale)
+    .coerceIn(0.24f, 1.65f)
   val barBg = if (darkTheme) {
     Color(0xFF151E32).copy(alpha = (0.72f * glassScale).coerceIn(0.22f, 0.94f))
   } else {

@@ -244,6 +244,19 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
     SharingStarted.Eagerly,
     "pop"
   )
+  val performanceMode: StateFlow<Boolean> = prefsManager.performanceMode.stateIn(
+    viewModelScope,
+    SharingStarted.Eagerly,
+    false
+  )
+  private val _abLoopState = MutableStateFlow(AbLoopState())
+  val abLoopState: StateFlow<AbLoopState> = _abLoopState.asStateFlow()
+
+  private val _backupBusy = MutableStateFlow(false)
+  val backupBusy: StateFlow<Boolean> = _backupBusy.asStateFlow()
+
+  private val _backupStatusMessage = MutableStateFlow<String?>(null)
+  val backupStatusMessage: StateFlow<String?> = _backupStatusMessage.asStateFlow()
   val developerModeUnlocked: StateFlow<Boolean> = prefsManager.developerModeUnlocked.stateIn(
     viewModelScope,
     SharingStarted.Eagerly,
@@ -278,7 +291,9 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
   val navGlassTheme: StateFlow<String> = prefsManager.navGlassTheme
     .stateIn(viewModelScope, SharingStarted.Eagerly, "system")
   val navGlassBlur: StateFlow<Float> = prefsManager.navGlassBlur
-    .stateIn(viewModelScope, SharingStarted.Eagerly, 22f)
+    .stateIn(viewModelScope, SharingStarted.Eagerly, PreferencesManager.DEFAULT_GLASS_BLUR_DP)
+  val glassSurfaceOpacity: StateFlow<Float> = prefsManager.glassSurfaceOpacity
+    .stateIn(viewModelScope, SharingStarted.Eagerly, PreferencesManager.DEFAULT_GLASS_SURFACE_OPACITY)
   val autoCleanYoutubeTitles: StateFlow<Boolean> = prefsManager.autoCleanYoutubeTitles
     .stateIn(viewModelScope, SharingStarted.Eagerly, true)
   val nowPlayingVisualizerEnabled: StateFlow<Boolean> = prefsManager.nowPlayingVisualizerEnabled
@@ -1984,16 +1999,24 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
 
         val controller = mediaController
         if (controller != null && (controller.isPlaying || controller.playbackState == Player.STATE_READY)) {
-          _currentPosition.value = controller.currentPosition.coerceAtLeast(0L)
+          val livePos = controller.currentPosition.coerceAtLeast(0L)
+          _currentPosition.value = livePos
           val playerDur = controller.duration
           if (playerDur > 0L) {
             _durationMs.value = playerDur
           }
-          if (controller.isPlaying) {
-            val activeId = controller.currentMediaItem?.mediaId ?: _rawCurrentSong.value?.id
-            if (activeId != null) {
-              handleActivePlayTick(activeId, deltaMs)
+          val activeId = controller.currentMediaItem?.mediaId ?: _rawCurrentSong.value?.id
+          val loop = _abLoopState.value
+          if (loop.songId != null && activeId != null && loop.songId != activeId) {
+            _abLoopState.value = AbLoopState()
+          } else if (loop.active && loop.startMs != null && loop.endMs != null && loop.endMs > loop.startMs + 250L) {
+            if (livePos >= loop.endMs) {
+              controller.seekTo(loop.startMs)
+              _currentPosition.value = loop.startMs
             }
+          }
+          if (controller.isPlaying && activeId != null) {
+            handleActivePlayTick(activeId, deltaMs)
           }
         }
         // 50ms cadence keeps synced lyrics tightly locked to ExoPlayer's audio clock
@@ -6144,6 +6167,8 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
   fun setNavStyle(style: String) { safeLaunch(notifyUser = false) { prefsManager.setNavStyle(style) } }
   fun setNavGlassTheme(themeId: String) { safeLaunch(notifyUser = false) { prefsManager.setNavGlassTheme(themeId) } }
   fun setNavGlassBlur(blurPx: Float) { safeLaunch(notifyUser = false) { prefsManager.setNavGlassBlur(blurPx) } }
+  fun setGlassSurfaceOpacity(opacity: Float) { safeLaunch(notifyUser = false) { prefsManager.setGlassSurfaceOpacity(opacity) } }
+  fun resetLiquidGlassSurface() { safeLaunch(notifyUser = false) { prefsManager.resetLiquidGlassSurface() } }
   fun setAutoCleanYoutubeTitles(enabled: Boolean) { safeLaunch(notifyUser = false) { prefsManager.setAutoCleanYoutubeTitles(enabled) } }
   fun setNowPlayingVisualizerEnabled(enabled: Boolean) { safeLaunch(notifyUser = false) { prefsManager.setNowPlayingVisualizerEnabled(enabled) } }
   fun setOrbiCompanionTheme(themeId: String) { safeLaunch(notifyUser = false) { prefsManager.setOrbiCompanionTheme(themeId) } }
@@ -6260,6 +6285,173 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
     }
   }
 
+  fun setPerformanceMode(enabled: Boolean) {
+    safeLaunch(notifyUser = false) {
+      prefsManager.setPerformanceMode(enabled)
+    }
+  }
+
+  // ==================== A-B Loop & Vocal Practice Engine ====================
+
+  fun setAbLoopPointA() {
+    val songId = currentSong.value?.id ?: return
+    val pos = getLivePlaybackPositionMs().coerceAtLeast(0L)
+    val prev = _abLoopState.value
+    val keepEnd = if (prev.songId == songId && prev.endMs != null && prev.endMs > pos + 500L) prev.endMs else null
+    _abLoopState.value = AbLoopState(
+      songId = songId,
+      startMs = pos,
+      endMs = keepEnd,
+      active = keepEnd != null
+    )
+  }
+
+  fun setAbLoopPointB() {
+    val songId = currentSong.value?.id ?: return
+    val pos = getLivePlaybackPositionMs().coerceAtLeast(0L)
+    val prev = _abLoopState.value
+    val start = if (prev.songId == songId && prev.startMs != null) prev.startMs else (pos - 5_000L).coerceAtLeast(0L)
+    val end = pos.coerceAtLeast(start + 1_000L)
+    _abLoopState.value = AbLoopState(
+      songId = songId,
+      startMs = start,
+      endMs = end,
+      active = true
+    )
+    seekTo(start)
+  }
+
+  fun toggleAbLoopQuick() {
+    val songId = currentSong.value?.id ?: return
+    val prev = _abLoopState.value
+    when {
+      prev.songId != songId || prev.startMs == null -> setAbLoopPointA()
+      prev.endMs == null -> setAbLoopPointB()
+      else -> clearAbLoop()
+    }
+  }
+
+  fun nudgeAbLoopA(deltaMs: Long) {
+    val prev = _abLoopState.value
+    val start = prev.startMs ?: return
+    val maxStart = (prev.endMs ?: _durationMs.value.coerceAtLeast(start + 1_000L)) - 500L
+    val nextStart = (start + deltaMs).coerceIn(0L, maxStart.coerceAtLeast(0L))
+    _abLoopState.value = prev.copy(startMs = nextStart)
+  }
+
+  fun nudgeAbLoopB(deltaMs: Long) {
+    val prev = _abLoopState.value
+    val start = prev.startMs ?: return
+    val end = prev.endMs ?: return
+    val total = _durationMs.value.coerceAtLeast(end + 1_000L)
+    val nextEnd = (end + deltaMs).coerceIn(start + 500L, total)
+    _abLoopState.value = prev.copy(endMs = nextEnd)
+  }
+
+  fun clearAbLoop() {
+    _abLoopState.value = AbLoopState()
+  }
+
+  // ==================== .aurix Local Backup & Restore ====================
+
+  fun clearBackupStatus() {
+    _backupStatusMessage.value = null
+  }
+
+  fun exportBackupToUri(uri: android.net.Uri) {
+    if (_backupBusy.value) return
+    val appCtx = localizedAppContext()
+    safeLaunch(errorTitle = "Backup Failed") {
+      _backupBusy.value = true
+      try {
+        val summary = com.example.data.AurixBackupManager.exportToUri(
+          context = appCtx,
+          uri = uri,
+          dao = dao,
+          prefs = prefsManager
+        )
+        val msg = appCtx.getString(
+          R.string.backup_export_success,
+          summary.favoritesCount,
+          summary.albumsCount,
+          summary.customLyricsCount
+        )
+        _backupStatusMessage.value = msg
+        withContext(Dispatchers.Main) {
+          Toast.makeText(appCtx, msg, Toast.LENGTH_LONG).show()
+        }
+      } finally {
+        _backupBusy.value = false
+      }
+    }
+  }
+
+  fun importBackupFromUri(uri: android.net.Uri) {
+    if (_backupBusy.value) return
+    val appCtx = localizedAppContext()
+    safeLaunch(errorTitle = "Restore Failed") {
+      _backupBusy.value = true
+      try {
+        val summary = com.example.data.AurixBackupManager.importFromUri(
+          context = appCtx,
+          uri = uri,
+          dao = dao,
+          prefs = prefsManager
+        )
+        val msg = appCtx.getString(
+          R.string.backup_import_success,
+          summary.favoritesCount,
+          summary.albumsCount,
+          summary.customLyricsCount
+        )
+        _backupStatusMessage.value = msg
+        withContext(Dispatchers.Main) {
+          Toast.makeText(appCtx, msg, Toast.LENGTH_LONG).show()
+        }
+      } finally {
+        _backupBusy.value = false
+      }
+    }
+  }
+
+  // ==================== Library Multi-Select Batch Actions ====================
+
+  fun playNextBatch(songs: List<Song>) {
+    if (songs.isEmpty()) return
+    songs.asReversed().forEach { playNext(it) }
+    val appCtx = localizedAppContext()
+    runCatching {
+      Toast.makeText(
+        appCtx,
+        appCtx.getString(R.string.library_batch_queued_toast, songs.size),
+        Toast.LENGTH_SHORT
+      ).show()
+    }
+  }
+
+  fun favoriteBatch(songs: List<Song>) {
+    if (songs.isEmpty()) return
+    safeLaunch(notifyUser = false) {
+      val existingFavs = favorites.value.map { it.id }.toSet()
+      songs.forEach { song ->
+        if (song.id !in existingFavs) {
+          toggleFavorite(song)
+        }
+      }
+    }
+  }
+
+  fun removeSongsBatch(songs: List<Song>) {
+    if (songs.isEmpty()) return
+    songs.forEach { song ->
+      if (song.source.equals("Local", true) || song.source.equals("Downloaded", true)) {
+        deleteLocalSong(song)
+      } else {
+        hideSong(song)
+      }
+    }
+  }
+
   private fun autoResumeOnHeadphoneConnected() {
     if (_isPlaying.value) return
     val current = _rawCurrentSong.value
@@ -6342,3 +6534,14 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
     runCatching { controllerFuture?.let { MediaController.releaseFuture(it) } }
   }
 }
+
+data class AbLoopState(
+  val songId: String? = null,
+  val startMs: Long? = null,
+  val endMs: Long? = null,
+  val active: Boolean = false
+) {
+  val hasStartOnly: Boolean get() = startMs != null && endMs == null
+  val isLooping: Boolean get() = active && startMs != null && endMs != null && endMs > startMs
+}
+

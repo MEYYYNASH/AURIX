@@ -170,7 +170,14 @@ fun NowPlayingSheet(
   onToggleFloatingMiniLyrics: (Boolean) -> Unit = {},
   playerSkinId: String = AurixPlayerSkin.CLASSIC.id,
   onSelectPlayerSkin: (String) -> Unit = {},
-  onApplyPlayerTheme: ((AurixPlayerSkin) -> Unit)? = null
+  onApplyPlayerTheme: ((AurixPlayerSkin) -> Unit)? = null,
+  abLoopState: com.example.viewmodel.AbLoopState = com.example.viewmodel.AbLoopState(),
+  onSetAbLoopA: () -> Unit = {},
+  onSetAbLoopB: () -> Unit = {},
+  onToggleAbLoopQuick: () -> Unit = {},
+  onNudgeAbLoopA: (Long) -> Unit = {},
+  onNudgeAbLoopB: (Long) -> Unit = {},
+  onClearAbLoop: () -> Unit = {}
 ) {
   BackHandler { onClose() }
   LaunchedEffect(song.id) {
@@ -901,6 +908,84 @@ fun NowPlayingSheet(
           }
           val speedActive = abs(playbackSpeed - 1.0f) > 0.01f
           val speedText = formatPlaybackSpeed(playbackSpeed)
+          val abActive = abLoopState.songId == song.id && abLoopState.startMs != null
+          val abLooping = abLoopState.songId == song.id && abLoopState.isLooping
+
+          if (abActive) {
+            val aText = formatAbTimestamp(abLoopState.startMs ?: 0L)
+            val bText = abLoopState.endMs?.let { formatAbTimestamp(it) } ?: "--:--"
+            Surface(
+              onClick = { showSleepSpeed = true },
+              shape = CircleShape,
+              color = c1.copy(alpha = if (abLooping) 0.24f else 0.14f),
+              border = BorderStroke(1.dp, c1.copy(alpha = 0.65f)),
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 8.dp)
+                .testTag("np_ab_loop_active_pill")
+            ) {
+              Row(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+              ) {
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                  Icon(
+                    imageVector = Icons.Rounded.Repeat,
+                    contentDescription = null,
+                    tint = c1,
+                    modifier = Modifier.size(15.dp)
+                  )
+                  Text(
+                    text = if (abLooping) {
+                      stringResource(id = R.string.ab_loop_pill_active, aText, bText)
+                    } else {
+                      stringResource(id = R.string.ab_loop_pill_point_a, aText)
+                    },
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = Color.White
+                  )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                  if (!abLooping) {
+                    Surface(
+                      onClick = onSetAbLoopB,
+                      shape = CircleShape,
+                      color = c1,
+                      modifier = Modifier.testTag("np_ab_quick_set_b")
+                    ) {
+                      Text(
+                        text = stringResource(id = R.string.ab_loop_set_b_short),
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                      )
+                    }
+                  }
+                  Surface(
+                    onClick = onClearAbLoop,
+                    shape = CircleShape,
+                    color = Color.White.copy(alpha = 0.14f),
+                    modifier = Modifier.testTag("np_ab_quick_clear")
+                  ) {
+                    Icon(
+                      imageVector = Icons.Rounded.Close,
+                      contentDescription = stringResource(id = R.string.ab_loop_clear),
+                      tint = Color.White,
+                      modifier = Modifier
+                        .padding(4.dp)
+                        .size(14.dp)
+                    )
+                  }
+                }
+              }
+            }
+          }
 
           Row(
             modifier = Modifier.fillMaxWidth(),
@@ -940,7 +1025,7 @@ fun NowPlayingSheet(
             DockControlPill(
               icon = if (showControlsExtras) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.Tune,
               label = if (showControlsExtras) "Less" else "More",
-              active = showControlsExtras || sleepActive || speedActive,
+              active = showControlsExtras || sleepActive || speedActive || abActive,
               accent = c1,
               contentDescription = stringResource(
                 id = if (showControlsExtras) R.string.np_controls_hide else R.string.np_controls_show
@@ -986,6 +1071,20 @@ fun NowPlayingSheet(
                   testTag = "np_speed_button",
                   modifier = Modifier.weight(1f),
                   onClick = { showSleepSpeed = true }
+                )
+                DockControlPill(
+                  icon = Icons.Rounded.Repeat,
+                  label = when {
+                    abLooping -> "A-B"
+                    abActive -> "Set B"
+                    else -> "A-B"
+                  },
+                  active = abActive,
+                  accent = c1,
+                  contentDescription = stringResource(id = R.string.ab_loop_title),
+                  testTag = "np_ab_loop_button",
+                  modifier = Modifier.weight(1f),
+                  onClick = onToggleAbLoopQuick
                 )
                 DockControlPill(
                   icon = Icons.Rounded.GraphicEq,
@@ -1114,8 +1213,8 @@ fun NowPlayingSheet(
         onAddToQueue = onAddToQueueSong?.let { cb -> { cb(song) } },
         onOpenOrbiCompanion = onOpenOrbiCompanion,
         onEditTrackInfo = onEditTrackInfo?.let { cb -> { cb(song) } },
-        onEditLyrics = if (developerModeEnabled) onOpenLyricsEditor else null,
-        isCustomLyrics = lyricsResult?.isCustom == true && developerModeEnabled,
+        onEditLyrics = onOpenLyricsEditor,
+        isCustomLyrics = lyricsResult?.isCustom == true,
         onDelete = onDeleteSong
       )
     }
@@ -1182,11 +1281,17 @@ fun NowPlayingSheet(
         sleepEndOfTrack = sleepEndOfTrack,
         sleepFadeOutEnabled = sleepFadeOutEnabled,
         playbackSpeed = playbackSpeed,
+        abLoopState = if (abLoopState.songId == song.id) abLoopState else com.example.viewmodel.AbLoopState(),
         onSetSleepMinutes = onSetSleepMinutes,
         onSetSleepEndOfTrack = onSetSleepEndOfTrack,
         onCancelSleep = onCancelSleep,
         onToggleSleepFadeOut = onToggleSleepFadeOut,
         onSetPlaybackSpeed = onSetPlaybackSpeed,
+        onSetAbLoopA = onSetAbLoopA,
+        onSetAbLoopB = onSetAbLoopB,
+        onNudgeAbLoopA = onNudgeAbLoopA,
+        onNudgeAbLoopB = onNudgeAbLoopB,
+        onClearAbLoop = onClearAbLoop,
         onDismiss = { showSleepSpeed = false }
       )
     }
@@ -1267,11 +1372,17 @@ private fun SleepAndSpeedStudioSheet(
   sleepEndOfTrack: Boolean,
   sleepFadeOutEnabled: Boolean,
   playbackSpeed: Float,
+  abLoopState: com.example.viewmodel.AbLoopState = com.example.viewmodel.AbLoopState(),
   onSetSleepMinutes: (Int) -> Unit,
   onSetSleepEndOfTrack: () -> Unit,
   onCancelSleep: () -> Unit,
   onToggleSleepFadeOut: (Boolean) -> Unit,
   onSetPlaybackSpeed: (Float) -> Unit,
+  onSetAbLoopA: () -> Unit = {},
+  onSetAbLoopB: () -> Unit = {},
+  onNudgeAbLoopA: (Long) -> Unit = {},
+  onNudgeAbLoopB: (Long) -> Unit = {},
+  onClearAbLoop: () -> Unit = {},
   onDismiss: () -> Unit
 ) {
   val surfaceColor = MaterialTheme.colorScheme.surface
@@ -1516,9 +1627,147 @@ private fun SleepAndSpeedStudioSheet(
             }
           }
         }
+
+        Spacer(modifier = Modifier.height(22.dp))
+
+        // ==================== A-B Loop & Vocal Practice Section ====================
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              text = stringResource(id = R.string.ab_loop_title),
+              style = MaterialTheme.typography.titleSmall.copy(
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold
+              ),
+              color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+              text = stringResource(id = R.string.ab_loop_subtitle),
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+          }
+          if (abLoopState.startMs != null) {
+            Surface(
+              shape = CircleShape,
+              color = accent.copy(alpha = 0.18f),
+              border = BorderStroke(1.dp, accent.copy(alpha = 0.55f))
+            ) {
+              val aStr = formatAbTimestamp(abLoopState.startMs)
+              val bStr = abLoopState.endMs?.let { formatAbTimestamp(it) } ?: "--:--"
+              Text(
+                text = "$aStr ⇄ $bStr",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = accent,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+              )
+            }
+          }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+          StudioOptionChip(
+            label = if (abLoopState.startMs != null) {
+              "A • ${formatAbTimestamp(abLoopState.startMs)}"
+            } else {
+              stringResource(id = R.string.ab_loop_set_a)
+            },
+            selected = abLoopState.startMs != null,
+            accent = accent,
+            isDark = isDark,
+            testTag = "ab_loop_set_a_button",
+            modifier = Modifier.weight(1f),
+            onClick = onSetAbLoopA
+          )
+          StudioOptionChip(
+            label = if (abLoopState.endMs != null) {
+              "B • ${formatAbTimestamp(abLoopState.endMs)}"
+            } else {
+              stringResource(id = R.string.ab_loop_set_b)
+            },
+            selected = abLoopState.isLooping,
+            accent = accent,
+            isDark = isDark,
+            testTag = "ab_loop_set_b_button",
+            modifier = Modifier.weight(1f),
+            onClick = onSetAbLoopB
+          )
+          StudioOptionChip(
+            label = stringResource(id = R.string.ab_loop_clear),
+            selected = false,
+            accent = Color(0xFFFB7185),
+            isDark = isDark,
+            testTag = "ab_loop_clear_button",
+            modifier = Modifier.weight(0.75f),
+            onClick = onClearAbLoop
+          )
+        }
+
+        if (abLoopState.startMs != null) {
+          Spacer(modifier = Modifier.height(8.dp))
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+          ) {
+            StudioOptionChip(
+              label = "A -0.5s",
+              selected = false,
+              accent = accent,
+              isDark = isDark,
+              testTag = "ab_loop_nudge_a_minus",
+              modifier = Modifier.weight(1f),
+              onClick = { onNudgeAbLoopA(-500L) }
+            )
+            StudioOptionChip(
+              label = "A +0.5s",
+              selected = false,
+              accent = accent,
+              isDark = isDark,
+              testTag = "ab_loop_nudge_a_plus",
+              modifier = Modifier.weight(1f),
+              onClick = { onNudgeAbLoopA(500L) }
+            )
+            if (abLoopState.endMs != null) {
+              StudioOptionChip(
+                label = "B -0.5s",
+                selected = false,
+                accent = accent,
+                isDark = isDark,
+                testTag = "ab_loop_nudge_b_minus",
+                modifier = Modifier.weight(1f),
+                onClick = { onNudgeAbLoopB(-500L) }
+              )
+              StudioOptionChip(
+                label = "B +0.5s",
+                selected = false,
+                accent = accent,
+                isDark = isDark,
+                testTag = "ab_loop_nudge_b_plus",
+                modifier = Modifier.weight(1f),
+                onClick = { onNudgeAbLoopB(500L) }
+              )
+            }
+          }
+        }
       }
     }
   }
+}
+
+private fun formatAbTimestamp(ms: Long): String {
+  val totalSec = (ms / 1000L).coerceAtLeast(0L)
+  val mins = totalSec / 60L
+  val secs = totalSec % 60L
+  return String.format("%d:%02d", mins, secs)
 }
 
 @Composable

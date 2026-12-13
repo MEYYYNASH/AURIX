@@ -84,8 +84,8 @@ fun AurixPcDesktopStudioShell(
   lyricOffsetMs: Long,
   ambientColors: Pair<Color, Color>?,
   darkTheme: Boolean,
-  @Suppress("UNUSED_PARAMETER") glassThemeId: String,
-  @Suppress("UNUSED_PARAMETER") glassBlurPx: Float,
+  glassThemeId: String,
+  glassBlurPx: Float,
   reducedMotion: Boolean,
   queue: List<Song> = emptyList(),
   recommendedSongs: List<Song> = emptyList(),
@@ -109,9 +109,25 @@ fun AurixPcDesktopStudioShell(
   modifier: Modifier = Modifier
 ) {
   val accent = MaterialTheme.colorScheme.primary
-  val panelBg = if (darkTheme) Color(0xFF101622).copy(alpha = 0.94f) else Color.White.copy(alpha = 0.95f)
-  val cardBg = if (darkTheme) Color(0xFF182030).copy(alpha = 0.90f) else Color(0xFFF3F6FB)
-  val borderColor = if (darkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.08f)
+  val liquidGlass = com.example.ui.glass.LocalAurixLiquidGlass.current
+  val effectiveBlurFactor = ((glassBlurPx.coerceIn(0f, 40f) + liquidGlass.blurRadiusDp) * 0.5f / 40f).coerceIn(0f, 1f)
+  val glassAlphaBoost = (liquidGlass.surfaceOpacity * 0.35f).coerceIn(0f, 0.28f)
+  val tintWarmth = if (glassThemeId.equals("oled", ignoreCase = true)) 0xFF07080F else 0xFF101622
+  val panelBg = if (darkTheme) {
+    Color(tintWarmth).copy(alpha = (0.72f + glassAlphaBoost - effectiveBlurFactor * 0.08f).coerceIn(0.66f, 0.96f))
+  } else {
+    Color.White.copy(alpha = (0.82f + glassAlphaBoost * 0.5f).coerceIn(0.78f, 0.97f))
+  }
+  val cardBg = if (darkTheme) {
+    Color(0xFF182030).copy(alpha = (0.64f + glassAlphaBoost).coerceIn(0.58f, 0.94f))
+  } else {
+    Color(0xFFF3F6FB).copy(alpha = (0.85f + glassAlphaBoost * 0.4f).coerceIn(0.80f, 0.96f))
+  }
+  val borderColor = if (darkTheme) {
+    Color.White.copy(alpha = (0.10f + effectiveBlurFactor * 0.12f).coerceIn(0.08f, 0.24f))
+  } else {
+    Color.Black.copy(alpha = 0.09f)
+  }
   val primaryText = MaterialTheme.colorScheme.onSurface
   val secondaryText = MaterialTheme.colorScheme.onSurfaceVariant
 

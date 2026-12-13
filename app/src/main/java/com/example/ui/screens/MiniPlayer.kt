@@ -93,6 +93,7 @@ fun MiniPlayer(
   hasLyrics: Boolean = false,
   audioOutputInfo: com.example.playback.AudioOutputRouteInfo = com.example.playback.AudioOutputRouteInfo(),
   blurDp: Dp = 28.dp,
+  glassOpacity: Float = 0.30f,
   hazeStateOverride: HazeState? = null,
   onCheckLyrics: ((Song) -> Unit)? = null,
   onPlayPauseClick: () -> Unit,
@@ -121,15 +122,27 @@ fun MiniPlayer(
 
   val accentColor = MaterialTheme.colorScheme.primary
   val effectiveHazeState = hazeStateOverride ?: LocalAurixHazeState.current
-  val supportsHazeBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && effectiveHazeState != null
   val effectiveBlurDp = remember(blurDp, reducedMotion) {
-    if (reducedMotion) blurDp.coerceAtMost(10.dp) else blurDp.coerceIn(14.dp, 36.dp)
+    val clamped = blurDp.coerceIn(0.dp, 40.dp)
+    if (reducedMotion) clamped.coerceAtMost(10.dp) else clamped
   }
+  val supportsHazeBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+    effectiveHazeState != null &&
+    effectiveBlurDp > 0.5.dp
+  val clampedOpacity = glassOpacity.coerceIn(0.05f, 0.80f)
 
-  // Unified iOS 26 Liquid Glass material matching AurixCleanDock (airy real-time blur + 18%-to-5% crystal sheen)
+  // Unified iOS 26 Liquid Glass material matching AurixCleanDock (live blur + dynamic surface opacity)
   val baseGlassColor = if (darkTheme) Color(0xFF0E0D18) else Color(0xFFFFFFFF)
-  val hazeTintColor = if (darkTheme) baseGlassColor.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.44f)
-  val fallbackSurfaceColor = if (darkTheme) baseGlassColor.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.86f)
+  val hazeTintColor = if (darkTheme) {
+    baseGlassColor.copy(alpha = (clampedOpacity * 0.66f).coerceIn(0.03f, 0.78f))
+  } else {
+    Color.White.copy(alpha = (0.18f + clampedOpacity * 0.80f).coerceIn(0.20f, 0.90f))
+  }
+  val fallbackSurfaceColor = if (darkTheme) {
+    baseGlassColor.copy(alpha = (0.30f + clampedOpacity * 0.84f).coerceIn(0.26f, 0.94f))
+  } else {
+    Color.White.copy(alpha = (0.44f + clampedOpacity * 0.68f).coerceIn(0.40f, 0.96f))
+  }
   val primaryTextColor = if (darkTheme) Color.White else Color(0xFF0F172A)
   val secondaryTextColor = if (darkTheme) Color.White.copy(alpha = 0.68f) else Color(0xFF334155)
   val buttonBgColor = if (darkTheme) Color.White.copy(alpha = 0.94f) else MaterialTheme.colorScheme.primary
@@ -203,21 +216,22 @@ fun MiniPlayer(
     )
   }
 
-  val liquidGlassSheenBrush = remember(darkTheme) {
+  val liquidGlassSheenBrush = remember(darkTheme, clampedOpacity) {
+    val opacityScale = (clampedOpacity / 0.30f).coerceIn(0.25f, 2.2f)
     if (darkTheme) {
       Brush.verticalGradient(
         colorStops = arrayOf(
-          0.0f to Color.White.copy(alpha = 0.18f),
-          0.44f to Color.White.copy(alpha = 0.08f),
-          1.0f to Color.White.copy(alpha = 0.05f)
+          0.0f to Color.White.copy(alpha = (0.18f * opacityScale).coerceIn(0.04f, 0.38f)),
+          0.44f to Color.White.copy(alpha = (0.08f * opacityScale).coerceIn(0.02f, 0.22f)),
+          1.0f to Color.White.copy(alpha = (0.05f * opacityScale).coerceIn(0.01f, 0.16f))
         )
       )
     } else {
       Brush.verticalGradient(
         colorStops = arrayOf(
-          0.0f to Color.White.copy(alpha = 0.70f),
-          0.52f to Color.White.copy(alpha = 0.44f),
-          1.0f to Color.White.copy(alpha = 0.36f)
+          0.0f to Color.White.copy(alpha = (0.44f + clampedOpacity * 0.62f).coerceIn(0.36f, 0.94f)),
+          0.52f to Color.White.copy(alpha = (0.26f + clampedOpacity * 0.56f).coerceIn(0.24f, 0.86f)),
+          1.0f to Color.White.copy(alpha = (0.20f + clampedOpacity * 0.50f).coerceIn(0.20f, 0.82f))
         )
       )
     }

@@ -1,6 +1,9 @@
 package com.example.ui.screens
 
 import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -71,6 +74,10 @@ import com.example.ui.glass.LocalAurixHazeState
 import com.example.ui.glass.SegOption
 import com.example.ui.glass.aurixGlassHazeStyle
 import com.example.ui.theme.*
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.haze
 import dev.chrisbanes.haze.hazeChild
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -156,7 +163,6 @@ fun SettingsScreen(
   widgetStyle: com.example.widget.WidgetStyle = com.example.widget.WidgetStyle.GLASS,
   @Suppress("UNUSED_PARAMETER")
   onSelectWidgetStyle: (com.example.widget.WidgetStyle) -> Unit = {},
-  @Suppress("UNUSED_PARAMETER")
   onOpenWidgetCustomizer: () -> Unit = {},
   nowPlayingWidgetStyle: com.example.widget.NowPlayingWidgetStyle = com.example.widget.NowPlayingWidgetStyle.AURA,
   widgetMatchSystemTheme: Boolean = false,
@@ -182,9 +188,32 @@ fun SettingsScreen(
   albumDynamicPalette: com.example.ui.theme.AlbumDynamicPalette? = null,
   playerSkinId: String = AurixPlayerSkin.CLASSIC.id,
   onSelectPlayerSkin: (String) -> Unit = {},
-  onApplyPlayerTheme: ((AurixPlayerSkin) -> Unit)? = null
+  onApplyPlayerTheme: ((AurixPlayerSkin) -> Unit)? = null,
+  glassBlurRadiusDp: Float = com.example.data.PreferencesManager.DEFAULT_GLASS_BLUR_DP,
+  glassSurfaceOpacity: Float = com.example.data.PreferencesManager.DEFAULT_GLASS_SURFACE_OPACITY,
+  onGlassBlurRadiusChanged: (Float) -> Unit = {},
+  onGlassSurfaceOpacityChanged: (Float) -> Unit = {},
+  onResetLiquidGlass: () -> Unit = {},
+  performanceMode: Boolean = false,
+  onPerformanceModeChanged: (Boolean) -> Unit = {},
+  onOpenStudioHub: () -> Unit = {},
+  backupBusy: Boolean = false,
+  backupStatusMessage: String? = null,
+  onExportBackupUri: (Uri) -> Unit = {},
+  onImportBackupUri: (Uri) -> Unit = {}
 ) {
   val context = LocalContext.current
+  val exportBackupLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.CreateDocument("application/json")
+  ) { uri ->
+    if (uri != null) onExportBackupUri(uri)
+  }
+  val importBackupLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.OpenDocument()
+  ) { uri ->
+    if (uri != null) onImportBackupUri(uri)
+  }
+  var showAdvancedBackdropSliders by remember { mutableStateOf(false) }
   LaunchedEffect(Unit) {
     onStartUpdateLogoIntro()
   }
@@ -220,7 +249,7 @@ fun SettingsScreen(
     return tokens.all { hay.contains(it) }
   }
   val showUpdateSection = matchesSection("update release version apk github download check កំណែ ទាញយក ថ្មី")
-  val showThemeSection = matchesSection("theme dark light amoled accent color dynamic material you album art icon orbi appearance ពណ៌ រចនាប័ទ្ម រូបតំណាង")
+  val showThemeSection = matchesSection("theme dark light amoled accent color dynamic material you album art icon orbi appearance liquid glass blur opacity frosted dock card navigation ពណ៌ រចនាប័ទ្ម រូបតំណាង កញ្ចក់ ព្រិល")
   val showAudioSection = matchesSection("audio pro eq equalizer bluetooth headphones speaker loudness normalization bass boost virtualizer crossfade dj visualizer navigation bar dynamic background blur dim glass motion youtube clean hidden blocked playback សំឡេង តុល្យភាព ប៊្លូធូស លំនឹង")
   val showLyricsSection = matchesSection("lyrics animation khmer font dangrek kantumruy koulen noto sync ទំនុកច្រៀង អក្សរ ខ្មែរ")
   val showWidgetsSection = matchesSection("widget home screen glass style now playing cover mini វិដ្ជិត")
@@ -773,6 +802,489 @@ fun SettingsScreen(
         }
       }
     }
+
+    // Liquid Glass & Backdrop Blur Controls Card (applies live across all floating cards, mini-player & nav dock)
+    item {
+      val clampedBlur = glassBlurRadiusDp.coerceIn(0f, 40f)
+      val clampedOpacity = glassSurfaceOpacity.coerceIn(0.05f, 0.80f)
+      val isDefaultLiquidGlass = remember(clampedBlur, clampedOpacity) {
+        kotlin.math.abs(clampedBlur - com.example.data.PreferencesManager.DEFAULT_GLASS_BLUR_DP) < 0.5f &&
+          kotlin.math.abs(clampedOpacity - com.example.data.PreferencesManager.DEFAULT_GLASS_SURFACE_OPACITY) < 0.008f
+      }
+      val previewHazeState = remember { HazeState() }
+      val effectivePreviewBlur = if (reducedMotion) clampedBlur.coerceAtMost(10f) else clampedBlur
+      val canBlurPreview = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S && effectivePreviewBlur > 0.5f
+      val previewBaseGlass = if (darkTheme) Color(0xFF0E0D18) else Color.White
+      val previewHazeStyle = remember(previewBaseGlass, effectivePreviewBlur, clampedOpacity, darkTheme) {
+        HazeStyle(
+          backgroundColor = previewBaseGlass.copy(alpha = 0.16f),
+          tint = HazeTint(
+            if (darkTheme) {
+              previewBaseGlass.copy(alpha = (clampedOpacity * 0.62f).coerceIn(0.03f, 0.78f))
+            } else {
+              Color.White.copy(alpha = (0.16f + clampedOpacity * 0.80f).coerceIn(0.18f, 0.90f))
+            }
+          ),
+          blurRadius = effectivePreviewBlur.dp,
+          noiseFactor = 0f
+        )
+      }
+
+      GlassCard(darkTheme = darkTheme, cornerRadius = 24.dp, modifier = Modifier.fillMaxWidth()) {
+        Column(
+          modifier = Modifier.padding(18.dp),
+          verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Column(
+              modifier = Modifier.weight(1f),
+              verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.BlurOn,
+                  contentDescription = null,
+                  tint = MaterialTheme.colorScheme.primary,
+                  modifier = Modifier.size(18.dp)
+                )
+                Text(
+                  text = stringResource(id = R.string.settings_liquid_glass_title),
+                  style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                  color = MaterialTheme.colorScheme.onSurface
+                )
+              }
+              Text(
+                text = stringResource(id = R.string.settings_liquid_glass_subtitle),
+                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 17.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+              )
+            }
+
+            if (!isDefaultLiquidGlass) {
+              Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                modifier = Modifier
+                  .padding(start = 10.dp)
+                  .clip(RoundedCornerShape(999.dp))
+                  .clickable { onResetLiquidGlass() }
+                  .testTag("settings_glass_reset_button")
+              ) {
+                Row(
+                  modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                  Icon(
+                    imageVector = Icons.Rounded.RestartAlt,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(14.dp)
+                  )
+                  Text(
+                    text = stringResource(id = R.string.settings_liquid_glass_reset),
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.primary
+                  )
+                }
+              }
+            }
+          }
+
+          // Live Optical Liquid Glass Preview Strip
+          Box(
+            modifier = Modifier
+              .fillMaxWidth()
+              .height(74.dp)
+              .clip(RoundedCornerShape(18.dp))
+              .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
+                shape = RoundedCornerShape(18.dp)
+              ),
+            contentAlignment = Alignment.Center
+          ) {
+            Box(
+              modifier = Modifier
+                .matchParentSize()
+                .haze(state = previewHazeState)
+                .background(
+                  Brush.linearGradient(
+                    colors = if (darkTheme) {
+                      listOf(Color(0xFF07060D), Color(0xFF1A1138), Color(0xFF092434))
+                    } else {
+                      listOf(Color(0xFFE0E7FF), Color(0xFFF3E8FF), Color(0xFFCFFAFE))
+                    }
+                  )
+                )
+            ) {
+              Box(
+                modifier = Modifier
+                  .size(64.dp)
+                  .align(Alignment.CenterStart)
+                  .padding(start = 14.dp)
+                  .clip(CircleShape)
+                  .background(Color(0xFF8B5CF6).copy(alpha = 0.85f))
+              )
+              Box(
+                modifier = Modifier
+                  .size(56.dp)
+                  .align(Alignment.CenterEnd)
+                  .padding(end = 18.dp)
+                  .clip(CircleShape)
+                  .background(Color(0xFF22D3EE).copy(alpha = 0.85f))
+              )
+              Box(
+                modifier = Modifier
+                  .size(44.dp)
+                  .align(Alignment.TopCenter)
+                  .padding(top = 6.dp)
+                  .clip(CircleShape)
+                  .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.75f))
+              )
+            }
+
+            // Floating Liquid Glass Pill Preview directly responding to both sliders
+            val previewSheen = remember(darkTheme, clampedOpacity) {
+              val opacityScale = (clampedOpacity / 0.30f).coerceIn(0.25f, 2.2f)
+              if (darkTheme) {
+                Brush.verticalGradient(
+                  listOf(
+                    Color.White.copy(alpha = (0.18f * opacityScale).coerceIn(0.04f, 0.38f)),
+                    Color.White.copy(alpha = (0.05f * opacityScale).coerceIn(0.01f, 0.16f))
+                  )
+                )
+              } else {
+                Brush.verticalGradient(
+                  listOf(
+                    Color.White.copy(alpha = (0.42f + clampedOpacity * 0.65f).coerceIn(0.35f, 0.94f)),
+                    Color.White.copy(alpha = (0.20f + clampedOpacity * 0.50f).coerceIn(0.18f, 0.84f))
+                  )
+                )
+              }
+            }
+            Row(
+              modifier = Modifier
+                .padding(horizontal = 16.dp)
+                .fillMaxWidth()
+                .height(44.dp)
+                .clip(CircleShape)
+                .then(
+                  if (canBlurPreview) {
+                    Modifier.hazeChild(state = previewHazeState, style = previewHazeStyle)
+                  } else {
+                    Modifier.background(
+                      previewBaseGlass.copy(
+                        alpha = if (darkTheme) {
+                          (0.24f + clampedOpacity * 0.82f).coerceIn(0.18f, 0.92f)
+                        } else {
+                          (0.42f + clampedOpacity * 0.65f).coerceIn(0.36f, 0.95f)
+                        }
+                      )
+                    )
+                  }
+                )
+                .background(previewSheen)
+                .border(
+                  width = 1.dp,
+                  brush = Brush.verticalGradient(
+                    listOf(
+                      Color.White.copy(alpha = if (darkTheme) 0.44f else 0.90f),
+                      Color.White.copy(alpha = if (darkTheme) 0.16f else 0.25f)
+                    )
+                  ),
+                  shape = CircleShape
+                )
+                .padding(horizontal = 14.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+              Text(
+                text = stringResource(id = R.string.settings_liquid_glass_preview_label),
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = if (darkTheme) Color.White else Color(0xFF0F172A),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+              )
+              Text(
+                text = "${clampedBlur.roundToInt()}dp · ${(clampedOpacity * 100f).roundToInt()}%",
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.primary
+              )
+            }
+          }
+
+          // Slider 1: Backdrop Blur Radius (0dp - 40dp)
+          Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              Text(
+                text = stringResource(id = R.string.settings_liquid_glass_blur_label),
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface
+              )
+              Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+              ) {
+                Text(
+                  text = "${clampedBlur.roundToInt()} dp",
+                  style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                  color = MaterialTheme.colorScheme.primary,
+                  modifier = Modifier
+                    .padding(horizontal = 9.dp, vertical = 3.dp)
+                    .testTag("settings_glass_blur_value")
+                )
+              }
+            }
+            Slider(
+              value = clampedBlur,
+              onValueChange = { onGlassBlurRadiusChanged(it) },
+              enabled = !performanceMode,
+              valueRange = 0f..40f,
+              modifier = Modifier
+                .fillMaxWidth()
+                .height(34.dp)
+                .testTag("settings_glass_blur_slider")
+            )
+          }
+
+          // Slider 2: Glass Surface Opacity (5% - 80%)
+          Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              Text(
+                text = stringResource(id = R.string.settings_liquid_glass_opacity_label),
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface
+              )
+              Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+              ) {
+                Text(
+                  text = "${(clampedOpacity * 100f).roundToInt()}%",
+                  style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                  color = MaterialTheme.colorScheme.primary,
+                  modifier = Modifier
+                    .padding(horizontal = 9.dp, vertical = 3.dp)
+                    .testTag("settings_glass_opacity_value")
+                )
+              }
+            }
+            Slider(
+              value = clampedOpacity,
+              onValueChange = { onGlassSurfaceOpacityChanged(it) },
+              valueRange = 0.05f..0.80f,
+              modifier = Modifier
+                .fillMaxWidth()
+                .height(34.dp)
+                .testTag("settings_glass_opacity_slider")
+            )
+          }
+
+          HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+
+          // One-Tap Performance Mode Toggle
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .clickable { onPerformanceModeChanged(!performanceMode) }
+              .padding(vertical = 2.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Column(
+              modifier = Modifier.weight(1f),
+              verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.Bolt,
+                  contentDescription = null,
+                  tint = if (performanceMode) Color(0xFF22D3EE) else MaterialTheme.colorScheme.primary,
+                  modifier = Modifier.size(17.dp)
+                )
+                Text(
+                  text = stringResource(id = R.string.settings_performance_mode_title),
+                  style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                  color = MaterialTheme.colorScheme.onSurface
+                )
+              }
+              Text(
+                text = stringResource(id = R.string.settings_performance_mode_desc),
+                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 17.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+              )
+            }
+            Switch(
+              checked = performanceMode,
+              onCheckedChange = onPerformanceModeChanged,
+              modifier = Modifier.testTag("settings_performance_mode_toggle")
+            )
+          }
+        }
+      }
+    }
+
+    // AURIX Studio Hub, Widget Studio & .aurix Backup Card
+    item {
+      GlassCard(darkTheme = darkTheme, cornerRadius = 24.dp, modifier = Modifier.fillMaxWidth()) {
+        Column(
+          modifier = Modifier.padding(18.dp),
+          verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.AutoAwesome,
+              contentDescription = null,
+              tint = Color(0xFF8B5CF6),
+              modifier = Modifier.size(18.dp)
+            )
+            Text(
+              text = stringResource(id = R.string.settings_studio_and_backup_title),
+              style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+              color = MaterialTheme.colorScheme.onSurface
+            )
+          }
+
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+          ) {
+            FilledTonalButton(
+              onClick = onOpenStudioHub,
+              shape = RoundedCornerShape(16.dp),
+              modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("settings_open_studio_hub_button")
+            ) {
+              Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(17.dp))
+              Spacer(modifier = Modifier.width(6.dp))
+              Text(
+                text = stringResource(id = R.string.studio_short_label),
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+              )
+            }
+            FilledTonalButton(
+              onClick = onOpenWidgetCustomizer,
+              shape = RoundedCornerShape(16.dp),
+              modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("settings_open_widget_studio_button")
+            ) {
+              Icon(Icons.Rounded.Widgets, contentDescription = null, modifier = Modifier.size(17.dp))
+              Spacer(modifier = Modifier.width(6.dp))
+              Text(
+                text = stringResource(id = R.string.studio_tile_widgets_title),
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+              )
+            }
+          }
+
+          HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+
+          Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+              text = stringResource(id = R.string.settings_backup_title),
+              style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+              color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+              text = stringResource(id = R.string.settings_backup_desc),
+              style = MaterialTheme.typography.bodySmall.copy(lineHeight = 17.sp),
+              color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+          }
+
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+          ) {
+            Button(
+              onClick = {
+                val stamp = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
+                  .format(java.util.Date())
+                exportBackupLauncher.launch("aurix_backup_$stamp.aurix")
+              },
+              enabled = !backupBusy,
+              shape = RoundedCornerShape(16.dp),
+              modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("settings_export_backup_button")
+            ) {
+              Icon(Icons.Rounded.FileUpload, contentDescription = null, modifier = Modifier.size(17.dp))
+              Spacer(modifier = Modifier.width(6.dp))
+              Text(
+                text = stringResource(id = R.string.settings_backup_export_btn),
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+              )
+            }
+            OutlinedButton(
+              onClick = { importBackupLauncher.launch(arrayOf("*/*")) },
+              enabled = !backupBusy,
+              shape = RoundedCornerShape(16.dp),
+              modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("settings_import_backup_button")
+            ) {
+              Icon(Icons.Rounded.FileDownload, contentDescription = null, modifier = Modifier.size(17.dp))
+              Spacer(modifier = Modifier.width(6.dp))
+              Text(
+                text = stringResource(id = R.string.settings_backup_import_btn),
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+              )
+            }
+          }
+
+          if (!backupStatusMessage.isNullOrBlank()) {
+            Surface(
+              shape = RoundedCornerShape(12.dp),
+              color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+              modifier = Modifier.fillMaxWidth()
+            ) {
+              Text(
+                text = backupStatusMessage,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+              )
+            }
+          }
+        }
+      }
+    }
     }
 
     // Now Playing Preferences Glass Card
@@ -841,186 +1353,203 @@ fun SettingsScreen(
           val canResetGlow = !isAtDefaultGlow
           val contentAlpha = if (dynamicBg) 1f else 0.45f
 
-          Column(
+          Row(
             modifier = Modifier
               .fillMaxWidth()
-              .padding(start = 18.dp, end = 18.dp, bottom = 14.dp)
-              .clip(RoundedCornerShape(18.dp))
-              .background(
-                if (darkTheme) Color.White.copy(alpha = 0.05f)
-                else Color(0xFF0F172A).copy(alpha = 0.04f)
-              )
-              .border(
-                1.dp,
-                if (darkTheme) Color.White.copy(alpha = 0.10f)
-                else Color(0xFF0F172A).copy(alpha = 0.08f),
-                RoundedCornerShape(18.dp)
-              )
-              .padding(horizontal = 14.dp, vertical = 12.dp)
-              .testTag("dynamic_bg_customize_section"),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+              .clickable { showAdvancedBackdropSliders = !showAdvancedBackdropSliders }
+              .padding(horizontal = 18.dp, vertical = 10.dp)
+              .testTag("dynamic_bg_advanced_toggle"),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
           ) {
             Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+              modifier = Modifier.weight(1f)
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.Tune,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary.copy(alpha = contentAlpha),
+                modifier = Modifier.size(16.dp)
+              )
+              Text(
+                text = stringResource(id = R.string.settings_dynamic_bg_customize_title),
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+              )
+            }
+            Icon(
+              imageVector = if (showAdvancedBackdropSliders) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+          }
+
+          AnimatedVisibility(visible = showAdvancedBackdropSliders) {
+            Column(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 18.dp, end = 18.dp, bottom = 14.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(
+                  if (darkTheme) Color.White.copy(alpha = 0.05f)
+                  else Color(0xFF0F172A).copy(alpha = 0.04f)
+                )
+                .border(
+                  1.dp,
+                  if (darkTheme) Color.White.copy(alpha = 0.10f)
+                  else Color(0xFF0F172A).copy(alpha = 0.08f),
+                  RoundedCornerShape(18.dp)
+                )
+                .padding(horizontal = 14.dp, vertical = 12.dp)
+                .testTag("dynamic_bg_customize_section"),
+              verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
               Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
               ) {
-                Icon(
-                  imageVector = Icons.Rounded.Tune,
-                  contentDescription = null,
-                  tint = MaterialTheme.colorScheme.primary.copy(alpha = contentAlpha),
-                  modifier = Modifier.size(16.dp)
-                )
-                Text(
-                  text = stringResource(id = R.string.settings_dynamic_bg_customize_title),
-                  style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                  color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha),
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis
-                )
+                Surface(
+                  onClick = {
+                    if (canResetGlow) {
+                      showResetDynamicBgConfirmDialog = true
+                    }
+                  },
+                  enabled = canResetGlow,
+                  shape = CircleShape,
+                  color = if (canResetGlow) {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                  } else {
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
+                  },
+                  modifier = Modifier
+                    .defaultMinSize(minHeight = 36.dp)
+                    .testTag("dynamic_bg_reset_button")
+                ) {
+                  val resetTint = if (canResetGlow) {
+                    MaterialTheme.colorScheme.primary
+                  } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                  }
+                  Row(
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                  ) {
+                    Icon(
+                      imageVector = Icons.Rounded.RestartAlt,
+                      contentDescription = null,
+                      tint = resetTint,
+                      modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                      text = stringResource(id = R.string.settings_dynamic_bg_reset_button),
+                      style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                      color = resetTint
+                    )
+                  }
+                }
               }
 
-              Surface(
-                onClick = {
-                  if (canResetGlow) {
-                    showResetDynamicBgConfirmDialog = true
-                  }
-                },
-                enabled = canResetGlow,
-                shape = CircleShape,
-                color = if (canResetGlow) {
-                  MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                } else {
-                  MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
-                },
-                modifier = Modifier
-                  .defaultMinSize(minHeight = 36.dp)
-                  .testTag("dynamic_bg_reset_button")
-              ) {
-                val resetTint = if (canResetGlow) {
-                  MaterialTheme.colorScheme.primary
-                } else {
-                  MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-                }
+              // 1. Dim Level Slider (0-90%, default 40%)
+              Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(
-                  modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(4.dp)
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically
                 ) {
-                  Icon(
-                    imageVector = Icons.Rounded.RestartAlt,
-                    contentDescription = null,
-                    tint = resetTint,
-                    modifier = Modifier.size(15.dp)
+                  Text(
+                    text = stringResource(id = R.string.settings_dynamic_bg_dim_label),
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha)
                   )
                   Text(
-                    text = stringResource(id = R.string.settings_dynamic_bg_reset_button),
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    color = resetTint
+                    text = "${(dynamicBgDim * 100f).roundToInt()}%",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = contentAlpha),
+                    modifier = Modifier.testTag("dynamic_bg_dim_value")
                   )
                 }
+                Slider(
+                  value = dynamicBgDim.coerceIn(0.00f, 0.90f),
+                  onValueChange = { onDynamicBgDimChanged(it) },
+                  onValueChangeFinished = onDynamicBgSliderReleased,
+                  enabled = dynamicBg,
+                  valueRange = 0.00f..0.90f,
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .height(32.dp)
+                    .testTag("dynamic_bg_dim_slider")
+                )
               }
-            }
 
-            // 1. Dim Level Slider (0-90%, default 40%)
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-              ) {
-                Text(
-                  text = stringResource(id = R.string.settings_dynamic_bg_dim_label),
-                  style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                  color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha)
-                )
-                Text(
-                  text = "${(dynamicBgDim * 100f).roundToInt()}%",
-                  style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                  color = MaterialTheme.colorScheme.primary.copy(alpha = contentAlpha),
-                  modifier = Modifier.testTag("dynamic_bg_dim_value")
+              // 2. Backdrop Frosted Tint Slider (0-100%, default 50%)
+              Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically
+                ) {
+                  Text(
+                    text = stringResource(id = R.string.settings_dynamic_bg_glass_label),
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha)
+                  )
+                  Text(
+                    text = "${(dynamicBgGlass * 100f).roundToInt()}%",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = contentAlpha),
+                    modifier = Modifier.testTag("dynamic_bg_glass_value")
+                  )
+                }
+                Slider(
+                  value = dynamicBgGlass.coerceIn(0.00f, 1.00f),
+                  onValueChange = { onDynamicBgGlassChanged(it) },
+                  onValueChangeFinished = onDynamicBgSliderReleased,
+                  enabled = dynamicBg,
+                  valueRange = 0.00f..1.00f,
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .height(32.dp)
+                    .testTag("dynamic_bg_glass_slider")
                 )
               }
-              Slider(
-                value = dynamicBgDim.coerceIn(0.00f, 0.90f),
-                onValueChange = { onDynamicBgDimChanged(it) },
-                onValueChangeFinished = onDynamicBgSliderReleased,
-                enabled = dynamicBg,
-                valueRange = 0.00f..0.90f,
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .height(32.dp)
-                  .testTag("dynamic_bg_dim_slider")
-              )
-            }
 
-            // 2. Glass Level Slider (0-100%, default 50%)
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-              ) {
-                Text(
-                  text = stringResource(id = R.string.settings_dynamic_bg_glass_label),
-                  style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                  color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha)
-                )
-                Text(
-                  text = "${(dynamicBgGlass * 100f).roundToInt()}%",
-                  style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                  color = MaterialTheme.colorScheme.primary.copy(alpha = contentAlpha),
-                  modifier = Modifier.testTag("dynamic_bg_glass_value")
-                )
-              }
-              Slider(
-                value = dynamicBgGlass.coerceIn(0.00f, 1.00f),
-                onValueChange = { onDynamicBgGlassChanged(it) },
-                onValueChangeFinished = onDynamicBgSliderReleased,
-                enabled = dynamicBg,
-                valueRange = 0.00f..1.00f,
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .height(32.dp)
-                  .testTag("dynamic_bg_glass_slider")
-              )
-            }
-
-            // 3. Blur Level Slider (0-100%, default 60%)
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-              ) {
-                Text(
-                  text = stringResource(id = R.string.settings_dynamic_bg_blur_label),
-                  style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                  color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha)
-                )
-                Text(
-                  text = "${dynamicBgBlur.roundToInt()}%",
-                  style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                  color = MaterialTheme.colorScheme.primary.copy(alpha = contentAlpha),
-                  modifier = Modifier.testTag("dynamic_bg_blur_value")
+              // 3. Artwork Softness Slider (0-100%, default 60%)
+              Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically
+                ) {
+                  Text(
+                    text = stringResource(id = R.string.settings_dynamic_bg_blur_label),
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha)
+                  )
+                  Text(
+                    text = "${dynamicBgBlur.roundToInt()}%",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = contentAlpha),
+                    modifier = Modifier.testTag("dynamic_bg_blur_value")
+                  )
+                }
+                Slider(
+                  value = dynamicBgBlur.coerceIn(0f, 100f),
+                  onValueChange = { onDynamicBgBlurChanged(it) },
+                  onValueChangeFinished = onDynamicBgSliderReleased,
+                  enabled = dynamicBg,
+                  valueRange = 0f..100f,
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .height(32.dp)
+                    .testTag("dynamic_bg_blur_slider")
                 )
               }
-              Slider(
-                value = dynamicBgBlur.coerceIn(0f, 100f),
-                onValueChange = { onDynamicBgBlurChanged(it) },
-                onValueChangeFinished = onDynamicBgSliderReleased,
-                enabled = dynamicBg,
-                valueRange = 0f..100f,
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .height(32.dp)
-                  .testTag("dynamic_bg_blur_slider")
-              )
             }
           }
 

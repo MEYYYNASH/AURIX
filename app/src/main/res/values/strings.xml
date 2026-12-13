@@ -1090,4 +1090,92 @@
     <string name="library_cleaner_clean_now">Clean Library Now (%1$d)</string>
     <string name="library_cleaner_all_clean">Your library is spotless — 0 duplicates or missing files</string>
     <string name="library_cleaner_done_toast">Cleaned %1$d duplicates &amp; %2$d missing files</string>
+
+    <!-- Liquid Glass & Blur Sliders -->
+    <string name="settings_liquid_glass_title">Liquid Glass &amp; Blur</string>
+    <string name="settings_liquid_glass_subtitle">Adjust backdrop blur &amp; glass opacity across all floating cards, mini-player &amp; dock</string>
+    <string name="settings_liquid_glass_blur_label">Backdrop blur radius</string>
+    <string name="settings_liquid_glass_opacity_label">Glass surface opacity</string>
+    <string name="settings_liquid_glass_reset">Reset</string>
+    <string name="settings_liquid_glass_preview_label">Live Floating Glass Preview</string>
+
+    <!-- Navigation Dock Hold Quick Actions -->
+    <string name="dock_quick_auto_mix">Auto Mix</string>
+    <string name="dock_quick_recap">Recap</string>
+    <string name="dock_quick_orbi">Orbi</string>
+    <string name="dock_quick_output">Output</string>
+    <string name="dock_quick_eq">Equalizer</string>
+    <string name="dock_quick_downloads">Downloads</string>
+    <string name="dock_quick_now_playing">Player</string>
+    <string name="dock_quick_widgets">Widgets</string>
+    <string name="dock_quick_desktop">Desktop</string>
+
+    <!-- AURIX Studio Hub -->
+    <string name="studio_hub_title">AURIX Studio</string>
+    <string name="studio_hub_subtitle">Lyrics sync, 9:16 lyric cards, cover art &amp; widgets in one place</string>
+    <string name="studio_short_label">Studio</string>
+    <string name="studio_active_track_label">ACTIVE TRACK</string>
+    <string name="studio_no_active_track_hint">Play any song to unlock Lyrics Sync &amp; 9:16 Lyric Cards</string>
+    <string name="studio_play_song_badge">Play song</string>
+    <string name="studio_tile_lyrics_title">Lyrics Sync</string>
+    <string name="studio_tile_lyrics_sub">Paste &amp; timestamp synced LRC lyrics</string>
+    <string name="studio_tile_lyrics_count">%1$d custom synced lyrics saved</string>
+    <string name="studio_tile_video_title">Lyric Cards</string>
+    <string name="studio_tile_video_sub">Export 9:16 story posters &amp; lyric clips</string>
+    <string name="studio_tile_cover_title">Cover Studio</string>
+    <string name="studio_tile_cover_sub">Design custom album cover artwork</string>
+    <string name="studio_tile_cover_count">Customize %1$d albums</string>
+    <string name="studio_tile_widgets_title">Widget Studio</string>
+    <string name="studio_tile_widgets_sub">Style home screen glass &amp; lyrics widgets</string>
+    <string name="studio_pill_recap">Recap</string>
+    <string name="studio_pill_insights">Insights</string>
+    <string name="studio_pill_eq">Equalizer</string>
+
+    <!-- Library Artists, Folders & Multi-Select -->
+    <string name="library_tab_artists">Artists</string>
+    <string name="library_tab_folders">Folders</string>
+    <string name="library_group_track_count">%1$d songs</string>
+    <string name="library_artists_empty_title">No artists yet</string>
+    <string name="library_artists_empty_sub">Add local audio files or favorite songs to browse by artist</string>
+    <string name="library_folders_empty_title">No folders yet</string>
+    <string name="library_folders_empty_sub">Imported local tracks and downloads will appear organized by folder</string>
+    <string name="library_multiselect_toggle_cd">Toggle multi-select mode</string>
+    <string name="library_multiselect_short">Select</string>
+    <string name="library_cleaner_short">Clean</string>
+    <string name="library_multiselect_count">%1$d selected</string>
+    <string name="library_multiselect_select_all">Select All</string>
+    <string name="library_multiselect_clear_all">Clear All</string>
+    <string name="library_batch_queue">Queue</string>
+    <string name="library_batch_like">Like</string>
+    <string name="library_batch_album">Album</string>
+    <string name="library_batch_remove">Remove</string>
+    <string name="library_batch_queued_toast">Added %1$d tracks to play next</string>
+    <string name="library_batch_pick_album_title">Add %1$d tracks to album</string>
+    <string name="play_all_label">Play all</string>
+    <string name="cancel_label">Cancel</string>
+    <string name="cd_navigate_back">Navigate back</string>
+    <string name="cd_favorite_song">Favorite song</string>
+    <string name="cd_more_options">More options</string>
+
+    <!-- A-B Loop & Vocal Practice -->
+    <string name="ab_loop_title">A–B Loop &amp; Vocal Practice</string>
+    <string name="ab_loop_subtitle">Repeat any verse or chorus to practice lyrics or vocals</string>
+    <string name="ab_loop_set_a">Set A</string>
+    <string name="ab_loop_set_b">Set B</string>
+    <string name="ab_loop_set_b_short">Set B</string>
+    <string name="ab_loop_clear">Clear</string>
+    <string name="ab_loop_pill_active">A–B Loop: %1$s ⇄ %2$s</string>
+    <string name="ab_loop_pill_point_a">Loop Start A: %1$s</string>
+
+    <!-- Performance Mode & .aurix Backup/Restore -->
+    <string name="settings_performance_mode_title">Performance Mode</string>
+    <string name="settings_performance_mode_desc">Reduces backdrop blur, ambient motion &amp; live visualizer for silky speed and longer battery</string>
+    <string name="settings_studio_and_backup_title">Studio &amp; Backup</string>
+    <string name="settings_backup_title">Local Backup &amp; Restore (.aurix)</string>
+    <string name="settings_backup_desc">Export or restore your favorites, albums, custom synced lyrics, and audio/glass settings as one file</string>
+    <string name="settings_backup_export_btn">Export .aurix</string>
+    <string name="settings_backup_import_btn">Restore</string>
+    <string name="backup_export_success">Backup saved (%1$d likes, %2$d albums, %3$d custom lyrics)</string>
+    <string name="backup_import_success">Restored %1$d likes, %2$d albums &amp; %3$d custom lyrics</string>
 </resources>
+

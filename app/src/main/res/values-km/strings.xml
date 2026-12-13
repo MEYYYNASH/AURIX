@@ -987,4 +987,92 @@
     <string name="library_cleaner_clean_now">សម្អាតបណ្ណាល័យឥឡូវនេះ (%1$d)</string>
     <string name="library_cleaner_all_clean">បណ្ណាល័យរបស់អ្នកស្អាតល្អ — គ្មានបទស្ទួន ឬឯកសារបាត់ទេ</string>
     <string name="library_cleaner_done_toast">បានសម្អាតបទស្ទួន %1$d និងឯកសារបាត់ %2$d</string>
+
+    <!-- Liquid Glass & Blur Sliders -->
+    <string name="settings_liquid_glass_title">កញ្ចក់ Liquid Glass និងកម្រិតព្រិល</string>
+    <string name="settings_liquid_glass_subtitle">កែសម្រួលកម្រិតព្រិលផ្ទៃខាងក្រោយ និងកម្រិតថ្លានៃកញ្ចក់សម្រាប់កាតអណ្តែត និងរបាររុករកទាំងអស់</string>
+    <string name="settings_liquid_glass_blur_label">កម្រិតព្រិលផ្ទៃខាងក្រោយ</string>
+    <string name="settings_liquid_glass_opacity_label">កម្រិតភាពស្រអាប់កញ្ចក់</string>
+    <string name="settings_liquid_glass_reset">កំណត់ដើម</string>
+    <string name="settings_liquid_glass_preview_label">មើលកញ្ចក់អណ្តែតផ្ទាល់</string>
+
+    <!-- Navigation Dock Hold Quick Actions -->
+    <string name="dock_quick_auto_mix">លាយស្វ័យប្រវត្តិ</string>
+    <string name="dock_quick_recap">សង្ខេប</string>
+    <string name="dock_quick_orbi">Orbi</string>
+    <string name="dock_quick_output">ឧបករណ៍សំឡេង</string>
+    <string name="dock_quick_eq">Equalizer</string>
+    <string name="dock_quick_downloads">ទាញយក</string>
+    <string name="dock_quick_now_playing">កំពុងចាក់</string>
+    <string name="dock_quick_widgets">វិដ្ជិត</string>
+    <string name="dock_quick_desktop">កុំព្យូទ័រ</string>
+
+    <!-- AURIX Studio Hub -->
+    <string name="studio_hub_title">ស្ទូឌីយោ AURIX</string>
+    <string name="studio_hub_subtitle">សមកាលកម្មទំនុកច្រៀង កាតវីដេអូ 9:16 ក្របអាល់ប៊ុម និងវិដ្ជិតក្នុងកន្លែងតែមួយ</string>
+    <string name="studio_short_label">ស្ទូឌីយោ</string>
+    <string name="studio_active_track_label">បទកំពុងចាក់</string>
+    <string name="studio_no_active_track_hint">ចាក់បទណាមួយ ដើម្បីប្រើស្ទូឌីយោទំនុកច្រៀង និងកាត 9:16</string>
+    <string name="studio_play_song_badge">ចាក់បទសិន</string>
+    <string name="studio_tile_lyrics_title">សមកាលកម្មទំនុក</string>
+    <string name="studio_tile_lyrics_sub">បិទភ្ជាប់ និងកំណត់ម៉ោងទំនុកច្រៀង LRC</string>
+    <string name="studio_tile_lyrics_count">បានរក្សាទុកទំនុកផ្ទាល់ខ្លួន %1$d</string>
+    <string name="studio_tile_video_title">កាតទំនុកច្រៀង</string>
+    <string name="studio_tile_video_sub">នាំចេញរូបភាព និងវីដេអូ 9:16</string>
+    <string name="studio_tile_cover_title">រចនាក្របអាល់ប៊ុម</string>
+    <string name="studio_tile_cover_sub">បង្កើតក្របអាល់ប៊ុមផ្ទាល់ខ្លួន</string>
+    <string name="studio_tile_cover_count">កែសម្រួលអាល់ប៊ុម %1$d</string>
+    <string name="studio_tile_widgets_title">ស្ទូឌីយោវិដ្ជិត</string>
+    <string name="studio_tile_widgets_sub">រចនាវិដ្ជិតកញ្ចក់ និងទំនុកច្រៀងលើអេក្រង់ដើម</string>
+    <string name="studio_pill_recap">សង្ខេបប្រចាំខែ</string>
+    <string name="studio_pill_insights">ស្ថិតិ</string>
+    <string name="studio_pill_eq">Equalizer</string>
+
+    <!-- Library Artists, Folders & Multi-Select -->
+    <string name="library_tab_artists">សិល្បករ</string>
+    <string name="library_tab_folders">ថតឯកសារ</string>
+    <string name="library_group_track_count">%1$d បទ</string>
+    <string name="library_artists_empty_title">មិនទាន់មានសិល្បករទេ</string>
+    <string name="library_artists_empty_sub">បន្ថែមបទចម្រៀង ឬបទដែលចូលចិត្ត ដើម្បីមើលតាមសិល្បករ</string>
+    <string name="library_folders_empty_title">មិនទាន់មានថតឯកសារទេ</string>
+    <string name="library_folders_empty_sub">ឯកសារបទចម្រៀងក្នុងឧបករណ៍ នឹងបង្ហាញតាមថតនៅទីនេះ</string>
+    <string name="library_multiselect_toggle_cd">បើក/បិទការជ្រើសរើសច្រើន</string>
+    <string name="library_multiselect_short">ជ្រើសរើស</string>
+    <string name="library_cleaner_short">សម្អាត</string>
+    <string name="library_multiselect_count">បានជ្រើស %1$d បទ</string>
+    <string name="library_multiselect_select_all">ជ្រើសទាំងអស់</string>
+    <string name="library_multiselect_clear_all">សម្អាតទាំងអស់</string>
+    <string name="library_batch_queue">ចាក់បន្ទាប់</string>
+    <string name="library_batch_like">ចូលចិត្ត</string>
+    <string name="library_batch_album">អាល់ប៊ុម</string>
+    <string name="library_batch_remove">លុបចេញ</string>
+    <string name="library_batch_queued_toast">បានបន្ថែម %1$d បទទៅជួរចាក់បន្ទាប់</string>
+    <string name="library_batch_pick_album_title">បន្ថែម %1$d បទទៅអាល់ប៊ុម</string>
+    <string name="play_all_label">ចាក់ទាំងអស់</string>
+    <string name="cancel_label">បោះបង់</string>
+    <string name="cd_navigate_back">ត្រឡប់ក្រោយ</string>
+    <string name="cd_favorite_song">ចូលចិត្តបទនេះ</string>
+    <string name="cd_more_options">ជម្រើសបន្ថែម</string>
+
+    <!-- A-B Loop & Vocal Practice -->
+    <string name="ab_loop_title">ចាក់ឡើងវិញ A–B និងហាត់ច្រៀង</string>
+    <string name="ab_loop_subtitle">ចាក់ត្រឡប់វគ្គណាមួយ ដើម្បីហាត់ច្រៀង ឬរៀនទំនុក</string>
+    <string name="ab_loop_set_a">កំណត់ A</string>
+    <string name="ab_loop_set_b">កំណត់ B</string>
+    <string name="ab_loop_set_b_short">កំណត់ B</string>
+    <string name="ab_loop_clear">សម្អាត</string>
+    <string name="ab_loop_pill_active">ចាក់ត្រឡប់ A–B: %1$s ⇄ %2$s</string>
+    <string name="ab_loop_pill_point_a">ចាប់ផ្តើម A: %1$s</string>
+
+    <!-- Performance Mode & .aurix Backup/Restore -->
+    <string name="settings_performance_mode_title">របៀបល្បឿនលឿន (Performance)</string>
+    <string name="settings_performance_mode_desc">បន្ថយកម្រិតព្រិលផ្ទៃខាងក្រោយ និងចលនាធ្ងន់ៗ ដើម្បីឲ្យរលូន និងសន្សំថ្ម</string>
+    <string name="settings_studio_and_backup_title">ស្ទូឌីយោ និងការបម្រុងទុក</string>
+    <string name="settings_backup_title">បម្រុងទុក និងស្តារទិន្នន័យ (.aurix)</string>
+    <string name="settings_backup_desc">រក្សាទុក ឬស្តារបទចូលចិត្ត អាល់ប៊ុម ទំនុកច្រៀងផ្ទាល់ខ្លួន និងការកំណត់ជាឯកសារតែមួយ</string>
+    <string name="settings_backup_export_btn">នាំចេញ .aurix</string>
+    <string name="settings_backup_import_btn">ស្តារទិន្នន័យ</string>
+    <string name="backup_export_success">បានរក្សាទុក (%1$d ចូលចិត្ត, %2$d អាល់ប៊ុម, %3$d ទំនុកផ្ទាល់ខ្លួន)</string>
+    <string name="backup_import_success">បានស្តារ %1$d ចូលចិត្ត, %2$d អាល់ប៊ុម និង %3$d ទំនុកផ្ទាល់ខ្លួន</string>
 </resources>
+
