@@ -2,9 +2,9 @@
   "versionName": "2.7.4",
   "versionCode": 20704,
   "releaseDate": "2026-12-12",
-  "releaseTimestampMs": 1797134760000,
+  "releaseTimestampMs": 1797135765000,
   "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.7.4/AURIX-v2.7.4.apk",
-  "sha256": "ce845336da604379760949cddf0b6535acec90cbb9afe25779e00c91c9e578a7",
+  "sha256": "d044d46afebb62f737138e0d3c6fec242c944a629a0c667fe603de5f32f2cdd1",
   "mandatory": false,
   "notes": [
     "Streamlined Discover Feed & Reordered Now Playing Controls (v2.7.4): Eliminated Home Discover clutter by replacing 11 collapsible accordion drawers (and duplicate Quick Access / Trending sections) with 4 clean theme-accented editorial shelves; fixed Classic Glass Now Playing control priority by promoting Output, EQ, Queue, and More into one balanced primary bar and moving niche visual toggles (Glass Blur, Beats Visualizer, Sleep, Speed, MoodFlow) into the expandable More tray",
