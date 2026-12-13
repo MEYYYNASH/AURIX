@@ -254,6 +254,9 @@ fun ShareLyricsSheet(
       .sorted()
       .mapNotNull { idx -> parsedLyrics.getOrNull(idx)?.text }
   }
+  val selectedLineTimestamps = remember(parsedLyrics, selectedIndices) {
+    selectedIndices.sorted().mapNotNull { idx -> parsedLyrics.getOrNull(idx)?.timestampMs }
+  }
 
   val activeTheme = gradientThemes.getOrElse(selectedThemeIndex) { gradientThemes.first() }
   val shareCardData = remember(
@@ -366,9 +369,6 @@ fun ShareLyricsSheet(
               .fillMaxWidth(),
             contentAlignment = Alignment.Center
           ) {
-            val selectedLineTimestamps = remember(parsedLyrics, selectedIndices) {
-              selectedIndices.sorted().mapNotNull { idx -> parsedLyrics.getOrNull(idx)?.timestampMs }
-            }
             ShareLyricsCard(
               data = shareCardData,
               reducedMotion = reducedMotion,
@@ -720,6 +720,19 @@ fun ShareLyricsSheet(
         // Row A: 10-second Animated Lyric / Vinyl Video Clip (MP4) Share + Save to Gallery
         val anyExportBusy = isSharing || isSaving || isExportingVideo
         val videoSavedToast = stringResource(id = R.string.share_video_clip_saved)
+        fun resolveVideoClipStartMs(): Long {
+          val firstSyncedLineMs = if (hasLyrics && cardMode == ShareCardMode.LYRICS) {
+            selectedLineTimestamps.firstOrNull { it >= 0L }
+          } else {
+            null
+          }
+          return if (firstSyncedLineMs != null) {
+            // Start 250ms before the first selected lyric so the opening vocal isn't clipped
+            (firstSyncedLineMs - lyricOffsetMs - 250L).coerceAtLeast(0L)
+          } else {
+            positionProvider().coerceAtLeast(0L)
+          }
+        }
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -730,11 +743,16 @@ fun ShareLyricsSheet(
               if (anyExportBusy) return@OutlinedButton
               isExportingVideo = true
               videoExportProgress = 0f
+              val clipStartMs = resolveVideoClipStartMs()
               coroutineScope.launch {
                 val result = AnimatedLyricVideoExporter.shareAnimatedVideoClip(
                   context = context,
                   data = shareCardData,
                   lyricsAnimationStyle = lyricsAnimationStyle,
+                  audioSource = song.streamUrl,
+                  clipStartMs = clipStartMs,
+                  selectedLineTimestampsMs = selectedLineTimestamps,
+                  lyricOffsetMs = lyricOffsetMs,
                   onProgress = { p -> videoExportProgress = p }
                 )
                 isExportingVideo = false
@@ -790,11 +808,16 @@ fun ShareLyricsSheet(
               if (anyExportBusy) return@Surface
               isExportingVideo = true
               videoExportProgress = 0f
+              val clipStartMs = resolveVideoClipStartMs()
               coroutineScope.launch {
                 val result = AnimatedLyricVideoExporter.saveAnimatedVideoClipToGallery(
                   context = context,
                   data = shareCardData,
                   lyricsAnimationStyle = lyricsAnimationStyle,
+                  audioSource = song.streamUrl,
+                  clipStartMs = clipStartMs,
+                  selectedLineTimestampsMs = selectedLineTimestamps,
+                  lyricOffsetMs = lyricOffsetMs,
                   onProgress = { p -> videoExportProgress = p }
                 )
                 isExportingVideo = false
