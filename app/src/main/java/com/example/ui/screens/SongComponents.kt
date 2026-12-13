@@ -688,9 +688,9 @@ fun DynamicArtworkBackdrop(
           Brush.linearGradient(
             colors = if (darkTheme) {
               listOf(
-                Color(0xFF0A0E1A),
-                Color(0xFF10172B),
-                Color(0xFF13132B)
+                Color(0xFF07060D),
+                Color(0xFF0D0A1B),
+                Color(0xFF0A101E)
               )
             } else {
               listOf(
@@ -703,16 +703,39 @@ fun DynamicArtworkBackdrop(
         )
     )
 
+    // Soft ambient atmospheric light blobs (electric purple + cyan + active accent) for crisp Liquid Glass refraction
     Box(
       modifier = Modifier
         .fillMaxSize()
         .background(
           Brush.radialGradient(
-            colors = listOf(accentColor.copy(alpha = (0.20f * glowBoost).coerceIn(0.06f, 0.34f)), Color.Transparent),
-            radius = 950f
+            colors = listOf(
+              accentColor.copy(alpha = (0.22f * glowBoost).coerceIn(0.08f, 0.34f)),
+              Color(0xFF8B5CF6).copy(alpha = (if (darkTheme) 0.14f else 0.08f) * glowBoost),
+              Color.Transparent
+            ),
+            center = Offset(220f, 260f),
+            radius = 980f
           )
         )
     )
+    if (darkTheme) {
+      Box(
+        modifier = Modifier
+          .fillMaxSize()
+          .background(
+            Brush.radialGradient(
+              colors = listOf(
+                Color(0xFF22D3EE).copy(alpha = (0.13f * glowBoost).coerceIn(0.05f, 0.22f)),
+                Color(0xFFEC4899).copy(alpha = (0.05f * glowBoost).coerceIn(0.02f, 0.10f)),
+                Color.Transparent
+              ),
+              center = Offset(920f, 1780f),
+              radius = 900f
+            )
+          )
+      )
+    }
 
     if (song != null && (enabled || animatedAlphaState.value > 0.01f)) {
       Box(

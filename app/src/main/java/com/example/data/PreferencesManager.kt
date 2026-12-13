@@ -209,7 +209,7 @@ class PreferencesManager(private val context: Context) {
   val moodFlowEnabled: Flow<Boolean> = safeDataFlow.map { prefs -> prefs[MOOD_FLOW_ENABLED] ?: true }
   val navStyle: Flow<String> = safeDataFlow.map { prefs -> prefs[NAV_STYLE] ?: "split_search_orb" }
   val navGlassTheme: Flow<String> = safeDataFlow.map { prefs -> prefs[NAV_GLASS_THEME] ?: "system" }
-  val navGlassBlur: Flow<Float> = safeDataFlow.map { prefs -> (prefs[NAV_GLASS_BLUR] ?: 22f).coerceIn(0f, 40f) }
+  val navGlassBlur: Flow<Float> = safeDataFlow.map { prefs -> (prefs[NAV_GLASS_BLUR] ?: 28f).coerceIn(0f, 40f) }
   val autoCleanYoutubeTitles: Flow<Boolean> = safeDataFlow.map { prefs -> prefs[AUTO_CLEAN_YOUTUBE_TITLES] ?: true }
   val nowPlayingVisualizerEnabled: Flow<Boolean> = safeDataFlow.map { prefs -> prefs[NOW_PLAYING_VISUALIZER_ENABLED] ?: true }
   val libraryRecentSearches: Flow<List<String>> = safeDataFlow.map { prefs ->

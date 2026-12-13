@@ -41,11 +41,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -57,21 +61,23 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.glass.LocalAurixHazeState
+import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeChild
 
 /**
- * Singular flagship bottom navigation dock for AURIX.
+ * Flagship iOS 26 Liquid Glass floating navigation dock ("island") for AURIX.
  *
- * Design principles:
- * - Exact horizontal silhouette alignment with MiniPlayer (22.dp inset, 390.dp max width).
- * - Matte-frosted obsidian/alabaster capsule with real API 31+ Haze blur and a single 0.85.dp hairline edge.
- * - Dynamic active pill expansion: the active destination smoothly morphs into a high-contrast
- *   capsule showing a filled icon + crisp label, while inactive tabs remain ultra-clean outlined icons.
+ * Optical recipe:
+ * - True real-time Haze backdrop blur (28dp default, reduced cleanly in Performance mode) over live scrolling content.
+ * - Translucent Liquid Glass surface gradient (18% -> 5% white sheen in dark mode) with zero opaque muddiness.
+ * - Crisp 1dp specular optical rim, bright top inner catch-light, soft inner bottom bounce, and deep floating shadow.
+ * - Luminous translucent glass lens highlight on the active tab pill with 120Hz spring horizontal morphing.
  */
 @Composable
 fun AurixCleanDock(
@@ -81,6 +87,8 @@ fun AurixCleanDock(
   darkTheme: Boolean,
   amoledTheme: Boolean = false,
   reducedMotion: Boolean = false,
+  blurDp: Dp = 28.dp,
+  hazeStateOverride: HazeState? = null,
   modifier: Modifier = Modifier
 ) {
   if (tabs.isEmpty()) return
@@ -97,47 +105,122 @@ fun AurixCleanDock(
   val skipAnimations = reducedMotion || systemAnimScale == 0f
 
   val scheme = MaterialTheme.colorScheme
-  val hazeState = LocalAurixHazeState.current
-  val supportsHazeBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && hazeState != null
+  val effectiveHazeState = hazeStateOverride ?: LocalAurixHazeState.current
+  val supportsHazeBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && effectiveHazeState != null
+  val effectiveBlurDp = remember(blurDp, reducedMotion) {
+    if (reducedMotion) blurDp.coerceAtMost(10.dp) else blurDp.coerceIn(14.dp, 36.dp)
+  }
 
   val baseGlassColor = when {
-    amoledTheme -> Color(0xFF0A0C12)
-    darkTheme -> Color(0xFF141824)
+    amoledTheme -> Color(0xFF07060D)
+    darkTheme -> Color(0xFF0E0D18)
     else -> Color(0xFFFFFFFF)
   }
-  val glassTintColor = baseGlassColor.copy(alpha = 0.30f)
-  val borderBrush = remember(darkTheme, amoledTheme) {
+  // Keep Haze tint ultra-clean and airy so live blurred colors shine right through the crystal surface
+  val hazeTintColor = if (darkTheme) {
+    baseGlassColor.copy(alpha = if (amoledTheme) 0.24f else 0.18f)
+  } else {
+    Color.White.copy(alpha = 0.42f)
+  }
+  val fallbackSurfaceColor = if (darkTheme) {
+    baseGlassColor.copy(alpha = 0.68f)
+  } else {
+    Color.White.copy(alpha = 0.84f)
+  }
+
+  // Translucent Liquid Glass gradient sheen (18% top -> 5% bottom in dark mode)
+  val liquidGlassSheenBrush = remember(darkTheme, amoledTheme) {
     if (darkTheme) {
       Brush.verticalGradient(
-        listOf(
-          Color.White.copy(alpha = if (amoledTheme) 0.22f else 0.26f),
-          Color.White.copy(alpha = 0.08f)
+        colorStops = arrayOf(
+          0.0f to Color.White.copy(alpha = if (amoledTheme) 0.15f else 0.18f),
+          0.42f to Color.White.copy(alpha = if (amoledTheme) 0.06f else 0.08f),
+          1.0f to Color.White.copy(alpha = 0.05f)
         )
       )
     } else {
       Brush.verticalGradient(
-        listOf(
-          Color.White.copy(alpha = 0.72f),
-          Color.Black.copy(alpha = 0.12f)
+        colorStops = arrayOf(
+          0.0f to Color.White.copy(alpha = 0.68f),
+          0.50f to Color.White.copy(alpha = 0.42f),
+          1.0f to Color.White.copy(alpha = 0.34f)
         )
       )
     }
   }
-  val activePillBg = scheme.primary
-  val activeContentColor = remember(activePillBg) {
-    if (activePillBg.luminance() > 0.52f) Color(0xFF0E1015) else Color.White
-  }
-  val inactiveContentColor = if (darkTheme) {
-    Color.White.copy(alpha = 0.78f)
-  } else {
-    Color(0xFF14171F).copy(alpha = 0.72f)
+
+  // Crisp 1dp specular optical border
+  val opticalBorderBrush = remember(darkTheme, amoledTheme) {
+    if (darkTheme) {
+      Brush.verticalGradient(
+        colorStops = arrayOf(
+          0.0f to Color.White.copy(alpha = if (amoledTheme) 0.36f else 0.44f),
+          0.45f to Color.White.copy(alpha = 0.12f),
+          1.0f to Color.White.copy(alpha = 0.22f)
+        )
+      )
+    } else {
+      Brush.verticalGradient(
+        colorStops = arrayOf(
+          0.0f to Color.White.copy(alpha = 0.92f),
+          0.55f to Color.Black.copy(alpha = 0.06f),
+          1.0f to Color.Black.copy(alpha = 0.14f)
+        )
+      )
+    }
   }
 
-  val hazeStyle = remember(baseGlassColor, glassTintColor) {
+  // Active tab luminous glass lens fill (subtle purple/cyan or active theme sheen over frosted white)
+  val activeLensBrush = remember(scheme.primary, scheme.tertiary, darkTheme) {
+    if (darkTheme) {
+      Brush.horizontalGradient(
+        colors = listOf(
+          scheme.primary.copy(alpha = 0.34f),
+          Color.White.copy(alpha = 0.20f),
+          scheme.tertiary.copy(alpha = 0.28f)
+        )
+      )
+    } else {
+      Brush.horizontalGradient(
+        colors = listOf(
+          scheme.primary.copy(alpha = 0.18f),
+          Color.White.copy(alpha = 0.80f),
+          scheme.tertiary.copy(alpha = 0.16f)
+        )
+      )
+    }
+  }
+  val activeLensBorderBrush = remember(scheme.primary, darkTheme) {
+    if (darkTheme) {
+      Brush.verticalGradient(
+        colors = listOf(
+          Color.White.copy(alpha = 0.46f),
+          scheme.primary.copy(alpha = 0.24f)
+        )
+      )
+    } else {
+      Brush.verticalGradient(
+        colors = listOf(
+          Color.White.copy(alpha = 0.96f),
+          scheme.primary.copy(alpha = 0.22f)
+        )
+      )
+    }
+  }
+
+  val activeContentColor = if (darkTheme) Color.White else Color(0xFF0E111A)
+  val activeIconAccent = if (darkTheme) Color.White else scheme.primary
+  val inactiveContentColor = if (darkTheme) {
+    Color.White.copy(alpha = 0.66f)
+  } else {
+    Color(0xFF14171F).copy(alpha = 0.64f)
+  }
+
+  val hazeStyle = remember(baseGlassColor, hazeTintColor, effectiveBlurDp) {
     HazeStyle(
-      backgroundColor = baseGlassColor.copy(alpha = 0.30f),
-      tint = HazeTint(glassTintColor),
-      blurRadius = 26.dp,
+      backgroundColor = baseGlassColor.copy(alpha = 0.16f),
+      tint = HazeTint(hazeTintColor),
+      blurRadius = effectiveBlurDp,
       noiseFactor = 0f
     )
   }
@@ -147,29 +230,70 @@ fun AurixCleanDock(
       .padding(horizontal = 22.dp)
       .widthIn(max = 390.dp)
       .fillMaxWidth()
-      .height(60.dp)
+      .height(62.dp)
       .shadow(
-        elevation = if (darkTheme) 16.dp else 10.dp,
+        elevation = if (darkTheme) 22.dp else 12.dp,
         shape = CircleShape,
-        ambientColor = Color.Black.copy(alpha = if (darkTheme) 0.36f else 0.12f),
-        spotColor = Color.Black.copy(alpha = if (darkTheme) 0.44f else 0.16f)
+        ambientColor = Color.Black.copy(alpha = if (darkTheme) 0.48f else 0.12f),
+        spotColor = Color.Black.copy(alpha = if (darkTheme) 0.56f else 0.18f)
       )
       .clip(CircleShape)
       .then(
         if (supportsHazeBlur) {
-          Modifier.hazeChild(state = hazeState!!, style = hazeStyle)
+          Modifier.hazeChild(state = effectiveHazeState!!, style = hazeStyle)
         } else {
-          Modifier.background(glassTintColor)
+          Modifier.background(fallbackSurfaceColor)
         }
       )
-      .border(width = 1.dp, brush = borderBrush, shape = CircleShape)
+      .background(liquidGlassSheenBrush)
+      .drawBehind {
+        if (size.width <= 1f || size.height <= 1f) return@drawBehind
+        val pillRadius = size.height * 0.5f
+        val cr = CornerRadius(pillRadius, pillRadius)
+        // Bright inner top specular catch-light (iOS 26 curved optical glass top lip)
+        drawRoundRect(
+          brush = Brush.verticalGradient(
+            colors = listOf(
+              Color.White.copy(alpha = if (darkTheme) 0.26f else 0.62f),
+              Color.Transparent
+            ),
+            startY = 0f,
+            endY = size.height * 0.44f
+          ),
+          topLeft = Offset(1.dp.toPx(), 1.dp.toPx()),
+          size = Size(
+            (size.width - 2.dp.toPx()).coerceAtLeast(0f),
+            (size.height - 2.dp.toPx()).coerceAtLeast(0f)
+          ),
+          cornerRadius = cr
+        )
+        // Subtle inner bottom bounce rim
+        drawRoundRect(
+          brush = Brush.verticalGradient(
+            colors = listOf(
+              Color.Transparent,
+              Color.White.copy(alpha = if (darkTheme) 0.11f else 0.26f)
+            ),
+            startY = size.height * 0.65f,
+            endY = size.height
+          ),
+          topLeft = Offset(1.dp.toPx(), 1.dp.toPx()),
+          size = Size(
+            (size.width - 2.dp.toPx()).coerceAtLeast(0f),
+            (size.height - 2.dp.toPx()).coerceAtLeast(0f)
+          ),
+          cornerRadius = cr,
+          style = Stroke(width = 1.dp.toPx())
+        )
+      }
+      .border(width = 1.dp, brush = opticalBorderBrush, shape = CircleShape)
       .testTag("aurix_clean_dock"),
     contentAlignment = Alignment.Center
   ) {
     Row(
       modifier = Modifier
         .fillMaxSize()
-        .padding(6.dp),
+        .padding(5.dp),
       horizontalArrangement = Arrangement.spacedBy(4.dp),
       verticalAlignment = Alignment.CenterVertically
     ) {
@@ -183,28 +307,33 @@ fun AurixCleanDock(
           animationSpec = if (skipAnimations) {
             snap()
           } else {
-            spring(dampingRatio = 0.82f, stiffness = 420f)
+            spring(dampingRatio = 0.80f, stiffness = 430f)
           },
           label = "clean_dock_weight_$index"
         )
         val pressScale by animateFloatAsState(
-          targetValue = if (isPressed) 0.93f else 1.0f,
+          targetValue = if (isPressed) 0.94f else 1.0f,
           animationSpec = if (skipAnimations) {
             snap()
           } else {
-            spring(dampingRatio = 0.72f, stiffness = 520f)
+            spring(dampingRatio = 0.72f, stiffness = 540f)
           },
           label = "clean_dock_press_$index"
         )
-        val itemBg by animateColorAsState(
-          targetValue = if (isSelected) activePillBg else Color.Transparent,
+        val activeLensAlpha by animateFloatAsState(
+          targetValue = if (isSelected) 1f else 0f,
           animationSpec = if (skipAnimations) snap() else tween(200),
-          label = "clean_dock_bg_$index"
+          label = "clean_dock_lens_alpha_$index"
         )
         val contentTint by animateColorAsState(
           targetValue = if (isSelected) activeContentColor else inactiveContentColor,
           animationSpec = if (skipAnimations) snap() else tween(180),
           label = "clean_dock_tint_$index"
+        )
+        val iconTint by animateColorAsState(
+          targetValue = if (isSelected) activeIconAccent else inactiveContentColor,
+          animationSpec = if (skipAnimations) snap() else tween(180),
+          label = "clean_dock_icon_tint_$index"
         )
 
         Box(
@@ -217,7 +346,6 @@ fun AurixCleanDock(
               scaleY = pressScale
             }
             .clip(CircleShape)
-            .background(itemBg)
             .clickable(
               interactionSource = interactionSource,
               indication = ripple(
@@ -238,6 +366,18 @@ fun AurixCleanDock(
             .testTag("nav_tab_${tab.label.lowercase()}"),
           contentAlignment = Alignment.Center
         ) {
+          // Luminous Liquid Glass active lens highlight (fades smoothly in GPU layer)
+          if (activeLensAlpha > 0.01f) {
+            Box(
+              modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = activeLensAlpha }
+                .clip(CircleShape)
+                .background(activeLensBrush)
+                .border(width = 0.85.dp, brush = activeLensBorderBrush, shape = CircleShape)
+            )
+          }
+
           Row(
             modifier = Modifier.padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -246,7 +386,7 @@ fun AurixCleanDock(
             Icon(
               imageVector = if (isSelected) tab.icon else tab.inactiveIcon,
               contentDescription = null,
-              tint = contentTint,
+              tint = iconTint,
               modifier = Modifier.size(if (isSelected) 20.dp else 22.dp)
             )
             AnimatedVisibility(
@@ -255,7 +395,7 @@ fun AurixCleanDock(
                 fadeIn(snap())
               } else {
                 fadeIn(tween(170)) + expandHorizontally(
-                  animationSpec = spring(dampingRatio = 0.85f, stiffness = 440f),
+                  animationSpec = spring(dampingRatio = 0.84f, stiffness = 440f),
                   expandFrom = Alignment.Start
                 )
               },

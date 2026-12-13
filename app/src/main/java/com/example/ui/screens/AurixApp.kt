@@ -694,6 +694,7 @@ private fun AurixMainShell(
   }
 
   val appHazeState = remember { HazeState() }
+  val dockHazeState = remember { HazeState() }
   val hazeBgColor = if (amoledTheme) Color.Black else MaterialTheme.colorScheme.background
   val appHazeStyle = remember(darkTheme, hazeBgColor) {
     aurixGlassHazeStyle(darkTheme = darkTheme, backgroundColor = hazeBgColor)
@@ -727,27 +728,33 @@ private fun AurixMainShell(
           }
           .background(MaterialTheme.colorScheme.background)
       ) {
-        Box(
-          modifier = Modifier
-            .matchParentSize()
-            .haze(state = appHazeState)
-            .background(MaterialTheme.colorScheme.background)
-        ) {
-          DynamicArtworkBackdrop(
-            song = currentSong,
-            enabled = dynamicBg && !amoledTheme,
-            darkTheme = darkTheme,
-            reducedMotion = reducedMotion
-          )
-        }
-
         val isPcDesktopMode = pcDesktopModeOverride ?: (LocalConfiguration.current.screenWidthDp >= 840)
         var pcStagePadding by remember {
           mutableStateOf(PaddingValues(start = 188.dp, top = 64.dp, end = 252.dp, bottom = 92.dp))
         }
         val topTabs = remember { listOf(Screen.Home, Screen.Search, Screen.Library, Screen.Settings) }
 
-        AnimatedContent(
+        // Dedicated Haze source capturing both backdrop + live scrolling screens for true Liquid Glass refraction
+        Box(
+          modifier = Modifier
+            .matchParentSize()
+            .haze(state = dockHazeState)
+        ) {
+          Box(
+            modifier = Modifier
+              .matchParentSize()
+              .haze(state = appHazeState)
+              .background(MaterialTheme.colorScheme.background)
+          ) {
+            DynamicArtworkBackdrop(
+              song = currentSong,
+              enabled = dynamicBg && !amoledTheme,
+              darkTheme = darkTheme,
+              reducedMotion = reducedMotion
+            )
+          }
+
+          AnimatedContent(
           targetState = currentScreen,
           modifier = if (isPcDesktopMode) {
             Modifier
@@ -1429,6 +1436,7 @@ private fun AurixMainShell(
             )
           }
         }
+        }
 
         // Bottom Floating MiniPlayer + Liquid Glass Navigation Bar (hidden when Create Album sheet is open or in PC Studio Mode)
         val screens = remember { listOf(Screen.Home, Screen.Search, Screen.Library, Screen.Settings) }
@@ -1533,11 +1541,12 @@ private fun AurixMainShell(
           label = "dock_scrim_scale_y"
         )
         if (!hideBottomDockForSheet) {
+          // Whisper-light bottom vignette so scrolling artwork glides visibly through the Liquid Glass blur
           Box(
             modifier = Modifier
               .align(Alignment.BottomCenter)
               .fillMaxWidth()
-              .height(216.dp)
+              .height(104.dp)
               .graphicsLayer {
                 scaleY = dockScrimScaleYState.value
                 transformOrigin = TransformOrigin(0.5f, 1f)
@@ -1546,8 +1555,8 @@ private fun AurixMainShell(
                 Brush.verticalGradient(
                   colors = listOf(
                     Color.Transparent,
-                    dockScrimBase.copy(alpha = 0.68f),
-                    dockScrimBase.copy(alpha = 0.94f)
+                    dockScrimBase.copy(alpha = if (darkTheme) 0.16f else 0.08f),
+                    dockScrimBase.copy(alpha = if (darkTheme) 0.36f else 0.20f)
                   )
                 )
               )
@@ -1605,6 +1614,7 @@ private fun AurixMainShell(
               }
             ) {
               val miniSong = currentSong ?: retainedSheetSong
+              val effectiveDockBlurDp = navGlassBlur.coerceIn(14f, 36f).dp
               Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 MiniPlayer(
                   song = miniSong,
@@ -1616,6 +1626,8 @@ private fun AurixMainShell(
                   isExpandingToFullPlayer = isNowPlayingOpen,
                   hasLyrics = miniSong?.id?.let { it in verifiedLyricsIds } == true,
                   audioOutputInfo = audioOutputInfo,
+                  blurDp = effectiveDockBlurDp,
+                  hazeStateOverride = dockHazeState,
                   onCheckLyrics = { viewModel.ensureLyricsVerified(it) },
                   onPlayPauseClick = { viewModel.togglePlayPause() },
                   onFavoriteClick = { miniSong?.let { viewModel.toggleFavorite(it) } },
@@ -1633,7 +1645,9 @@ private fun AurixMainShell(
               onSelect = { index -> currentScreen = screens[index] },
               darkTheme = darkTheme,
               amoledTheme = amoledTheme,
-              reducedMotion = reducedMotion
+              reducedMotion = reducedMotion,
+              blurDp = navGlassBlur.coerceIn(14f, 36f).dp,
+              hazeStateOverride = dockHazeState
             )
           }
         }

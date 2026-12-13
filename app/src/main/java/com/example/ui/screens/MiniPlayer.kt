@@ -21,7 +21,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
@@ -39,7 +39,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -53,12 +57,14 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.model.Song
 import com.example.ui.glass.LocalAurixHazeState
 import com.example.ui.theme.HeartRed
+import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeChild
@@ -86,6 +92,8 @@ fun MiniPlayer(
   isExpandingToFullPlayer: Boolean = false,
   hasLyrics: Boolean = false,
   audioOutputInfo: com.example.playback.AudioOutputRouteInfo = com.example.playback.AudioOutputRouteInfo(),
+  blurDp: Dp = 28.dp,
+  hazeStateOverride: HazeState? = null,
   onCheckLyrics: ((Song) -> Unit)? = null,
   onPlayPauseClick: () -> Unit,
   onFavoriteClick: () -> Unit,
@@ -112,16 +120,20 @@ fun MiniPlayer(
   )
 
   val accentColor = MaterialTheme.colorScheme.primary
-  val hazeState = LocalAurixHazeState.current
-  val supportsHazeBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && hazeState != null
+  val effectiveHazeState = hazeStateOverride ?: LocalAurixHazeState.current
+  val supportsHazeBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && effectiveHazeState != null
+  val effectiveBlurDp = remember(blurDp, reducedMotion) {
+    if (reducedMotion) blurDp.coerceAtMost(10.dp) else blurDp.coerceIn(14.dp, 36.dp)
+  }
 
-  // Unified frosted glass material matching AurixCleanDock (30% glass translucency + subtle album tint)
-  val baseGlassColor = if (darkTheme) Color(0xFF141824) else Color(0xFFFFFFFF)
-  val glassTintColor = baseGlassColor.copy(alpha = if (supportsHazeBlur) 0.34f else 0.72f)
+  // Unified iOS 26 Liquid Glass material matching AurixCleanDock (airy real-time blur + 18%-to-5% crystal sheen)
+  val baseGlassColor = if (darkTheme) Color(0xFF0E0D18) else Color(0xFFFFFFFF)
+  val hazeTintColor = if (darkTheme) baseGlassColor.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.44f)
+  val fallbackSurfaceColor = if (darkTheme) baseGlassColor.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.86f)
   val primaryTextColor = if (darkTheme) Color.White else Color(0xFF0F172A)
-  val secondaryTextColor = if (darkTheme) Color.White.copy(alpha = 0.72f) else Color(0xFF334155)
+  val secondaryTextColor = if (darkTheme) Color.White.copy(alpha = 0.68f) else Color(0xFF334155)
   val buttonBgColor = if (darkTheme) Color.White.copy(alpha = 0.94f) else MaterialTheme.colorScheme.primary
-  val buttonIconColor = if (darkTheme) Color(0xFF0F172A) else MaterialTheme.colorScheme.onPrimary
+  val buttonIconColor = if (darkTheme) Color(0xFF0E0D18) else MaterialTheme.colorScheme.onPrimary
 
   val totalMs = durationMs.coerceAtLeast(song.durationSeconds * 1000L).coerceAtLeast(1L)
 
@@ -135,7 +147,9 @@ fun MiniPlayer(
   val scope = rememberCoroutineScope()
   val density = LocalDensity.current
   val dragOffsetX = remember { Animatable(0f) }
-  val swipeThresholdPx = with(density) { 72.dp.toPx() }
+  val dragOffsetY = remember { Animatable(0f) }
+  val swipeThresholdPx = with(density) { 70.dp.toPx() }
+  val swipeUpThresholdPx = with(density) { 46.dp.toPx() }
   val haptic = LocalHapticFeedback.current
   var thresholdCrossed by remember { mutableStateOf(false) }
 
@@ -180,20 +194,40 @@ fun MiniPlayer(
     label = "mini_player_expand_lift"
   )
 
-  val hazeStyle = remember(baseGlassColor, glassTintColor) {
+  val hazeStyle = remember(baseGlassColor, hazeTintColor, effectiveBlurDp) {
     HazeStyle(
-      backgroundColor = baseGlassColor.copy(alpha = 0.34f),
-      tint = HazeTint(glassTintColor),
-      blurRadius = 26.dp,
+      backgroundColor = baseGlassColor.copy(alpha = 0.18f),
+      tint = HazeTint(hazeTintColor),
+      blurRadius = effectiveBlurDp,
       noiseFactor = 0f
     )
+  }
+
+  val liquidGlassSheenBrush = remember(darkTheme) {
+    if (darkTheme) {
+      Brush.verticalGradient(
+        colorStops = arrayOf(
+          0.0f to Color.White.copy(alpha = 0.18f),
+          0.44f to Color.White.copy(alpha = 0.08f),
+          1.0f to Color.White.copy(alpha = 0.05f)
+        )
+      )
+    } else {
+      Brush.verticalGradient(
+        colorStops = arrayOf(
+          0.0f to Color.White.copy(alpha = 0.70f),
+          0.52f to Color.White.copy(alpha = 0.44f),
+          1.0f to Color.White.copy(alpha = 0.36f)
+        )
+      )
+    }
   }
 
   val auraBrush = remember(animatedArtC1, animatedArtC2, darkTheme) {
     Brush.horizontalGradient(
       colors = listOf(
-        animatedArtC1.copy(alpha = if (darkTheme) 0.18f else 0.10f),
-        animatedArtC2.copy(alpha = if (darkTheme) 0.10f else 0.06f),
+        animatedArtC1.copy(alpha = if (darkTheme) 0.16f else 0.09f),
+        animatedArtC2.copy(alpha = if (darkTheme) 0.09f else 0.05f),
         Color.Transparent
       )
     )
@@ -202,16 +236,18 @@ fun MiniPlayer(
   val borderBrush = remember(darkTheme) {
     if (darkTheme) {
       Brush.verticalGradient(
-        listOf(
-          Color.White.copy(alpha = 0.26f),
-          Color.White.copy(alpha = 0.08f)
+        colorStops = arrayOf(
+          0.0f to Color.White.copy(alpha = 0.44f),
+          0.45f to Color.White.copy(alpha = 0.12f),
+          1.0f to Color.White.copy(alpha = 0.22f)
         )
       )
     } else {
       Brush.verticalGradient(
-        listOf(
-          Color.White.copy(alpha = 0.78f),
-          Color.Black.copy(alpha = 0.12f)
+        colorStops = arrayOf(
+          0.0f to Color.White.copy(alpha = 0.92f),
+          0.55f to Color.Black.copy(alpha = 0.06f),
+          1.0f to Color.Black.copy(alpha = 0.14f)
         )
       )
     }
@@ -243,46 +279,114 @@ fun MiniPlayer(
         .padding(horizontal = 18.dp)
     )
 
-    // Unified 30%-family Frosted Glass Capsule matching AurixCleanDock
+    // Unified iOS 26 Liquid Glass Capsule matching AurixCleanDock
     Box(
       modifier = Modifier
         .matchParentSize()
         .graphicsLayer {
           translationX = dragOffsetX.value
+          translationY = dragOffsetY.value
         }
         .shadow(
-          elevation = if (darkTheme) 16.dp else 10.dp,
+          elevation = if (darkTheme) 22.dp else 12.dp,
           shape = CircleShape,
-          ambientColor = Color.Black.copy(alpha = if (darkTheme) 0.36f else 0.12f),
-          spotColor = Color.Black.copy(alpha = if (darkTheme) 0.44f else 0.16f)
+          ambientColor = Color.Black.copy(alpha = if (darkTheme) 0.46f else 0.12f),
+          spotColor = Color.Black.copy(alpha = if (darkTheme) 0.54f else 0.18f)
         )
         .clip(CircleShape)
         .then(
           if (supportsHazeBlur) {
-            Modifier.hazeChild(state = hazeState!!, style = hazeStyle)
+            Modifier.hazeChild(state = effectiveHazeState!!, style = hazeStyle)
           } else {
-            Modifier.background(glassTintColor)
+            Modifier.background(fallbackSurfaceColor)
           }
         )
+        .background(liquidGlassSheenBrush)
         .background(auraBrush)
+        .drawBehind {
+          if (size.width <= 1f || size.height <= 1f) return@drawBehind
+          val pillRadius = size.height * 0.5f
+          val cr = CornerRadius(pillRadius, pillRadius)
+          // Bright inner top specular catch-light
+          drawRoundRect(
+            brush = Brush.verticalGradient(
+              colors = listOf(
+                Color.White.copy(alpha = if (darkTheme) 0.25f else 0.60f),
+                Color.Transparent
+              ),
+              startY = 0f,
+              endY = size.height * 0.44f
+            ),
+            topLeft = Offset(1.dp.toPx(), 1.dp.toPx()),
+            size = Size(
+              (size.width - 2.dp.toPx()).coerceAtLeast(0f),
+              (size.height - 2.dp.toPx()).coerceAtLeast(0f)
+            ),
+            cornerRadius = cr
+          )
+          // Subtle inner bottom reflected edge
+          drawRoundRect(
+            brush = Brush.verticalGradient(
+              colors = listOf(
+                Color.Transparent,
+                Color.White.copy(alpha = if (darkTheme) 0.11f else 0.24f)
+              ),
+              startY = size.height * 0.66f,
+              endY = size.height
+            ),
+            topLeft = Offset(1.dp.toPx(), 1.dp.toPx()),
+            size = Size(
+              (size.width - 2.dp.toPx()).coerceAtLeast(0f),
+              (size.height - 2.dp.toPx()).coerceAtLeast(0f)
+            ),
+            cornerRadius = cr,
+            style = Stroke(width = 1.dp.toPx())
+          )
+        }
         .border(width = 1.dp, brush = borderBrush, shape = CircleShape)
         .pointerInput(song.id, reducedMotion) {
-          detectHorizontalDragGestures(
-            onDragStart = { thresholdCrossed = false },
-            onHorizontalDrag = { change, dragAmount ->
-              change.consume()
-              val nextOffset = (dragOffsetX.value + dragAmount).coerceIn(-swipeThresholdPx * 1.35f, swipeThresholdPx * 1.35f)
-              scope.launch { dragOffsetX.snapTo(nextOffset) }
-              val crossed = abs(nextOffset) >= swipeThresholdPx
-              if (crossed && !thresholdCrossed) {
-                thresholdCrossed = true
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-              } else if (!crossed) {
-                thresholdCrossed = false
+          var lockedAxis = 0 // 0 = undecided, 1 = horizontal skip, 2 = vertical swipe-up to open
+          detectDragGestures(
+            onDragStart = {
+              thresholdCrossed = false
+              lockedAxis = 0
+            },
+            onDrag = { change, dragAmount ->
+              if (lockedAxis == 0) {
+                if (abs(dragAmount.x) > 4f || abs(dragAmount.y) > 4f) {
+                  lockedAxis = if (abs(dragAmount.x) >= abs(dragAmount.y)) 1 else 2
+                }
+              }
+              if (lockedAxis == 1) {
+                change.consume()
+                val nextOffset = (dragOffsetX.value + dragAmount.x).coerceIn(
+                  -swipeThresholdPx * 1.35f,
+                  swipeThresholdPx * 1.35f
+                )
+                scope.launch { dragOffsetX.snapTo(nextOffset) }
+                val crossed = abs(nextOffset) >= swipeThresholdPx
+                if (crossed && !thresholdCrossed) {
+                  thresholdCrossed = true
+                  haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                } else if (!crossed) {
+                  thresholdCrossed = false
+                }
+              } else if (lockedAxis == 2) {
+                change.consume()
+                val nextY = (dragOffsetY.value + dragAmount.y).coerceIn(-swipeUpThresholdPx * 1.25f, 8f)
+                scope.launch { dragOffsetY.snapTo(nextY) }
+                val crossedUp = nextY <= -swipeUpThresholdPx
+                if (crossedUp && !thresholdCrossed) {
+                  thresholdCrossed = true
+                  haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                } else if (!crossedUp) {
+                  thresholdCrossed = false
+                }
               }
             },
             onDragEnd = {
-              val releasedOffset = dragOffsetX.value
+              val releasedX = dragOffsetX.value
+              val releasedY = dragOffsetY.value
               scope.launch {
                 dragOffsetX.animateTo(
                   targetValue = 0f,
@@ -292,17 +396,38 @@ fun MiniPlayer(
                   )
                 )
               }
-              if (releasedOffset <= -swipeThresholdPx) {
-                pendingSwipeDirection = 1
-                onSwipeNext()
-              } else if (releasedOffset >= swipeThresholdPx) {
-                pendingSwipeDirection = -1
-                onSwipePrevious()
+              scope.launch {
+                dragOffsetY.animateTo(
+                  targetValue = 0f,
+                  animationSpec = if (reducedMotion) snap() else spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMedium
+                  )
+                )
               }
+              if (lockedAxis == 1) {
+                if (releasedX <= -swipeThresholdPx) {
+                  pendingSwipeDirection = 1
+                  onSwipeNext()
+                } else if (releasedX >= swipeThresholdPx) {
+                  pendingSwipeDirection = -1
+                  onSwipePrevious()
+                }
+              } else if (lockedAxis == 2 && releasedY <= -swipeUpThresholdPx) {
+                onClick()
+              }
+              lockedAxis = 0
             },
             onDragCancel = {
+              lockedAxis = 0
               scope.launch {
                 dragOffsetX.animateTo(
+                  targetValue = 0f,
+                  animationSpec = if (reducedMotion) snap() else spring(dampingRatio = Spring.DampingRatioMediumBouncy)
+                )
+              }
+              scope.launch {
+                dragOffsetY.animateTo(
                   targetValue = 0f,
                   animationSpec = if (reducedMotion) snap() else spring(dampingRatio = Spring.DampingRatioMediumBouncy)
                 )
@@ -384,7 +509,7 @@ fun MiniPlayer(
               modifier = Modifier
                 .size(46.dp)
                 .clip(CircleShape)
-                .border(1.dp, Color.White.copy(alpha = if (darkTheme) 0.28f else 0.85f), CircleShape)
+                .border(1.dp, Color.White.copy(alpha = if (darkTheme) 0.34f else 0.88f), CircleShape)
             ) {
               SongArtwork(
                 song = animatedSong,

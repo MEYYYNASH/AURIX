@@ -1,12 +1,13 @@
 {
-  "versionName": "2.7.4",
-  "versionCode": 20704,
-  "releaseDate": "2026-12-12",
-  "releaseTimestampMs": 1797135765000,
-  "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.7.4/AURIX-v2.7.4.apk",
-  "sha256": "d044d46afebb62f737138e0d3c6fec242c944a629a0c667fe603de5f32f2cdd1",
+  "versionName": "2.7.5",
+  "versionCode": 20705,
+  "releaseDate": "2026-12-13",
+  "releaseTimestampMs": 1797153300000,
+  "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.7.5/AURIX-v2.7.5.apk",
+  "sha256": "069e6cdde5aad11464036aca699d9567c58c4e6035a1772fe4d8395895a958ed",
   "mandatory": false,
   "notes": [
+    "True Liquid Glass Navigation & Live-Blur Mini-Player (v2.7.5): Fixed real-time optical backdrop blur so both the floating bottom navigation island and floating Mini-Player now genuinely blur live scrolling album covers and content underneath at 28dp (zero recursion, reduced smoothly in Performance Mode); upgraded both bars to iOS 26 Liquid Glass optics (18%-to-5% translucent white sheen, bright top inner specular catch-light, soft bottom bounce rim, crisp 1dp optical edge, and luminous translucent active tab lens pill); added swipe-up on Mini-Player to open Now Playing; and enriched the near-black #07060D backdrop with subtle electric purple & cyan ambient light glows",
     "Streamlined Discover Feed & Reordered Now Playing Controls (v2.7.4): Eliminated Home Discover clutter by replacing 11 collapsible accordion drawers (and duplicate Quick Access / Trending sections) with 4 clean theme-accented editorial shelves; fixed Classic Glass Now Playing control priority by promoting Output, EQ, Queue, and More into one balanced primary bar and moving niche visual toggles (Glass Blur, Beats Visualizer, Sleep, Speed, MoodFlow) into the expandable More tray",
     "30% Translucent Glass Dock, Unified Mini-Player Slide/Fade Transitions & Decluttered Home (v2.7.3): Upgraded the floating bottom navigation bar to true 30% frosted glass, matched the floating Mini-Player to the same live Haze frosted glass material with directional slide & fade enter/exit track transitions, and decluttered the Home header by removing duplicate Search and inline theme banners while syncing header accents to the active theme",
     "6 Unified Themes, Ambient Glow Clarity, Auto Music Engine & Cleaner UI (v2.7.2): Added 2 new Now Playing themes (Vinyl Turntable with spinning sleeve & tonearm, and Editorial Mono with Swiss gallery typography) paired with 6 coordinated app themes and explicit Dynamic Background + Ambient Glow (app & home screen widgets) compatibility badges; removed Dynamic Island, Gym Mode, Car Mode, and Standby Mode; rebuilt Desktop Studio Mode; and upgraded background Auto Music continuous queuing",
@@ -30,5 +31,5 @@
     "Proportional Widget Lyrics & Reliable Release Verification (v2.1.6): Calibrated Home Screen Lyrics widget text sizes and launcher column widths for balanced 1:1 proportions across Small, Wide, and Large widgets (plus live preview); fixed OTA release APK SHA-256 verification against GitHub Release checksum assets",
     "Bundled Full-Unicode Khmer Fonts & Redesigned Glass Widgets (v2.1.5): Real full-Unicode Khmer & Latin .ttf fonts (Dangrek, Kantumruy Pro, Koulen, Noto Sans Khmer, Outfit, Inter) across app & widgets, fixed Khmer line-height clipping, and redesigned AURIX cosmic glass widgets"
   ],
-  "releasePageUrl": "https://github.com/MEYYYNASH/AURIX/releases/tag/v2.7.4"
+  "releasePageUrl": "https://github.com/MEYYYNASH/AURIX/releases/tag/v2.7.5"
 }
