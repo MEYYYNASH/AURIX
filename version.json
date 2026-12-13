@@ -2,9 +2,9 @@
   "versionName": "2.7.3",
   "versionCode": 20703,
   "releaseDate": "2026-12-12",
-  "releaseTimestampMs": 1797118800000,
+  "releaseTimestampMs": 1797125014000,
   "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.7.3/AURIX-v2.7.3.apk",
-  "sha256": "650ad7fde4b179274615382d4b5563e8d3fd32a3dea607ca217dad51c9078a40",
+  "sha256": "7826ce15b7442248065d66b46d1f0192ad979210c0de9c5c744f73749698dde9",
   "mandatory": false,
   "notes": [
     "30% Translucent Glass Dock, Unified Mini-Player Slide/Fade Transitions & Decluttered Home (v2.7.3): Upgraded the floating bottom navigation bar to true 30% frosted glass, matched the floating Mini-Player to the same live Haze frosted glass material with directional slide & fade enter/exit track transitions, and decluttered the Home header by removing duplicate Search and inline theme banners while syncing header accents to the active theme",
