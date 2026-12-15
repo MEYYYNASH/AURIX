@@ -1167,8 +1167,9 @@
     <string name="lyrics_khmer_translate_cd">Toggle inline Khmer lyrics translation</string>
     <string name="lyrics_khmer_firebase_notice">Sample Khmer preview · Live AI translation requires Firebase</string>
     <string name="lyrics_khmer_already_khmer_notice">Lyrics are already in Khmer</string>
+    <string name="lyrics_khmer_failed_notice">Unable to translate lyrics · Tap to retry</string>
     <string name="settings_khmer_lyrics_translation_title">Inline Khmer Lyrics Translation</string>
-    <string name="settings_khmer_lyrics_translation_sub">Show synced Khmer translation directly below each lyric line</string>
+    <string name="settings_khmer_lyrics_translation_sub">Auto-translate lyrics from any language to Khmer directly below each line</string>
     <string name="play_all_label">Play all</string>
     <string name="cancel_label">Cancel</string>
     <string name="cd_navigate_back">Navigate back</string>

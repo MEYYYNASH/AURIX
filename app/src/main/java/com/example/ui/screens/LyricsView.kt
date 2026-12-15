@@ -62,7 +62,9 @@ fun LyricsView(
   khmerTranslations: Map<Int, String> = emptyMap(),
   showKhmerFirebaseNotice: Boolean = false,
   allLinesAlreadyKhmer: Boolean = false,
+  khmerTranslationFailed: Boolean = false,
   onToggleKhmerTranslation: (() -> Unit)? = null,
+  onRetryKhmerTranslation: (() -> Unit)? = null,
   modifier: Modifier = Modifier
 ) {
   val noLyricsLocalized = stringResource(id = R.string.no_lyrics_found)
@@ -207,7 +209,7 @@ fun LyricsView(
 
   Box(modifier = modifier.fillMaxSize()) {
     Column(modifier = Modifier.fillMaxSize()) {
-      if (khmerTranslationEnabled && (showKhmerFirebaseNotice || allLinesAlreadyKhmer)) {
+      if (khmerTranslationEnabled && (showKhmerFirebaseNotice || allLinesAlreadyKhmer || khmerTranslationFailed)) {
         Row(
           modifier = Modifier
             .fillMaxWidth()
@@ -215,22 +217,29 @@ fun LyricsView(
             .clip(RoundedCornerShape(14.dp))
             .background(Color.White.copy(alpha = 0.10f))
             .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(14.dp))
+            .then(
+              if (khmerTranslationFailed && onRetryKhmerTranslation != null) {
+                Modifier.clickable { onRetryKhmerTranslation() }
+              } else {
+                Modifier
+              }
+            )
             .padding(horizontal = 12.dp, vertical = 7.dp)
             .testTag("lyrics_khmer_translation_notice"),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
           Icon(
-            imageVector = Icons.Rounded.Info,
+            imageVector = if (khmerTranslationFailed) Icons.Rounded.Refresh else Icons.Rounded.Info,
             contentDescription = null,
             tint = Color(0xFF67E8F9),
             modifier = Modifier.size(15.dp)
           )
           Text(
-            text = if (allLinesAlreadyKhmer) {
-              stringResource(id = R.string.lyrics_khmer_already_khmer_notice)
-            } else {
-              stringResource(id = R.string.lyrics_khmer_firebase_notice)
+            text = when {
+              khmerTranslationFailed -> stringResource(id = R.string.lyrics_khmer_failed_notice)
+              allLinesAlreadyKhmer -> stringResource(id = R.string.lyrics_khmer_already_khmer_notice)
+              else -> stringResource(id = R.string.lyrics_khmer_firebase_notice)
             },
             style = MaterialTheme.typography.labelSmall,
             color = Color.White.copy(alpha = 0.88f)

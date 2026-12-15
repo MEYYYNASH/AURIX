@@ -178,7 +178,8 @@ fun NowPlayingSheet(
   onNudgeAbLoopB: (Long) -> Unit = {},
   onClearAbLoop: () -> Unit = {},
   khmerTranslationState: com.example.viewmodel.LyricsKhmerTranslationState = com.example.viewmodel.LyricsKhmerTranslationState(),
-  onToggleKhmerTranslation: () -> Unit = {}
+  onToggleKhmerTranslation: () -> Unit = {},
+  onRetryKhmerTranslation: () -> Unit = {}
 ) {
   BackHandler { onClose() }
   LaunchedEffect(song.id) {
@@ -541,7 +542,9 @@ fun NowPlayingSheet(
             khmerTranslations = khmerTranslationState.translationsByLineIndex,
             showKhmerFirebaseNotice = khmerTranslationState.showFirebaseNotice,
             allLinesAlreadyKhmer = khmerTranslationState.allLinesAlreadyKhmer,
-            onToggleKhmerTranslation = onToggleKhmerTranslation
+            khmerTranslationFailed = khmerTranslationState.translationFailed,
+            onToggleKhmerTranslation = onToggleKhmerTranslation,
+            onRetryKhmerTranslation = onRetryKhmerTranslation
           )
         } else {
           Column(

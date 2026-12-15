@@ -254,7 +254,7 @@ fun SettingsScreen(
   val showUpdateSection = matchesSection("update release version apk github download check កំណែ ទាញយក ថ្មី")
   val showThemeSection = matchesSection("theme dark light amoled accent color dynamic material you album art icon orbi appearance liquid glass blur opacity frosted dock card navigation ពណ៌ រចនាប័ទ្ម រូបតំណាង កញ្ចក់ ព្រិល")
   val showAudioSection = matchesSection("audio pro eq equalizer bluetooth headphones speaker loudness normalization bass boost virtualizer crossfade dj visualizer navigation bar dynamic background blur dim glass motion youtube clean hidden blocked playback សំឡេង តុល្យភាព ប៊្លូធូស លំនឹង")
-  val showLyricsSection = matchesSection("lyrics animation khmer font dangrek kantumruy koulen noto sync ទំនុកច្រៀង អក្សរ ខ្មែរ")
+  val showLyricsSection = matchesSection("lyrics animation khmer font dangrek kantumruy koulen noto sync translate translation language ទំនុកច្រៀង អក្សរ ខ្មែរ បកប្រែ ភាសា")
   val showWidgetsSection = matchesSection("widget home screen glass style now playing cover mini វិដ្ជិត")
   val showDesktopEngineSection = matchesSection("desktop studio pc mode widescreen auto music engine queue recommendations ម៉ាស៊ីន កុំព្យូទ័រ")
   val showLanguageSection = matchesSection("language english khmer locale ភាសា ខ្មែរ អង់គ្លេស")

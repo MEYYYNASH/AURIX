@@ -1964,7 +1964,8 @@ private fun AurixMainShell(
             onNudgeAbLoopB = { viewModel.nudgeAbLoopB(it) },
             onClearAbLoop = { viewModel.clearAbLoop() },
             khmerTranslationState = lyricsKhmerTranslationState,
-            onToggleKhmerTranslation = { viewModel.toggleLyricsKhmerTranslation() }
+            onToggleKhmerTranslation = { viewModel.toggleLyricsKhmerTranslation() },
+            onRetryKhmerTranslation = { viewModel.retryLyricsKhmerTranslation() }
           )
         }
       }

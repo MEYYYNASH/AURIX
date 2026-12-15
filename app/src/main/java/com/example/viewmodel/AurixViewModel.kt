@@ -245,9 +245,12 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
     false
   )
   private val khmerLyricsTranslator: com.example.data.KhmerLyricsTranslatorRepository =
-    com.example.data.PlaceholderKhmerLyricsTranslator()
+    com.example.data.MultiLanguageKhmerLyricsTranslator(
+      cacheDir = java.io.File(getApplication<Application>().cacheDir, "khmer_lyrics_cache")
+    )
   private val khmerTranslationCache =
     java.util.concurrent.ConcurrentHashMap<String, com.example.data.KhmerTranslationBatchResult>()
+  private val khmerTranslationRetryTrigger = MutableStateFlow(0)
   private val _lyricsKhmerTranslationState = MutableStateFlow(LyricsKhmerTranslationState())
   val lyricsKhmerTranslationState: StateFlow<LyricsKhmerTranslationState> =
     _lyricsKhmerTranslationState.asStateFlow()
@@ -1747,9 +1750,16 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
       }
     }
     viewModelScope.launch {
-      combine(lyricsKhmerTranslationEnabled, _lyrics, currentSong) { enabled, lyricsRes, song ->
-        Triple(enabled, lyricsRes, song)
-      }.collectLatest { (enabled, lyricsRes, song) ->
+      combine(
+        lyricsKhmerTranslationEnabled,
+        _lyrics,
+        currentSong,
+        khmerTranslationRetryTrigger
+      ) { enabled, lyricsRes, song, retryCount ->
+        Pair(Pair(enabled, lyricsRes), Pair(song, retryCount))
+      }.collectLatest { (firstPair, secondPair) ->
+        val (enabled, lyricsRes) = firstPair
+        val (song, _) = secondPair
         if (!enabled) {
           _lyricsKhmerTranslationState.value = LyricsKhmerTranslationState(enabled = false)
           return@collectLatest
@@ -1766,13 +1776,14 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
         }
         val cacheKey = "${song?.id.orEmpty()}|${rawText.hashCode()}"
         val cached = khmerTranslationCache[cacheKey]
-        if (cached != null) {
+        if (cached != null && !cached.networkFailed) {
           _lyricsKhmerTranslationState.value = LyricsKhmerTranslationState(
             enabled = true,
             isLoading = false,
             translationsByLineIndex = cached.translationsByLineIndex,
             showFirebaseNotice = cached.isPlaceholder && cached.translatedCount > 0,
-            allLinesAlreadyKhmer = cached.translatedCount == 0 && cached.alreadyKhmerCount > 0
+            allLinesAlreadyKhmer = cached.translatedCount == 0 && cached.alreadyKhmerCount > 0,
+            translationFailed = false
           )
           return@collectLatest
         }
@@ -1791,16 +1802,20 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
           )
         }.getOrElse {
           com.example.data.KhmerTranslationBatchResult(
-            isPlaceholder = khmerLyricsTranslator.requiresFirebaseAiNotice
+            isPlaceholder = khmerLyricsTranslator.requiresFirebaseAiNotice,
+            networkFailed = true
           )
         }
-        khmerTranslationCache[cacheKey] = result
+        if (!result.networkFailed) {
+          khmerTranslationCache[cacheKey] = result
+        }
         _lyricsKhmerTranslationState.value = LyricsKhmerTranslationState(
           enabled = true,
           isLoading = false,
           translationsByLineIndex = result.translationsByLineIndex,
           showFirebaseNotice = result.isPlaceholder && result.translatedCount > 0,
-          allLinesAlreadyKhmer = result.translatedCount == 0 && result.alreadyKhmerCount > 0
+          allLinesAlreadyKhmer = result.translatedCount == 0 && result.alreadyKhmerCount > 0,
+          translationFailed = result.networkFailed
         )
       }
     }
@@ -6599,6 +6614,10 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
     setLyricsKhmerTranslationEnabled(!lyricsKhmerTranslationEnabled.value)
   }
 
+  fun retryLyricsKhmerTranslation() {
+    khmerTranslationRetryTrigger.value = khmerTranslationRetryTrigger.value + 1
+  }
+
   override fun onCleared() {
     val flush = playSessionTracker.clearSession()
     if (flush != null) {
@@ -6620,7 +6639,8 @@ data class LyricsKhmerTranslationState(
   val isLoading: Boolean = false,
   val translationsByLineIndex: Map<Int, String> = emptyMap(),
   val showFirebaseNotice: Boolean = false,
-  val allLinesAlreadyKhmer: Boolean = false
+  val allLinesAlreadyKhmer: Boolean = false,
+  val translationFailed: Boolean = false
 )
 
 data class AbLoopState(
