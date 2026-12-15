@@ -2,9 +2,9 @@
   "versionName": "2.8.0",
   "versionCode": 20800,
   "releaseDate": "2026-12-15",
-  "releaseTimestampMs": 1797333600000,
+  "releaseTimestampMs": 1797334554000,
   "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.8.0/AURIX-v2.8.0.apk",
-  "sha256": "",
+  "sha256": "b8dbc0d8cde12d522624f1141ba2f04060114095134e070e771fc015ad494e95",
   "mandatory": false,
   "notes": [
     "Live All-Language to Khmer (\u1781\u17d2\u1798\u17c2\u179a) Lyrics Translation (v2.8.0): Replaced the sample preview with a real multi-language auto-detecting Khmer lyrics translator supporting English, Korean, Japanese, Chinese, Thai, Vietnamese, Lao, Burmese, Spanish, French, Russian, Arabic, Hindi, Indonesian, and 130+ languages when Translate is enabled in Settings > Lyrics or via the Lyrics \u1781\u17d2\u1798\u17c2\u179a pill; features per-script grouping for mixed-language songs, exact 1-to-1 synced line alignment, persistent offline disk cache, and 1-tap offline retry with zero API keys or sign-in required",
