@@ -59,7 +59,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.stringResource
 import coil.compose.AsyncImage
+import com.example.R
 import com.example.model.LyricLine
 import com.example.model.LyricsResult
 import com.example.model.Song
@@ -202,6 +204,9 @@ fun GlowingSyncedLyricsPane(
   reducedMotion: Boolean,
   onLineClick: (Long) -> Unit,
   onRetryLyrics: () -> Unit,
+  khmerTranslationState: com.example.viewmodel.LyricsKhmerTranslationState = com.example.viewmodel.LyricsKhmerTranslationState(),
+  onToggleKhmerTranslation: (() -> Unit)? = null,
+  onRetryKhmerTranslation: (() -> Unit)? = null,
   compactMode: Boolean = false,
   modifier: Modifier = Modifier
 ) {
@@ -229,6 +234,15 @@ fun GlowingSyncedLyricsPane(
   val isArc = skin == AurixPlayerSkin.ARC
   val inactiveColor = if (isPop) PopInk.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.36f)
   val activeTextColor = if (isPop) PopInk else Color.White
+  val activeKhmerColor = if (isPop) PopInk.copy(alpha = 0.84f) else Color(0xFF8BE9FD)
+  val inactiveKhmerColor = if (isPop) PopInk.copy(alpha = 0.48f) else Color(0xFF8BE9FD).copy(alpha = 0.56f)
+
+  fun translatedKhmerFor(index: Int, originalText: String): String? {
+    if (!khmerTranslationState.enabled) return null
+    val trimmed = originalText.trim()
+    return khmerTranslationState.translationsByLineIndex[index]?.takeIf { it.isNotBlank() }
+      ?: khmerTranslationState.translationsByOriginalLine[trimmed]?.takeIf { it.isNotBlank() }
+  }
 
   if (syncedLines.isEmpty() && plainText.isBlank()) {
     Box(
@@ -270,114 +284,291 @@ fun GlowingSyncedLyricsPane(
     return
   }
 
-  if (syncedLines.isEmpty()) {
-    val plainLines = remember(plainText) {
-      plainText.lines().map { it.trim() }.filter { it.isNotEmpty() }
-    }
-    LazyColumn(
-      modifier = modifier.fillMaxSize(),
-      contentPadding = PaddingValues(vertical = 20.dp, horizontal = 8.dp),
-      verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-      itemsIndexed(plainLines) { _, line ->
-        Text(
-          text = line,
-          style = MaterialTheme.typography.titleMedium.copy(
-            fontSize = if (compactMode) 16.sp else 19.sp,
-            fontWeight = FontWeight.SemiBold,
-            lineHeight = if (compactMode) 24.sp else 28.sp
-          ),
-          color = if (isPop) PopInk.copy(alpha = 0.86f) else Color.White.copy(alpha = 0.86f),
-          textAlign = if (isArc) TextAlign.Center else TextAlign.Start,
-          modifier = Modifier.fillMaxWidth()
-        )
-      }
-    }
-    return
-  }
-
-  LazyColumn(
-    state = listState,
-    modifier = modifier.fillMaxSize(),
-    contentPadding = PaddingValues(vertical = if (compactMode) 18.dp else 32.dp, horizontal = 4.dp),
-    verticalArrangement = Arrangement.spacedBy(if (compactMode) 10.dp else 14.dp)
-  ) {
-    itemsIndexed(syncedLines, key = { idx, item -> "${idx}_${item.timestampMs}" }) { index, line ->
-      val isActive = index == activeIndex
-      val scale by animateFloatAsState(
-        targetValue = if (isActive) 1.03f else 0.96f,
-        animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.82f, stiffness = 420f),
-        label = "glow_lyric_scale"
-      )
-      val textColor by animateColorAsState(
-        targetValue = if (isActive) activeTextColor else inactiveColor,
-        animationSpec = if (reducedMotion) snap() else tween(220),
-        label = "glow_lyric_color"
-      )
-
-      if (isPop && isActive) {
-        // Signature Pop Neo-Brutalist Neon Lime Sticker Highlight Box (Video 00:15 & 00:19)
-        Box(
+  Box(modifier = modifier.fillMaxSize()) {
+    Column(modifier = Modifier.fillMaxSize()) {
+      // Status / retry notice bar when Khmer translation is enabled
+      if (khmerTranslationState.enabled && (khmerTranslationState.translationFailed || khmerTranslationState.allLinesAlreadyKhmer)) {
+        Row(
           modifier = Modifier
             .fillMaxWidth()
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .padding(end = 6.dp, bottom = 4.dp)
-            .neoBrutalistShadow(cornerRadius = 14.dp, offsetX = 4.dp, offsetY = 4.dp, shadowColor = PopInk)
-            .clip(RoundedCornerShape(14.dp))
-            .background(PopLime)
-            .border(2.dp, PopInk, RoundedCornerShape(14.dp))
-            .clickable { onLineClick(line.timestampMs) }
-            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .padding(horizontal = 6.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(
+              if (isPop) PopCreamCard.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.11f)
+            )
+            .border(
+              if (isPop) 1.5.dp else 1.dp,
+              if (isPop) PopInk else Color.White.copy(alpha = 0.22f),
+              RoundedCornerShape(12.dp)
+            )
+            .then(
+              if (khmerTranslationState.translationFailed && onRetryKhmerTranslation != null) {
+                Modifier.clickable { onRetryKhmerTranslation() }
+              } else {
+                Modifier
+              }
+            )
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .testTag("lyrics_khmer_translation_notice"),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
+          Icon(
+            imageVector = if (khmerTranslationState.translationFailed) Icons.Rounded.Refresh else Icons.Rounded.Info,
+            contentDescription = null,
+            tint = if (isPop) PopInk else Color(0xFF67E8F9),
+            modifier = Modifier.size(15.dp)
+          )
           Text(
-            text = line.text,
-            style = MaterialTheme.typography.titleMedium.copy(
-              fontSize = if (compactMode) 16.sp else 20.sp,
-              fontWeight = FontWeight.Black,
-              lineHeight = if (compactMode) 22.sp else 27.sp
-            ),
-            color = PopInk
+            text = if (khmerTranslationState.translationFailed) {
+              stringResource(id = R.string.lyrics_khmer_failed_notice)
+            } else {
+              stringResource(id = R.string.lyrics_khmer_already_khmer_notice)
+            },
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = if (isPop) PopInk else Color.White.copy(alpha = 0.88f)
           )
         }
-      } else {
-        // Radiant Glowing Lyrics (Video 00:14, 00:16, 00:17, 00:20, 00:21)
-        Box(
+      }
+
+      if (syncedLines.isEmpty()) {
+        val plainLines = remember(plainText) {
+          plainText.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        }
+        LazyColumn(
           modifier = Modifier
-            .fillMaxWidth()
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(RoundedCornerShape(12.dp))
-            .clickable { onLineClick(line.timestampMs) }
-            .padding(horizontal = 6.dp, vertical = 4.dp)
+            .weight(1f)
+            .fillMaxWidth(),
+          contentPadding = PaddingValues(top = 16.dp, bottom = 68.dp, start = 8.dp, end = 8.dp),
+          verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-          Text(
-            text = line.text,
-            style = MaterialTheme.typography.titleLarge.copy(
-              fontSize = when {
-                compactMode && isActive -> 18.sp
-                compactMode -> 15.sp
-                isActive -> 23.sp
-                else -> 18.sp
-              },
-              fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.SemiBold,
-              lineHeight = when {
-                compactMode && isActive -> 25.sp
-                compactMode -> 21.sp
-                isActive -> 31.sp
-                else -> 25.sp
-              },
-              shadow = if (isActive && !isPop) {
-                Shadow(
-                  color = glowColor.copy(alpha = 0.85f),
-                  offset = Offset(0f, 0f),
-                  blurRadius = 26f
+          itemsIndexed(plainLines) { idx, line ->
+            val khmerLine = translatedKhmerFor(idx, line)
+            Column(
+              modifier = Modifier.fillMaxWidth(),
+              verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+              Text(
+                text = line,
+                style = MaterialTheme.typography.titleMedium.copy(
+                  fontSize = if (compactMode) 16.sp else 19.sp,
+                  fontWeight = FontWeight.SemiBold,
+                  lineHeight = if (compactMode) 24.sp else 28.sp
+                ),
+                color = if (isPop) PopInk.copy(alpha = 0.88f) else Color.White.copy(alpha = 0.88f),
+                textAlign = if (isArc) TextAlign.Center else TextAlign.Start,
+                modifier = Modifier.fillMaxWidth()
+              )
+              if (!khmerLine.isNullOrBlank()) {
+                Text(
+                  text = khmerLine,
+                  style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = if (compactMode) 13.5.sp else 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    lineHeight = if (compactMode) 20.sp else 23.sp
+                  ),
+                  color = activeKhmerColor,
+                  textAlign = if (isArc) TextAlign.Center else TextAlign.Start,
+                  modifier = Modifier.fillMaxWidth()
                 )
-              } else {
-                null
               }
-            ),
-            color = textColor,
-            textAlign = if (isArc) TextAlign.Center else TextAlign.Start,
-            modifier = Modifier.fillMaxWidth()
+            }
+          }
+        }
+      } else {
+        LazyColumn(
+          state = listState,
+          modifier = Modifier
+            .weight(1f)
+            .fillMaxWidth(),
+          contentPadding = PaddingValues(
+            top = if (compactMode) 16.dp else 28.dp,
+            bottom = 72.dp,
+            start = 4.dp,
+            end = 4.dp
+          ),
+          verticalArrangement = Arrangement.spacedBy(if (compactMode) 10.dp else 14.dp)
+        ) {
+          itemsIndexed(syncedLines, key = { idx, item -> "${idx}_${item.timestampMs}" }) { index, line ->
+            val isActive = index == activeIndex
+            val khmerLine = translatedKhmerFor(index, line.text)
+            val scale by animateFloatAsState(
+              targetValue = if (isActive) 1.03f else 0.96f,
+              animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.82f, stiffness = 420f),
+              label = "glow_lyric_scale"
+            )
+            val textColor by animateColorAsState(
+              targetValue = if (isActive) activeTextColor else inactiveColor,
+              animationSpec = if (reducedMotion) snap() else tween(220),
+              label = "glow_lyric_color"
+            )
+
+            if (isPop && isActive) {
+              // Signature Pop Neo-Brutalist Neon Lime Sticker Highlight Box (with inline Khmer translation)
+              Column(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .graphicsLayer { scaleX = scale; scaleY = scale }
+                  .padding(end = 6.dp, bottom = 4.dp)
+                  .neoBrutalistShadow(cornerRadius = 14.dp, offsetX = 4.dp, offsetY = 4.dp, shadowColor = PopInk)
+                  .clip(RoundedCornerShape(14.dp))
+                  .background(PopLime)
+                  .border(2.dp, PopInk, RoundedCornerShape(14.dp))
+                  .clickable { onLineClick(line.timestampMs) }
+                  .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+              ) {
+                Text(
+                  text = line.text,
+                  style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = if (compactMode) 16.sp else 20.sp,
+                    fontWeight = FontWeight.Black,
+                    lineHeight = if (compactMode) 22.sp else 27.sp
+                  ),
+                  color = PopInk
+                )
+                if (!khmerLine.isNullOrBlank()) {
+                  Text(
+                    text = khmerLine,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                      fontSize = if (compactMode) 13.5.sp else 15.5.sp,
+                      fontWeight = FontWeight.Bold,
+                      lineHeight = if (compactMode) 20.sp else 23.sp
+                    ),
+                    color = PopInk.copy(alpha = 0.84f)
+                  )
+                }
+              }
+            } else {
+              // Radiant Glowing Lyrics (with inline Khmer translation)
+              Column(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .graphicsLayer { scaleX = scale; scaleY = scale }
+                  .clip(RoundedCornerShape(12.dp))
+                  .clickable { onLineClick(line.timestampMs) }
+                  .padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+              ) {
+                Text(
+                  text = line.text,
+                  style = MaterialTheme.typography.titleLarge.copy(
+                    fontSize = when {
+                      compactMode && isActive -> 18.sp
+                      compactMode -> 15.sp
+                      isActive -> 23.sp
+                      else -> 18.sp
+                    },
+                    fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.SemiBold,
+                    lineHeight = when {
+                      compactMode && isActive -> 25.sp
+                      compactMode -> 21.sp
+                      isActive -> 31.sp
+                      else -> 25.sp
+                    },
+                    shadow = if (isActive && !isPop) {
+                      Shadow(
+                        color = glowColor.copy(alpha = 0.85f),
+                        offset = Offset(0f, 0f),
+                        blurRadius = 26f
+                      )
+                    } else {
+                      null
+                    }
+                  ),
+                  color = textColor,
+                  textAlign = if (isArc) TextAlign.Center else TextAlign.Start,
+                  modifier = Modifier.fillMaxWidth()
+                )
+                if (!khmerLine.isNullOrBlank()) {
+                  Text(
+                    text = khmerLine,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                      fontSize = when {
+                        compactMode && isActive -> 13.5.sp
+                        compactMode -> 12.sp
+                        isActive -> 16.sp
+                        else -> 13.5.sp
+                      },
+                      fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
+                      lineHeight = when {
+                        compactMode && isActive -> 20.sp
+                        compactMode -> 18.sp
+                        isActive -> 24.sp
+                        else -> 20.sp
+                      }
+                    ),
+                    color = if (isActive) activeKhmerColor else inactiveKhmerColor,
+                    textAlign = if (isArc) TextAlign.Center else TextAlign.Start,
+                    modifier = Modifier.fillMaxWidth()
+                  )
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // Floating Khmer Translate Pill Button (visible on EVERY skin: Pop, Immersive, Arc, Vinyl, Editorial, Sideways)
+    if (onToggleKhmerTranslation != null) {
+      val enabled = khmerTranslationState.enabled
+      val loading = khmerTranslationState.isLoading
+      Surface(
+        onClick = onToggleKhmerTranslation,
+        shape = CircleShape,
+        color = when {
+          isPop && enabled -> PopLime
+          isPop -> PopCreamCard
+          enabled -> Color(0xFF22D3EE).copy(alpha = 0.26f)
+          else -> Color.Black.copy(alpha = 0.44f)
+        },
+        border = BorderStroke(
+          width = if (isPop) 2.dp else 1.dp,
+          color = when {
+            isPop -> PopInk
+            enabled -> Color(0xFF67E8F9).copy(alpha = 0.80f)
+            else -> Color.White.copy(alpha = 0.28f)
+          }
+        ),
+        shadowElevation = if (isPop) 4.dp else 6.dp,
+        modifier = Modifier
+          .align(Alignment.BottomEnd)
+          .padding(end = 6.dp, bottom = 8.dp)
+          .minimumInteractiveComponentSize()
+          .testTag("lyrics_khmer_translate_button")
+      ) {
+        Row(
+          modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+          if (loading) {
+            CircularProgressIndicator(
+              strokeWidth = 2.dp,
+              color = if (isPop) PopInk else Color(0xFF67E8F9),
+              modifier = Modifier.size(15.dp)
+            )
+          } else {
+            Icon(
+              imageVector = Icons.Rounded.Translate,
+              contentDescription = stringResource(id = R.string.lyrics_khmer_translate_cd),
+              tint = when {
+                isPop -> PopInk
+                enabled -> Color(0xFF67E8F9)
+                else -> Color.White
+              },
+              modifier = Modifier.size(17.dp)
+            )
+          }
+          Text(
+            text = stringResource(id = R.string.lyrics_khmer_translate_pill),
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+            color = when {
+              isPop -> PopInk
+              enabled -> Color(0xFFE0F2FE)
+              else -> Color.White
+            }
           )
         }
       }
@@ -496,6 +687,7 @@ fun PopNeoBrutalistPlayerStage(
   showLyrics: Boolean,
   shuffleEnabled: Boolean,
   repeatEnabled: Boolean,
+  playbackSpeed: Float = 1.0f,
   reducedMotion: Boolean,
   onToggleLyrics: (Boolean) -> Unit,
   onPlayPause: () -> Unit,
@@ -512,7 +704,10 @@ fun PopNeoBrutalistPlayerStage(
   onOpenQueue: () -> Unit,
   onOpenEqualizer: () -> Unit,
   onOpenDetails: () -> Unit,
-  onClose: () -> Unit
+  onClose: () -> Unit,
+  khmerTranslationState: com.example.viewmodel.LyricsKhmerTranslationState = com.example.viewmodel.LyricsKhmerTranslationState(),
+  onToggleKhmerTranslation: () -> Unit = {},
+  onRetryKhmerTranslation: () -> Unit = {}
 ) {
   val safeDuration = durationMs.coerceAtLeast(1L)
   val progress = (currentPositionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
@@ -655,6 +850,9 @@ fun PopNeoBrutalistPlayerStage(
               reducedMotion = reducedMotion,
               onLineClick = onLineClick,
               onRetryLyrics = onRetryLyrics,
+              khmerTranslationState = khmerTranslationState,
+              onToggleKhmerTranslation = onToggleKhmerTranslation,
+              onRetryKhmerTranslation = onRetryKhmerTranslation,
               modifier = Modifier.weight(1f)
             )
           }
@@ -664,24 +862,17 @@ fun PopNeoBrutalistPlayerStage(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
           ) {
-            // Framed Pop Artwork Card with hard offset shadow (Video 00:09)
-            Box(
-              modifier = Modifier
-                .fillMaxWidth(0.90f)
-                .aspectRatio(1f)
-                .padding(end = 6.dp, bottom = 6.dp)
-                .neoBrutalistShadow(cornerRadius = 26.dp, offsetX = 6.dp, offsetY = 6.dp, shadowColor = PopInk)
-                .clip(RoundedCornerShape(26.dp))
-                .background(PopCreamCard)
-                .border(2.5.dp, PopInk, RoundedCornerShape(26.dp))
-            ) {
-              AsyncImage(
-                model = song.artworkUrl,
-                contentDescription = song.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-              )
-            }
+            // Framed Pop Artwork Sleeve + Emerging Spinning Vinyl Record (responds to playback state)
+            NowPlayingPopPeekingVinylSleeve(
+              song = song,
+              isPlaying = isPlaying,
+              playbackSpeed = playbackSpeed,
+              reducedMotion = reducedMotion,
+              inkColor = PopInk,
+              cardColor = PopCreamCard,
+              accentColor = PopLime,
+              onPlayPause = onPlayPause
+            )
           }
         }
       }
@@ -915,7 +1106,10 @@ fun FullBleedImmersivePlayerStage(
   onOpenQueue: () -> Unit,
   onOpenEqualizer: () -> Unit,
   onOpenDetails: () -> Unit,
-  onClose: () -> Unit
+  onClose: () -> Unit,
+  khmerTranslationState: com.example.viewmodel.LyricsKhmerTranslationState = com.example.viewmodel.LyricsKhmerTranslationState(),
+  onToggleKhmerTranslation: () -> Unit = {},
+  onRetryKhmerTranslation: () -> Unit = {}
 ) {
   val deepBase = if (dynamicBg) lerp(c1, Color(0xFF07080D), 0.72f) else Color(0xFF090B10)
   val deepSecondary = if (dynamicBg) lerp(c2, Color(0xFF0A0C14), 0.78f) else Color(0xFF06070B)
@@ -994,6 +1188,9 @@ fun FullBleedImmersivePlayerStage(
           reducedMotion = reducedMotion,
           onLineClick = onLineClick,
           onRetryLyrics = onRetryLyrics,
+          khmerTranslationState = khmerTranslationState,
+          onToggleKhmerTranslation = onToggleKhmerTranslation,
+          onRetryKhmerTranslation = onRetryKhmerTranslation,
           modifier = Modifier
             .weight(1f)
             .fillMaxWidth()
@@ -1160,7 +1357,10 @@ fun ArcHaloPlayerStage(
   onOpenQueue: () -> Unit,
   onOpenEqualizer: () -> Unit,
   onOpenDetails: () -> Unit,
-  onClose: () -> Unit
+  onClose: () -> Unit,
+  khmerTranslationState: com.example.viewmodel.LyricsKhmerTranslationState = com.example.viewmodel.LyricsKhmerTranslationState(),
+  onToggleKhmerTranslation: () -> Unit = {},
+  onRetryKhmerTranslation: () -> Unit = {}
 ) {
   val deepBase = if (dynamicBg) lerp(c1, Color(0xFF06070B), 0.70f) else Color(0xFF07080C)
   val deepBottom = if (dynamicBg) lerp(c2, Color(0xFF050609), 0.82f) else Color(0xFF050608)
@@ -1277,6 +1477,9 @@ fun ArcHaloPlayerStage(
           reducedMotion = reducedMotion,
           onLineClick = onLineClick,
           onRetryLyrics = onRetryLyrics,
+          khmerTranslationState = khmerTranslationState,
+          onToggleKhmerTranslation = onToggleKhmerTranslation,
+          onRetryKhmerTranslation = onRetryKhmerTranslation,
           modifier = Modifier
             .weight(1f)
             .fillMaxWidth()
@@ -1439,7 +1642,10 @@ fun SidewaysLandscapeStudioPlayer(
   onRetryLyrics: () -> Unit,
   onOpenSkinPicker: () -> Unit,
   onExitSideways: () -> Unit,
-  onClose: () -> Unit
+  onClose: () -> Unit,
+  khmerTranslationState: com.example.viewmodel.LyricsKhmerTranslationState = com.example.viewmodel.LyricsKhmerTranslationState(),
+  onToggleKhmerTranslation: () -> Unit = {},
+  onRetryKhmerTranslation: () -> Unit = {}
 ) {
   val isPop = skin == AurixPlayerSkin.POP
   val safeDuration = durationMs.coerceAtLeast(1L)
@@ -1573,6 +1779,9 @@ fun SidewaysLandscapeStudioPlayer(
           reducedMotion = reducedMotion,
           onLineClick = onLineClick,
           onRetryLyrics = onRetryLyrics,
+          khmerTranslationState = khmerTranslationState,
+          onToggleKhmerTranslation = onToggleKhmerTranslation,
+          onRetryKhmerTranslation = onRetryKhmerTranslation,
           compactMode = true
         )
       }

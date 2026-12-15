@@ -66,6 +66,7 @@ fun VinylTurntablePlayerStage(
   dynamicBg: Boolean,
   c1: Color,
   c2: Color,
+  playbackSpeed: Float = 1.0f,
   reducedMotion: Boolean,
   onToggleLyrics: (Boolean) -> Unit,
   onPlayPause: () -> Unit,
@@ -82,7 +83,10 @@ fun VinylTurntablePlayerStage(
   onOpenQueue: () -> Unit,
   onOpenEqualizer: () -> Unit,
   onOpenDetails: () -> Unit,
-  onClose: () -> Unit
+  onClose: () -> Unit,
+  khmerTranslationState: com.example.viewmodel.LyricsKhmerTranslationState = com.example.viewmodel.LyricsKhmerTranslationState(),
+  onToggleKhmerTranslation: () -> Unit = {},
+  onRetryKhmerTranslation: () -> Unit = {}
 ) {
   val context = LocalContext.current
   val warmGold = Color(0xFFF5B942)
@@ -90,29 +94,12 @@ fun VinylTurntablePlayerStage(
   val safeDuration = durationMs.coerceAtLeast(1L)
   val progress = (currentPositionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
 
-  // Continuous, pause-preserving vinyl rotation (zero jump on pause/resume)
-  var vinylAngle by remember { mutableFloatStateOf(0f) }
-  LaunchedEffect(isPlaying, reducedMotion) {
-    if (!isPlaying || reducedMotion) return@LaunchedEffect
-    var lastFrameNanos = withFrameNanos { it }
-    while (true) {
-      val now = withFrameNanos { it }
-      val dtSec = ((now - lastFrameNanos).coerceAtMost(50_000_000L)) / 1_000_000_000f
-      lastFrameNanos = now
-      vinylAngle = (vinylAngle + dtSec * 38f) % 360f
-    }
-  }
-
-  val tonearmAngle by animateFloatAsState(
-    targetValue = if (isPlaying) 24f else 6f,
-    animationSpec = spring(stiffness = Spring.StiffnessLow, dampingRatio = 0.78f),
-    label = "vinyl_tonearm_angle"
-  )
-
-  val discPeekFraction by animateFloatAsState(
-    targetValue = if (isPlaying) 1f else 0.72f,
-    animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = 0.82f),
-    label = "vinyl_disc_peek"
+  // Physics-driven continuous vinyl rotation (motor spin-up & coast-down friction, zero jump)
+  val vinylAngleState = rememberVinylSpinAngle(
+    isPlaying = isPlaying,
+    playbackSpeed = playbackSpeed,
+    reducedMotion = reducedMotion,
+    baseDegPerSec = 42f
   )
 
   Box(
@@ -208,6 +195,9 @@ fun VinylTurntablePlayerStage(
           reducedMotion = reducedMotion,
           onLineClick = onLineClick,
           onRetryLyrics = onRetryLyrics,
+          khmerTranslationState = khmerTranslationState,
+          onToggleKhmerTranslation = onToggleKhmerTranslation,
+          onRetryKhmerTranslation = onRetryKhmerTranslation,
           modifier = Modifier
             .weight(1f)
             .fillMaxWidth()
@@ -215,158 +205,20 @@ fun VinylTurntablePlayerStage(
       } else {
         Spacer(Modifier.weight(0.55f))
 
-        // Turntable Stage: Album Sleeve + Peeking Spinning Vinyl Record + Tonearm
-        BoxWithConstraints(
-          modifier = Modifier
-            .fillMaxWidth()
-            .height(276.dp),
-          contentAlignment = Alignment.Center
-        ) {
-          val sleeveSize = min(maxWidth.value * 0.62f, 224f).dp
-          val discSize = sleeveSize * 0.94f
-          val peekOffset = (sleeveSize * 0.30f) * discPeekFraction
-
-          // Spinning Vinyl Record Disc (behind sleeve, peeking right)
-          Box(
-            modifier = Modifier
-              .offset(x = peekOffset)
-              .size(discSize)
-              .graphicsLayer { rotationZ = vinylAngle }
-              .shadow(18.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black)
-              .clip(CircleShape)
-              .background(Color(0xFF121215)),
-            contentAlignment = Alignment.Center
-          ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-              val radius = size.minDimension / 2f
-              val center = Offset(size.width / 2f, size.height / 2f)
-
-              // Glossy vinyl sheen sweep
-              drawCircle(
-                brush = Brush.sweepGradient(
-                  listOf(
-                    Color(0xFF141418),
-                    Color(0xFF282830),
-                    Color(0xFF121216),
-                    Color(0xFF2C2A32),
-                    Color(0xFF141418)
-                  )
-                ),
-                radius = radius,
-                center = center
-              )
-
-              // Concentric analog micro-grooves
-              for (ring in 4..10) {
-                val r = radius * (0.42f + ring * 0.052f)
-                drawCircle(
-                  color = Color.White.copy(alpha = if (ring % 2 == 0) 0.07f else 0.035f),
-                  radius = r,
-                  center = center,
-                  style = Stroke(width = 1.dp.toPx())
-                )
-              }
-
-              // Outer bevel rim
-              drawCircle(
-                color = warmGold.copy(alpha = 0.24f),
-                radius = radius - 1.dp.toPx(),
-                center = center,
-                style = Stroke(width = 1.4.dp.toPx())
-              )
-            }
-
-            // Center album-tinted record label + metal spindle
-            Box(
-              modifier = Modifier
-                .size(discSize * 0.35f)
-                .clip(CircleShape)
-                .background(Brush.radialGradient(listOf(warmGold.copy(alpha = 0.95f), c1.copy(alpha = 0.9f))))
-                .border(1.5.dp, Color.Black.copy(alpha = 0.55f), CircleShape),
-              contentAlignment = Alignment.Center
-            ) {
-              Box(
-                modifier = Modifier
-                  .size(12.dp)
-                  .clip(CircleShape)
-                  .background(Color(0xFF1A1A1E))
-                  .border(1.5.dp, Color.White.copy(alpha = 0.55f), CircleShape)
-              )
-            }
-          }
-
-          // Square Album Sleeve (front-left)
-          Box(
-            modifier = Modifier
-              .offset(x = -sleeveSize * 0.16f)
-              .size(sleeveSize)
-              .shadow(22.dp, RoundedCornerShape(16.dp), ambientColor = Color.Black, spotColor = Color.Black)
-              .clip(RoundedCornerShape(16.dp))
-              .border(1.2.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(16.dp))
-          ) {
-            SongArtwork(
-              song = song,
-              modifier = Modifier.fillMaxSize(),
-              cornerRadius = 16.dp,
-              iconSize = 56.dp
-            )
-            // Subtle vinyl sleeve spine crease
-            Box(
-              modifier = Modifier
-                .align(Alignment.CenterStart)
-                .fillMaxHeight()
-                .width(8.dp)
-                .background(
-                  Brush.horizontalGradient(
-                    listOf(Color.Black.copy(alpha = 0.34f), Color.Transparent)
-                  )
-                )
-            )
-          }
-
-          // Minimalist Brushed-Gold Tonearm Indicator (top-right)
-          Box(
-            modifier = Modifier
-              .align(Alignment.TopEnd)
-              .padding(end = 6.dp, top = 8.dp)
-              .size(width = 48.dp, height = 104.dp)
-              .graphicsLayer {
-                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.75f, 0.15f)
-                rotationZ = tonearmAngle
-              }
-          ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-              val pivot = Offset(size.width * 0.75f, size.height * 0.15f)
-              val elbow = Offset(size.width * 0.62f, size.height * 0.70f)
-              val tip = Offset(size.width * 0.28f, size.height * 0.90f)
-
-              drawLine(
-                color = Color(0xFFE7D8BC).copy(alpha = 0.85f),
-                start = pivot,
-                end = elbow,
-                strokeWidth = 3.2.dp.toPx(),
-                cap = StrokeCap.Round
-              )
-              drawLine(
-                color = warmGold,
-                start = elbow,
-                end = tip,
-                strokeWidth = 3.8.dp.toPx(),
-                cap = StrokeCap.Round
-              )
-              drawCircle(
-                color = Color(0xFF282522),
-                radius = 9.dp.toPx(),
-                center = pivot
-              )
-              drawCircle(
-                color = warmGold,
-                radius = 4.dp.toPx(),
-                center = pivot
-              )
-            }
-          }
-        }
+        // Turntable Stage: Album Sleeve + Emerging Spinning Vinyl Record + Progress-Tracking Tonearm
+        NowPlayingSleeveWithVinylStage(
+          song = song,
+          angleState = vinylAngleState,
+          isPlaying = isPlaying,
+          progress = progress,
+          accentColor = warmGold,
+          secondaryColor = c1,
+          reducedMotion = reducedMotion,
+          stageHeight = 278.dp,
+          showTonearm = true,
+          metallicTint = Color(0xFFE7D8BC),
+          onPlayPause = onPlayPause
+        )
 
         Spacer(Modifier.weight(0.55f))
       }
@@ -544,7 +396,10 @@ fun EditorialMinimalPlayerStage(
   onOpenQueue: () -> Unit,
   onOpenEqualizer: () -> Unit,
   onOpenDetails: () -> Unit,
-  onClose: () -> Unit
+  onClose: () -> Unit,
+  khmerTranslationState: com.example.viewmodel.LyricsKhmerTranslationState = com.example.viewmodel.LyricsKhmerTranslationState(),
+  onToggleKhmerTranslation: () -> Unit = {},
+  onRetryKhmerTranslation: () -> Unit = {}
 ) {
   val canvasBlack = Color(0xFF090A0D)
   val crispWhite = Color(0xFFF6F7F9)
@@ -604,6 +459,9 @@ fun EditorialMinimalPlayerStage(
           reducedMotion = reducedMotion,
           onLineClick = onLineClick,
           onRetryLyrics = onRetryLyrics,
+          khmerTranslationState = khmerTranslationState,
+          onToggleKhmerTranslation = onToggleKhmerTranslation,
+          onRetryKhmerTranslation = onRetryKhmerTranslation,
           modifier = Modifier
             .weight(1f)
             .fillMaxWidth()

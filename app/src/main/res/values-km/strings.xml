@@ -1093,5 +1093,13 @@
     <string name="settings_backup_import_btn">ស្តារទិន្នន័យ</string>
     <string name="backup_export_success">បានរក្សាទុក (%1$d ចូលចិត្ត, %2$d អាល់ប៊ុម, %3$d ទំនុកផ្ទាល់ខ្លួន)</string>
     <string name="backup_import_success">បានស្តារ %1$d ចូលចិត្ត, %2$d អាល់ប៊ុម និង %3$d ទំនុកផ្ទាល់ខ្លួន</string>
+
+    <!-- Now Playing Spinning Vinyl Record -->
+    <string name="np_stage_mode_vinyl">ថាសវីនីល</string>
+    <string name="np_stage_mode_sleeve">គម្របបទ</string>
+    <string name="np_vinyl_cd_playing">ថាសវីនីលកំពុងវិល ចុចដើម្បីផ្អាក</string>
+    <string name="np_vinyl_cd_paused">ថាសវីនីលត្រូវបានផ្អាក ចុចដើម្បីចាក់</string>
+    <string name="np_tonearm_cd_engaged">ម្ជុលចាក់នៅលើថាស ចុចដើម្បីផ្អាក</string>
+    <string name="np_tonearm_cd_parked">ម្ជុលចាក់សម្រាក ចុចដើម្បីចាក់</string>
 </resources>
 

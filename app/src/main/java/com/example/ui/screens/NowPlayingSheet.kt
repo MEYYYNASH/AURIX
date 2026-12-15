@@ -247,7 +247,10 @@ fun NowPlayingSheet(
         onExitSideways = {
           if (forceSidewaysMode) forceSidewaysMode = false else onClose()
         },
-        onClose = onClose
+        onClose = onClose,
+        khmerTranslationState = khmerTranslationState,
+        onToggleKhmerTranslation = onToggleKhmerTranslation,
+        onRetryKhmerTranslation = onRetryKhmerTranslation
       )
     } else if (activeSkin == AurixPlayerSkin.POP) {
       PopNeoBrutalistPlayerStage(
@@ -260,6 +263,7 @@ fun NowPlayingSheet(
         showLyrics = showLyrics,
         shuffleEnabled = shuffleEnabled,
         repeatEnabled = repeatEnabled,
+        playbackSpeed = playbackSpeed,
         reducedMotion = reducedMotion,
         onToggleLyrics = { showLyrics = it },
         onPlayPause = onPlayPause,
@@ -276,7 +280,10 @@ fun NowPlayingSheet(
         onOpenQueue = { showQueue = true },
         onOpenEqualizer = { showEqualizer = true },
         onOpenDetails = { showDetails = true },
-        onClose = onClose
+        onClose = onClose,
+        khmerTranslationState = khmerTranslationState,
+        onToggleKhmerTranslation = onToggleKhmerTranslation,
+        onRetryKhmerTranslation = onRetryKhmerTranslation
       )
     } else if (activeSkin == AurixPlayerSkin.IMMERSIVE) {
       FullBleedImmersivePlayerStage(
@@ -308,7 +315,10 @@ fun NowPlayingSheet(
         onOpenQueue = { showQueue = true },
         onOpenEqualizer = { showEqualizer = true },
         onOpenDetails = { showDetails = true },
-        onClose = onClose
+        onClose = onClose,
+        khmerTranslationState = khmerTranslationState,
+        onToggleKhmerTranslation = onToggleKhmerTranslation,
+        onRetryKhmerTranslation = onRetryKhmerTranslation
       )
     } else if (activeSkin == AurixPlayerSkin.ARC) {
       ArcHaloPlayerStage(
@@ -340,7 +350,10 @@ fun NowPlayingSheet(
         onOpenQueue = { showQueue = true },
         onOpenEqualizer = { showEqualizer = true },
         onOpenDetails = { showDetails = true },
-        onClose = onClose
+        onClose = onClose,
+        khmerTranslationState = khmerTranslationState,
+        onToggleKhmerTranslation = onToggleKhmerTranslation,
+        onRetryKhmerTranslation = onRetryKhmerTranslation
       )
     } else if (activeSkin == AurixPlayerSkin.VINYL) {
       VinylTurntablePlayerStage(
@@ -356,6 +369,7 @@ fun NowPlayingSheet(
         dynamicBg = dynamicBg,
         c1 = c1,
         c2 = c2,
+        playbackSpeed = playbackSpeed,
         reducedMotion = reducedMotion,
         onToggleLyrics = { showLyrics = it },
         onPlayPause = onPlayPause,
@@ -372,7 +386,10 @@ fun NowPlayingSheet(
         onOpenQueue = { showQueue = true },
         onOpenEqualizer = { showEqualizer = true },
         onOpenDetails = { showDetails = true },
-        onClose = onClose
+        onClose = onClose,
+        khmerTranslationState = khmerTranslationState,
+        onToggleKhmerTranslation = onToggleKhmerTranslation,
+        onRetryKhmerTranslation = onRetryKhmerTranslation
       )
     } else if (activeSkin == AurixPlayerSkin.EDITORIAL) {
       EditorialMinimalPlayerStage(
@@ -404,7 +421,10 @@ fun NowPlayingSheet(
         onOpenQueue = { showQueue = true },
         onOpenEqualizer = { showEqualizer = true },
         onOpenDetails = { showDetails = true },
-        onClose = onClose
+        onClose = onClose,
+        khmerTranslationState = khmerTranslationState,
+        onToggleKhmerTranslation = onToggleKhmerTranslation,
+        onRetryKhmerTranslation = onRetryKhmerTranslation
       )
     } else {
     // Isolated 120Hz GPU backdrop (downsampled 160px art + graphicsLayer-only drift — 0 recompositions of NowPlayingSheet)
@@ -552,82 +572,22 @@ fun NowPlayingSheet(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
           ) {
-            val artScaleState = animateFloatAsState(
-              targetValue = if (isPlaying) 1.0f else 0.94f,
-              animationSpec = if (reducedMotion) snap() else spring(dampingRatio = Spring.DampingRatioLowBouncy),
-              label = "art_scale"
+            val safeDurationMs = durationMs.coerceAtLeast(1L)
+            val playbackProgress = (currentPositionMs.toFloat() / safeDurationMs.toFloat()).coerceIn(0f, 1f)
+
+            NowPlayingClassicVinylStage(
+              song = song,
+              isPlaying = isPlaying,
+              progress = playbackProgress,
+              playbackSpeed = playbackSpeed,
+              c1 = c1,
+              c2 = c2,
+              reducedMotion = reducedMotion,
+              compactMode = activeLyricLine != null,
+              onPlayPause = onPlayPause
             )
-            val auraTransition = if (!reducedMotion && isPlaying) {
-              rememberInfiniteTransition(label = "art_aura_transition")
-            } else {
-              null
-            }
-            val auraPulseState = auraTransition?.animateFloat(
-              initialValue = 0.96f,
-              targetValue = 1.08f,
-              animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 2800, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-              ),
-              label = "art_aura_pulse"
-            )
-            val artSize = if (activeLyricLine != null) 246.dp else 274.dp
 
-            Box(contentAlignment = Alignment.Center) {
-              // Ambient Artwork Aura behind the cover art while actively playing (GPU graphicsLayer — 0 recompositions)
-              Box(
-                modifier = Modifier
-                  .size(artSize + 36.dp)
-                  .graphicsLayer {
-                    val s = when {
-                      !isPlaying -> 0.88f
-                      reducedMotion -> 1.0f
-                      else -> auraPulseState?.value ?: 1.0f
-                    }
-                    scaleX = s
-                    scaleY = s
-                    alpha = if (isPlaying) 0.72f else 0.25f
-                  }
-                  .drawBehind {
-                    if (size.minDimension <= 0f) return@drawBehind
-                    drawCircle(
-                      brush = Brush.radialGradient(
-                        colors = listOf(
-                          c1.copy(alpha = 0.50f),
-                          c2.copy(alpha = 0.24f),
-                          Color.Transparent
-                        ),
-                        center = Offset(size.width * 0.5f, size.height * 0.5f),
-                        radius = (size.maxDimension * 0.5f).coerceAtLeast(1f)
-                      ),
-                      radius = (size.minDimension * 0.5f).coerceAtLeast(1f),
-                      center = Offset(size.width * 0.5f, size.height * 0.5f)
-                    )
-                  }
-              )
-
-              Surface(
-                modifier = Modifier
-                  .size(artSize)
-                  .graphicsLayer {
-                    val s = artScaleState.value
-                    scaleX = s
-                    scaleY = s
-                  },
-                shape = RoundedCornerShape(28.dp),
-                shadowElevation = 24.dp,
-                color = Color.Transparent
-              ) {
-                SongArtwork(
-                  song = song,
-                  modifier = Modifier.fillMaxSize(),
-                  cornerRadius = 28.dp,
-                  iconSize = 84.dp
-                )
-              }
-            }
-
-            Spacer(modifier = Modifier.height(22.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
             Row(
               modifier = Modifier.fillMaxWidth(),

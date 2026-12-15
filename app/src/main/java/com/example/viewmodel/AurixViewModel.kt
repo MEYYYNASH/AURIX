@@ -1766,7 +1766,13 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
         }
         val rawText = lyricsRes?.rawLrc?.takeIf { it.isNotBlank() }
           ?: lyricsRes?.plain?.takeIf { it.isNotBlank() }
-        if (rawText.isNullOrBlank()) {
+        val syncedFallbackLines = lyricsRes?.synced.orEmpty()
+        val lineTexts: List<String> = when {
+          !rawText.isNullOrBlank() -> com.example.lyrics.LrcParser.parse(rawText).lines.map { it.text }
+          syncedFallbackLines.isNotEmpty() -> syncedFallbackLines.map { it.text }
+          else -> emptyList()
+        }
+        if (lineTexts.isEmpty()) {
           _lyricsKhmerTranslationState.value = LyricsKhmerTranslationState(
             enabled = true,
             isLoading = false,
@@ -1774,13 +1780,25 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
           )
           return@collectLatest
         }
-        val cacheKey = "${song?.id.orEmpty()}|${rawText.hashCode()}"
+        val cacheKey = "${song?.id.orEmpty()}|${(rawText ?: lineTexts.joinToString("\n")).hashCode()}"
+        fun buildTextLookup(byIndex: Map<Int, String>): Map<String, String> {
+          if (byIndex.isEmpty()) return emptyMap()
+          val out = HashMap<String, String>(byIndex.size)
+          for ((idx, translated) in byIndex) {
+            val orig = lineTexts.getOrNull(idx)?.trim()
+            if (!orig.isNullOrBlank() && translated.isNotBlank()) {
+              out[orig] = translated
+            }
+          }
+          return out
+        }
         val cached = khmerTranslationCache[cacheKey]
         if (cached != null && !cached.networkFailed) {
           _lyricsKhmerTranslationState.value = LyricsKhmerTranslationState(
             enabled = true,
             isLoading = false,
             translationsByLineIndex = cached.translationsByLineIndex,
+            translationsByOriginalLine = buildTextLookup(cached.translationsByLineIndex),
             showFirebaseNotice = cached.isPlaceholder && cached.translatedCount > 0,
             allLinesAlreadyKhmer = cached.translatedCount == 0 && cached.alreadyKhmerCount > 0,
             translationFailed = false
@@ -1792,8 +1810,6 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
           isLoading = true,
           showFirebaseNotice = khmerLyricsTranslator.requiresFirebaseAiNotice
         )
-        val parsed = com.example.lyrics.LrcParser.parse(rawText)
-        val lineTexts = parsed.lines.map { it.text }
         val result = runCatching {
           khmerLyricsTranslator.translateLinesToKhmer(
             songTitle = song?.title.orEmpty(),
@@ -1813,6 +1829,7 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
           enabled = true,
           isLoading = false,
           translationsByLineIndex = result.translationsByLineIndex,
+          translationsByOriginalLine = buildTextLookup(result.translationsByLineIndex),
           showFirebaseNotice = result.isPlaceholder && result.translatedCount > 0,
           allLinesAlreadyKhmer = result.translatedCount == 0 && result.alreadyKhmerCount > 0,
           translationFailed = result.networkFailed
@@ -6638,6 +6655,7 @@ data class LyricsKhmerTranslationState(
   val enabled: Boolean = false,
   val isLoading: Boolean = false,
   val translationsByLineIndex: Map<Int, String> = emptyMap(),
+  val translationsByOriginalLine: Map<String, String> = emptyMap(),
   val showFirebaseNotice: Boolean = false,
   val allLinesAlreadyKhmer: Boolean = false,
   val translationFailed: Boolean = false

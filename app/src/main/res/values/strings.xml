@@ -1196,5 +1196,13 @@
     <string name="settings_backup_import_btn">Restore</string>
     <string name="backup_export_success">Backup saved (%1$d likes, %2$d albums, %3$d custom lyrics)</string>
     <string name="backup_import_success">Restored %1$d likes, %2$d albums &amp; %3$d custom lyrics</string>
+
+    <!-- Now Playing Spinning Vinyl Record -->
+    <string name="np_stage_mode_vinyl">Vinyl</string>
+    <string name="np_stage_mode_sleeve">Sleeve</string>
+    <string name="np_vinyl_cd_playing">Spinning vinyl record, tap to pause</string>
+    <string name="np_vinyl_cd_paused">Paused vinyl record, tap to play</string>
+    <string name="np_tonearm_cd_engaged">Turntable tonearm on record, tap to pause</string>
+    <string name="np_tonearm_cd_parked">Turntable tonearm parked, tap to play</string>
 </resources>
 
