@@ -42,6 +42,7 @@ val YoutubeBrandRed = Color(0xFFEF4444)
 val AppleMusicBrandPink = Color(0xFFFA243C)
 val DeezerBrandPurple = Color(0xFFA238FF)
 val SoundCloudBrandOrange = Color(0xFFFF5500)
+val TikTokBrandCyan = Color(0xFF00D4C8)
 
 data class QuickSpotifyPreset(
   val title: String,
@@ -139,6 +140,13 @@ fun UniversalLinkPlatformBadgesRow(
         label = "SoundCloud",
         accentColor = SoundCloudBrandOrange,
         isActive = detectedPlatform == MusicImportPlatform.SOUNDCLOUD,
+        darkTheme = darkTheme,
+        reducedMotion = reducedMotion
+      )
+      PlatformSupportBadgeChip(
+        label = "TikTok",
+        accentColor = TikTokBrandCyan,
+        isActive = detectedPlatform == MusicImportPlatform.TIKTOK,
         darkTheme = darkTheme,
         reducedMotion = reducedMotion
       )
@@ -451,9 +459,9 @@ fun TracklistAndFileImportModalSheet(
           )
           Text(
             text = if (isKhmer) {
-              "គាំទ្រ Spotify Link, YouTube, Apple Music, Deezer, បញ្ជីឈ្មោះបទ ឬឯកសារ .CSV / .M3U"
+              "គាំទ្រ Spotify Link, YouTube, TikTok, Apple Music, Deezer, បញ្ជីឈ្មោះបទ ឬឯកសារ .CSV / .M3U"
             } else {
-              "Paste a Spotify / Apple Music / Deezer link, multi-line song list, or import a .CSV / .M3U file"
+              "Paste a Spotify / TikTok / Apple Music / Deezer link, multi-line song list, or import a .CSV / .M3U file"
             },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant

@@ -168,9 +168,9 @@
     <string name="search_loading_link">Analyzing link…</string>
     <string name="search_no_results_title">No YouTube songs found</string>
     <string name="search_no_results_sub">Try searching another track title or artist name.</string>
-    <string name="search_yt_title">Spotify, YouTube &amp; Music Link Import</string>
-    <string name="search_yt_subtitle">Paste any Spotify, YouTube, Apple Music, Deezer, or SoundCloud song &amp; playlist link</string>
-    <string name="search_yt_placeholder">Paste Spotify, YouTube, Apple Music, or Deezer link…</string>
+    <string name="search_yt_title">Spotify, YouTube, TikTok &amp; Music Link Import</string>
+    <string name="search_yt_subtitle">Paste any Spotify, YouTube, TikTok, Apple Music, Deezer, or SoundCloud link</string>
+    <string name="search_yt_placeholder">Paste Spotify, YouTube, TikTok, Apple Music, or Deezer link…</string>
     <string name="search_yt_paste">Paste Link</string>
     <string name="search_yt_clipboard_empty">Clipboard is empty</string>
     <string name="search_yt_analyze">Import</string>
@@ -182,9 +182,9 @@
     <string name="yt_install_format">Download %1$s (%2$s)</string>
     <string name="yt_download_another">Download Another Format</string>
     <string name="yt_saved_banner">Saved to My songs &amp; Music/AURIX</string>
-    <string name="search_yt_guide_title">How Spotify &amp; multi-platform link import works</string>
-    <string name="search_yt_step1_title">1. Paste a Spotify, YouTube, Apple Music, or Deezer URL</string>
-    <string name="search_yt_step1_sub">Imports single songs, full Spotify/YouTube playlists, albums, or CSV/M3U tracklists</string>
+    <string name="search_yt_guide_title">How multi-platform &amp; TikTok link import works</string>
+    <string name="search_yt_step1_title">1. Paste a Spotify, YouTube, TikTok, or Apple Music URL</string>
+    <string name="search_yt_step1_sub">Imports single songs, TikTok audio &amp; short links, playlists, albums, or CSV/M3U tracklists</string>
     <string name="search_yt_step2_title">2. Listen as a playlist or pick quality</string>
     <string name="search_yt_step2_sub">Play All, Shuffle, or choose M4A / WebM formats per track</string>
     <string name="search_yt_step3_title">3. Download or save playlist</string>

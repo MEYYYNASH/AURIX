@@ -107,13 +107,14 @@ class PlaybackService : MediaSessionService() {
         val url = dataSpec.uri.toString()
         val ua = StreamHeaderRegistry.resolveUserAgent(url)
           ?: YoutubeExtractor.inferPrimaryUserAgentForUrl(url)
-        if (!ua.isNullOrBlank()) {
-          dataSpec.withAdditionalHeaders(
-            mapOf(
-              "User-Agent" to ua,
-              "Accept" to "*/*"
-            )
-          )
+        val referer = StreamHeaderRegistry.resolveReferer(url)
+        if (!ua.isNullOrBlank() || !referer.isNullOrBlank()) {
+          val headers = buildMap {
+            if (!ua.isNullOrBlank()) put("User-Agent", ua)
+            if (!referer.isNullOrBlank()) put("Referer", referer)
+            put("Accept", "*/*")
+          }
+          dataSpec.withAdditionalHeaders(headers)
         } else {
           dataSpec
         }

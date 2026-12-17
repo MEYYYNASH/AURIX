@@ -60,8 +60,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.lyrics.LyricsAnimationStyle
 import com.example.model.LyricLine
 import com.example.model.LyricsResult
 import com.example.model.Song
@@ -204,6 +208,7 @@ fun GlowingSyncedLyricsPane(
   reducedMotion: Boolean,
   onLineClick: (Long) -> Unit,
   onRetryLyrics: () -> Unit,
+  lyricsAnimationStyle: LyricsAnimationStyle = LyricsAnimationStyle.SLIDE_UP,
   khmerTranslationState: com.example.viewmodel.LyricsKhmerTranslationState = com.example.viewmodel.LyricsKhmerTranslationState(),
   onToggleKhmerTranslation: (() -> Unit)? = null,
   onRetryKhmerTranslation: (() -> Unit)? = null,
@@ -392,10 +397,59 @@ fun GlowingSyncedLyricsPane(
           itemsIndexed(syncedLines, key = { idx, item -> "${idx}_${item.timestampMs}" }) { index, line ->
             val isActive = index == activeIndex
             val khmerLine = translatedKhmerFor(index, line.text)
+            val nextLineMs = syncedLines.getOrNull(index + 1)?.timestampMs ?: (line.timestampMs + 3600L)
+            val lineDurationMs = (nextLineMs - line.timestampMs).coerceIn(700L, 12_000L)
+            val lineProgress = if (isActive) {
+              ((effectivePos - line.timestampMs).toFloat() / lineDurationMs.toFloat()).coerceIn(0f, 1f)
+            } else if (index < activeIndex) {
+              1f
+            } else {
+              0f
+            }
+
+            // Style-specific per-line motion (Slide Up, Blur Fade, Karaoke Fill, Typewriter, Pop Zoom)
+            val targetScale = when {
+              !isActive && lyricsAnimationStyle == LyricsAnimationStyle.POP_ZOOM -> 0.90f
+              !isActive -> 0.96f
+              lyricsAnimationStyle == LyricsAnimationStyle.POP_ZOOM -> 1.07f
+              else -> 1.03f
+            }
             val scale by animateFloatAsState(
-              targetValue = if (isActive) 1.03f else 0.96f,
-              animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.82f, stiffness = 420f),
+              targetValue = targetScale,
+              animationSpec = if (reducedMotion) snap() else when (lyricsAnimationStyle) {
+                LyricsAnimationStyle.POP_ZOOM -> spring(
+                  dampingRatio = Spring.DampingRatioMediumBouncy,
+                  stiffness = 380f
+                )
+                else -> spring(dampingRatio = 0.82f, stiffness = 420f)
+              },
               label = "glow_lyric_scale"
+            )
+            val targetOffsetY = when {
+              reducedMotion -> 0f
+              lyricsAnimationStyle == LyricsAnimationStyle.SLIDE_UP && isActive -> -4f
+              lyricsAnimationStyle == LyricsAnimationStyle.SLIDE_UP && index > activeIndex -> 8f
+              else -> 0f
+            }
+            val offsetY by animateFloatAsState(
+              targetValue = targetOffsetY,
+              animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.78f, stiffness = 360f),
+              label = "glow_lyric_slide_y"
+            )
+            val targetAlpha = when {
+              isActive -> 1f
+              lyricsAnimationStyle == LyricsAnimationStyle.BLUR_FADE -> 0.34f
+              else -> 0.85f
+            }
+            val lineAlpha by animateFloatAsState(
+              targetValue = targetAlpha,
+              animationSpec = if (reducedMotion) snap() else tween(260),
+              label = "glow_lyric_alpha"
+            )
+            val blurRadiusDp by animateDpAsState(
+              targetValue = if (!reducedMotion && !isActive && lyricsAnimationStyle == LyricsAnimationStyle.BLUR_FADE) 2.5.dp else 0.dp,
+              animationSpec = if (reducedMotion) snap() else tween(280),
+              label = "glow_lyric_blur"
             )
             val textColor by animateColorAsState(
               targetValue = if (isActive) activeTextColor else inactiveColor,
@@ -403,12 +457,52 @@ fun GlowingSyncedLyricsPane(
               label = "glow_lyric_color"
             )
 
+            // Build animated lyric string for Karaoke Fill & Typewriter on the active line
+            val displayedLyric = remember(line.text, isActive, lyricsAnimationStyle, lineProgress, textColor, glowColor, isPop) {
+              when {
+                !isActive || reducedMotion -> buildAnnotatedString { append(line.text) }
+                lyricsAnimationStyle == LyricsAnimationStyle.KARAOKE_FILL -> {
+                  val fillIdx = (line.text.length * lineProgress).toInt().coerceIn(0, line.text.length)
+                  val highlight = if (isPop) PopInk else Color.White
+                  val unfilled = if (isPop) PopInk.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.34f)
+                  buildAnnotatedString {
+                    withStyle(SpanStyle(color = highlight)) {
+                      append(line.text.substring(0, fillIdx))
+                    }
+                    withStyle(SpanStyle(color = unfilled)) {
+                      append(line.text.substring(fillIdx))
+                    }
+                  }
+                }
+                lyricsAnimationStyle == LyricsAnimationStyle.TYPEWRITER -> {
+                  val revealCount = (line.text.length * (lineProgress * 1.15f).coerceAtMost(1f))
+                    .toInt()
+                    .coerceIn(1, line.text.length.coerceAtLeast(1))
+                  val shown = line.text.take(revealCount)
+                  buildAnnotatedString {
+                    append(shown)
+                    if (revealCount < line.text.length) {
+                      withStyle(SpanStyle(color = if (isPop) PopInk else glowColor)) {
+                        append("▎")
+                      }
+                    }
+                  }
+                }
+                else -> buildAnnotatedString { append(line.text) }
+              }
+            }
+
             if (isPop && isActive) {
               // Signature Pop Neo-Brutalist Neon Lime Sticker Highlight Box (with inline Khmer translation)
               Column(
                 modifier = Modifier
                   .fillMaxWidth()
-                  .graphicsLayer { scaleX = scale; scaleY = scale }
+                  .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    translationY = offsetY * density
+                    alpha = lineAlpha
+                  }
                   .padding(end = 6.dp, bottom = 4.dp)
                   .neoBrutalistShadow(cornerRadius = 14.dp, offsetX = 4.dp, offsetY = 4.dp, shadowColor = PopInk)
                   .clip(RoundedCornerShape(14.dp))
@@ -419,7 +513,7 @@ fun GlowingSyncedLyricsPane(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
               ) {
                 Text(
-                  text = line.text,
+                  text = displayedLyric,
                   style = MaterialTheme.typography.titleMedium.copy(
                     fontSize = if (compactMode) 16.sp else 20.sp,
                     fontWeight = FontWeight.Black,
@@ -440,18 +534,24 @@ fun GlowingSyncedLyricsPane(
                 }
               }
             } else {
-              // Radiant Glowing Lyrics (with inline Khmer translation)
+              // Radiant Glowing Lyrics (with inline Khmer translation & all 5 LyricsAnimationStyle effects)
               Column(
                 modifier = Modifier
                   .fillMaxWidth()
-                  .graphicsLayer { scaleX = scale; scaleY = scale }
+                  .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    translationY = offsetY * density
+                    alpha = lineAlpha
+                  }
+                  .then(if (blurRadiusDp > 0.dp) Modifier.blur(blurRadiusDp) else Modifier)
                   .clip(RoundedCornerShape(12.dp))
                   .clickable { onLineClick(line.timestampMs) }
                   .padding(horizontal = 6.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
               ) {
                 Text(
-                  text = line.text,
+                  text = displayedLyric,
                   style = MaterialTheme.typography.titleLarge.copy(
                     fontSize = when {
                       compactMode && isActive -> 18.sp
@@ -705,6 +805,7 @@ fun PopNeoBrutalistPlayerStage(
   onOpenEqualizer: () -> Unit,
   onOpenDetails: () -> Unit,
   onClose: () -> Unit,
+  lyricsAnimationStyle: LyricsAnimationStyle = LyricsAnimationStyle.SLIDE_UP,
   khmerTranslationState: com.example.viewmodel.LyricsKhmerTranslationState = com.example.viewmodel.LyricsKhmerTranslationState(),
   onToggleKhmerTranslation: () -> Unit = {},
   onRetryKhmerTranslation: () -> Unit = {}
@@ -850,6 +951,7 @@ fun PopNeoBrutalistPlayerStage(
               reducedMotion = reducedMotion,
               onLineClick = onLineClick,
               onRetryLyrics = onRetryLyrics,
+              lyricsAnimationStyle = lyricsAnimationStyle,
               khmerTranslationState = khmerTranslationState,
               onToggleKhmerTranslation = onToggleKhmerTranslation,
               onRetryKhmerTranslation = onRetryKhmerTranslation,
@@ -1107,6 +1209,7 @@ fun FullBleedImmersivePlayerStage(
   onOpenEqualizer: () -> Unit,
   onOpenDetails: () -> Unit,
   onClose: () -> Unit,
+  lyricsAnimationStyle: LyricsAnimationStyle = LyricsAnimationStyle.SLIDE_UP,
   khmerTranslationState: com.example.viewmodel.LyricsKhmerTranslationState = com.example.viewmodel.LyricsKhmerTranslationState(),
   onToggleKhmerTranslation: () -> Unit = {},
   onRetryKhmerTranslation: () -> Unit = {}
@@ -1188,6 +1291,7 @@ fun FullBleedImmersivePlayerStage(
           reducedMotion = reducedMotion,
           onLineClick = onLineClick,
           onRetryLyrics = onRetryLyrics,
+          lyricsAnimationStyle = lyricsAnimationStyle,
           khmerTranslationState = khmerTranslationState,
           onToggleKhmerTranslation = onToggleKhmerTranslation,
           onRetryKhmerTranslation = onRetryKhmerTranslation,
@@ -1358,6 +1462,7 @@ fun ArcHaloPlayerStage(
   onOpenEqualizer: () -> Unit,
   onOpenDetails: () -> Unit,
   onClose: () -> Unit,
+  lyricsAnimationStyle: LyricsAnimationStyle = LyricsAnimationStyle.SLIDE_UP,
   khmerTranslationState: com.example.viewmodel.LyricsKhmerTranslationState = com.example.viewmodel.LyricsKhmerTranslationState(),
   onToggleKhmerTranslation: () -> Unit = {},
   onRetryKhmerTranslation: () -> Unit = {}
@@ -1477,6 +1582,7 @@ fun ArcHaloPlayerStage(
           reducedMotion = reducedMotion,
           onLineClick = onLineClick,
           onRetryLyrics = onRetryLyrics,
+          lyricsAnimationStyle = lyricsAnimationStyle,
           khmerTranslationState = khmerTranslationState,
           onToggleKhmerTranslation = onToggleKhmerTranslation,
           onRetryKhmerTranslation = onRetryKhmerTranslation,
@@ -1643,6 +1749,7 @@ fun SidewaysLandscapeStudioPlayer(
   onOpenSkinPicker: () -> Unit,
   onExitSideways: () -> Unit,
   onClose: () -> Unit,
+  lyricsAnimationStyle: LyricsAnimationStyle = LyricsAnimationStyle.SLIDE_UP,
   khmerTranslationState: com.example.viewmodel.LyricsKhmerTranslationState = com.example.viewmodel.LyricsKhmerTranslationState(),
   onToggleKhmerTranslation: () -> Unit = {},
   onRetryKhmerTranslation: () -> Unit = {}
@@ -1779,6 +1886,7 @@ fun SidewaysLandscapeStudioPlayer(
           reducedMotion = reducedMotion,
           onLineClick = onLineClick,
           onRetryLyrics = onRetryLyrics,
+          lyricsAnimationStyle = lyricsAnimationStyle,
           khmerTranslationState = khmerTranslationState,
           onToggleKhmerTranslation = onToggleKhmerTranslation,
           onRetryKhmerTranslation = onRetryKhmerTranslation,

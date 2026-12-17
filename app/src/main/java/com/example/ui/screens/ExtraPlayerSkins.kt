@@ -84,6 +84,7 @@ fun VinylTurntablePlayerStage(
   onOpenEqualizer: () -> Unit,
   onOpenDetails: () -> Unit,
   onClose: () -> Unit,
+  lyricsAnimationStyle: com.example.lyrics.LyricsAnimationStyle = com.example.lyrics.LyricsAnimationStyle.SLIDE_UP,
   khmerTranslationState: com.example.viewmodel.LyricsKhmerTranslationState = com.example.viewmodel.LyricsKhmerTranslationState(),
   onToggleKhmerTranslation: () -> Unit = {},
   onRetryKhmerTranslation: () -> Unit = {}
@@ -99,7 +100,7 @@ fun VinylTurntablePlayerStage(
     isPlaying = isPlaying,
     playbackSpeed = playbackSpeed,
     reducedMotion = reducedMotion,
-    baseDegPerSec = 42f
+    baseDegPerSec = 66f
   )
 
   Box(
@@ -195,6 +196,7 @@ fun VinylTurntablePlayerStage(
           reducedMotion = reducedMotion,
           onLineClick = onLineClick,
           onRetryLyrics = onRetryLyrics,
+          lyricsAnimationStyle = lyricsAnimationStyle,
           khmerTranslationState = khmerTranslationState,
           onToggleKhmerTranslation = onToggleKhmerTranslation,
           onRetryKhmerTranslation = onRetryKhmerTranslation,
@@ -397,6 +399,7 @@ fun EditorialMinimalPlayerStage(
   onOpenEqualizer: () -> Unit,
   onOpenDetails: () -> Unit,
   onClose: () -> Unit,
+  lyricsAnimationStyle: com.example.lyrics.LyricsAnimationStyle = com.example.lyrics.LyricsAnimationStyle.SLIDE_UP,
   khmerTranslationState: com.example.viewmodel.LyricsKhmerTranslationState = com.example.viewmodel.LyricsKhmerTranslationState(),
   onToggleKhmerTranslation: () -> Unit = {},
   onRetryKhmerTranslation: () -> Unit = {}
@@ -459,6 +462,7 @@ fun EditorialMinimalPlayerStage(
           reducedMotion = reducedMotion,
           onLineClick = onLineClick,
           onRetryLyrics = onRetryLyrics,
+          lyricsAnimationStyle = lyricsAnimationStyle,
           khmerTranslationState = khmerTranslationState,
           onToggleKhmerTranslation = onToggleKhmerTranslation,
           onRetryKhmerTranslation = onRetryKhmerTranslation,

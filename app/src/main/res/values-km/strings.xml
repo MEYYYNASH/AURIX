@@ -168,9 +168,9 @@
     <string name="search_loading_link">កំពុងវិភាគតំណ…</string>
     <string name="search_no_results_title">រកមិនឃើញបទចម្រៀង YouTube ទេ</string>
     <string name="search_no_results_sub">សូមសាកល្បងស្វែងរកចំណងជើង ឬឈ្មោះសិល្បករផ្សេង។</string>
-    <string name="search_yt_title">នាំចូលតំណ Spotify, YouTube និងបញ្ជីចម្រៀង</string>
-    <string name="search_yt_subtitle">បិទភ្ជាប់តំណបទ ឬ Playlist ពី Spotify, YouTube, Apple Music, Deezer ឬ SoundCloud</string>
-    <string name="search_yt_placeholder">បិទភ្ជាប់តំណ Spotify, YouTube, Apple Music ឬ Deezer…</string>
+    <string name="search_yt_title">នាំចូលតំណ Spotify, YouTube, TikTok និងបញ្ជីចម្រៀង</string>
+    <string name="search_yt_subtitle">បិទភ្ជាប់តំណបទ ឬ Playlist ពី Spotify, YouTube, TikTok, Apple Music, Deezer ឬ SoundCloud</string>
+    <string name="search_yt_placeholder">បិទភ្ជាប់តំណ Spotify, YouTube, TikTok ឬ Apple Music…</string>
     <string name="search_yt_paste">បិទភ្ជាប់តំណ</string>
     <string name="search_yt_clipboard_empty">គ្មានតំណក្នុង Clipboard ទេ</string>
     <string name="search_yt_analyze">នាំចូល</string>
@@ -182,9 +182,9 @@
     <string name="yt_install_format">ទាញយក %1$s (%2$s)</string>
     <string name="yt_download_another">ទាញយកទម្រង់ផ្សេង</string>
     <string name="yt_saved_banner">បានរក្សាទុកទៅ បទរបស់ខ្ញុំ &amp; Music/AURIX</string>
-    <string name="search_yt_guide_title">របៀបនាំចូលតំណ Spotify និងបញ្ជីចម្រៀង</string>
-    <string name="search_yt_step1_title">១. បិទភ្ជាប់តំណ Spotify, YouTube, Apple Music ឬ Deezer</string>
-    <string name="search_yt_step1_sub">នាំចូលបទចម្រៀងទោល ឬបញ្ជីបទទាំងអស់ក្នុង Playlist និងឯកសារ CSV/M3U</string>
+    <string name="search_yt_guide_title">របៀបនាំចូលតំណ Spotify, TikTok និងបញ្ជីចម្រៀង</string>
+    <string name="search_yt_step1_title">១. បិទភ្ជាប់តំណ Spotify, YouTube, TikTok ឬ Apple Music</string>
+    <string name="search_yt_step1_sub">នាំចូលបទចម្រៀងទោល សំឡេង TikTok / តំណខ្លី ឬ Playlist និងឯកសារ CSV/M3U</string>
     <string name="search_yt_step2_title">២. ស្ដាប់ជា Playlist ឬជ្រើសគុណភាព</string>
     <string name="search_yt_step2_sub">ចាក់ទាំងអស់ ចាក់ចម្រុះ ឬជ្រើស M4A / WebM តាមបទនីមួយៗ</string>
     <string name="search_yt_step3_title">៣. ទាញយក ឬរក្សាទុក Playlist</string>

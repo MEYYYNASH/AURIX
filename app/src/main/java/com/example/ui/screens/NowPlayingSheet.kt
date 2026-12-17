@@ -248,6 +248,7 @@ fun NowPlayingSheet(
           if (forceSidewaysMode) forceSidewaysMode = false else onClose()
         },
         onClose = onClose,
+        lyricsAnimationStyle = lyricsAnimationStyle,
         khmerTranslationState = khmerTranslationState,
         onToggleKhmerTranslation = onToggleKhmerTranslation,
         onRetryKhmerTranslation = onRetryKhmerTranslation
@@ -281,6 +282,7 @@ fun NowPlayingSheet(
         onOpenEqualizer = { showEqualizer = true },
         onOpenDetails = { showDetails = true },
         onClose = onClose,
+        lyricsAnimationStyle = lyricsAnimationStyle,
         khmerTranslationState = khmerTranslationState,
         onToggleKhmerTranslation = onToggleKhmerTranslation,
         onRetryKhmerTranslation = onRetryKhmerTranslation
@@ -316,6 +318,7 @@ fun NowPlayingSheet(
         onOpenEqualizer = { showEqualizer = true },
         onOpenDetails = { showDetails = true },
         onClose = onClose,
+        lyricsAnimationStyle = lyricsAnimationStyle,
         khmerTranslationState = khmerTranslationState,
         onToggleKhmerTranslation = onToggleKhmerTranslation,
         onRetryKhmerTranslation = onRetryKhmerTranslation
@@ -351,6 +354,7 @@ fun NowPlayingSheet(
         onOpenEqualizer = { showEqualizer = true },
         onOpenDetails = { showDetails = true },
         onClose = onClose,
+        lyricsAnimationStyle = lyricsAnimationStyle,
         khmerTranslationState = khmerTranslationState,
         onToggleKhmerTranslation = onToggleKhmerTranslation,
         onRetryKhmerTranslation = onRetryKhmerTranslation
@@ -387,6 +391,7 @@ fun NowPlayingSheet(
         onOpenEqualizer = { showEqualizer = true },
         onOpenDetails = { showDetails = true },
         onClose = onClose,
+        lyricsAnimationStyle = lyricsAnimationStyle,
         khmerTranslationState = khmerTranslationState,
         onToggleKhmerTranslation = onToggleKhmerTranslation,
         onRetryKhmerTranslation = onRetryKhmerTranslation
@@ -422,6 +427,7 @@ fun NowPlayingSheet(
         onOpenEqualizer = { showEqualizer = true },
         onOpenDetails = { showDetails = true },
         onClose = onClose,
+        lyricsAnimationStyle = lyricsAnimationStyle,
         khmerTranslationState = khmerTranslationState,
         onToggleKhmerTranslation = onToggleKhmerTranslation,
         onRetryKhmerTranslation = onRetryKhmerTranslation

@@ -508,14 +508,25 @@ object BackgroundDownloadRegistry {
     var activeFormat = initialFormat
     var formatLabel = "${activeFormat.formatLabel} (${activeFormat.qualityLabel})"
 
+    val isTikTok = analysis.videoId.startsWith("tt_", ignoreCase = true) ||
+      analysis.originalUrl.contains("tiktok.com", ignoreCase = true)
+    val isDirectAudio = analysis.videoId.startsWith("direct_", ignoreCase = true)
     val displaySong = Song(
       id = songIdForBadge,
       title = analysis.matchedTrackTitle,
       artist = analysis.matchedArtist,
       artworkUrl = analysis.thumbnailUrl,
       durationSeconds = analysis.durationSeconds,
-      streamUrl = "https://www.youtube.com/watch?v=${analysis.videoId}",
-      source = "YouTube"
+      streamUrl = if (isTikTok || isDirectAudio) {
+        initialFormat.streamUrl.ifBlank { analysis.originalUrl }
+      } else {
+        "https://www.youtube.com/watch?v=${analysis.videoId}"
+      },
+      source = when {
+        isTikTok -> "TikTok"
+        isDirectAudio -> "Direct Audio"
+        else -> "YouTube"
+      }
     )
 
     fun updateVideoState(dlState: YoutubeDownloadState) {
@@ -583,7 +594,8 @@ object BackgroundDownloadRegistry {
           }
         }
 
-        if (downloadRes.isFailure) {
+        val canRefreshYoutubeMirror = !isTikTok && !isDirectAudio && analysis.videoId.length == 11
+        if (downloadRes.isFailure && canRefreshYoutubeMirror) {
           updateVideoState(
             YoutubeDownloadState.Downloading(
               progress = 0.04f,

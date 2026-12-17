@@ -105,7 +105,7 @@ fun rememberVinylSpinAngle(
   isPlaying: Boolean,
   playbackSpeed: Float = 1.0f,
   reducedMotion: Boolean = false,
-  baseDegPerSec: Float = 45f
+  baseDegPerSec: Float = 66f
 ): State<Float> {
   val angleState = remember { mutableFloatStateOf(0f) }
   val velocityState = remember { mutableFloatStateOf(0f) }
@@ -307,19 +307,21 @@ fun SpinningVinylDisc(
             center = center
           )
 
-          // Subtle rotating tonal texture so eye perceives true rotational velocity
+          // Rotating vinyl sheen streaks (gives unmistakable visual rotation even on peeking outer edge)
           drawCircle(
             brush = Brush.sweepGradient(
-              colors = listOf(
-                Color.Transparent,
-                Color.White.copy(alpha = 0.045f),
-                Color.Transparent,
-                Color.White.copy(alpha = 0.03f),
-                Color.Transparent
-              ),
+              0.00f to Color.Transparent,
+              0.07f to Color.White.copy(alpha = 0.20f),
+              0.14f to accentColor.copy(alpha = 0.16f),
+              0.22f to Color.Transparent,
+              0.50f to Color.Transparent,
+              0.57f to Color.White.copy(alpha = 0.18f),
+              0.64f to secondaryColor.copy(alpha = 0.14f),
+              0.72f to Color.Transparent,
+              1.00f to Color.Transparent,
               center = center
             ),
-            radius = radius * 0.97f,
+            radius = radius * 0.96f,
             center = center
           )
 
@@ -327,48 +329,89 @@ fun SpinningVinylDisc(
           val grooveCount = 22
           for (i in 0 until grooveCount) {
             val t = i.toFloat() / (grooveCount - 1).toFloat()
-            val grooveRadius = radius * (0.46f + t * 0.49f)
+            val grooveRadius = radius * (0.46f + t * 0.48f)
             val isTrackBreak = (i == 6 || i == 13 || i == 19)
-            val strokePx = if (isTrackBreak) 1.5.dp.toPx() else 0.75.dp.toPx()
+            val strokePx = if (isTrackBreak) 1.6.dp.toPx() else 0.8.dp.toPx()
             val alpha = when {
-              isTrackBreak -> 0.14f
-              i % 3 == 0 -> 0.085f
-              else -> 0.04f
+              isTrackBreak -> 0.18f
+              i % 3 == 0 -> 0.11f
+              else -> 0.05f
             }
             drawCircle(
-              color = if (isTrackBreak) Color.Black.copy(alpha = 0.55f) else Color.White.copy(alpha = alpha),
+              color = if (isTrackBreak) Color.Black.copy(alpha = 0.60f) else Color.White.copy(alpha = alpha),
               radius = grooveRadius,
               center = center,
               style = Stroke(width = strokePx)
             )
             if (isTrackBreak) {
               drawCircle(
-                color = Color.White.copy(alpha = 0.09f),
+                color = Color.White.copy(alpha = 0.12f),
                 radius = grooveRadius + 1.2.dp.toPx(),
                 center = center,
-                style = Stroke(width = 0.65.dp.toPx())
+                style = Stroke(width = 0.7.dp.toPx())
               )
             }
           }
 
+          // Classic Technics-style outer platter strobe speed dots (clearly glide as record spins!)
+          val strobeCount = 36
+          val strobeRadius = radius * 0.965f
+          for (s in 0 until strobeCount) {
+            val rad = (s * (360.0 / strobeCount)) * (kotlin.math.PI / 180.0)
+            val dx = center.x + (kotlin.math.cos(rad) * strobeRadius).toFloat()
+            val dy = center.y + (kotlin.math.sin(rad) * strobeRadius).toFloat()
+            val isMajor = (s % 6 == 0)
+            drawCircle(
+              color = if (isMajor) accentColor.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.34f),
+              radius = if (isMajor) 2.2.dp.toPx() else 1.25.dp.toPx(),
+              center = Offset(dx, dy)
+            )
+          }
+
+          // Rotating radial groove catch-arcs on outer & mid tracks (visible even when peeking behind sleeve)
+          val arcInset = radius * 0.22f
+          drawArc(
+            color = Color.White.copy(alpha = 0.22f),
+            startAngle = 14f,
+            sweepAngle = 42f,
+            useCenter = false,
+            topLeft = Offset(arcInset, arcInset),
+            size = Size(size.width - arcInset * 2f, size.height - arcInset * 2f),
+            style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
+          )
+          drawArc(
+            color = accentColor.copy(alpha = 0.32f),
+            startAngle = 194f,
+            sweepAngle = 42f,
+            useCenter = false,
+            topLeft = Offset(arcInset, arcInset),
+            size = Size(size.width - arcInset * 2f, size.height - arcInset * 2f),
+            style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
+          )
+
           // Inner deadwax run-out groove ring
           drawCircle(
-            color = Color.White.copy(alpha = 0.12f),
+            color = Color.White.copy(alpha = 0.14f),
             radius = radius * 0.44f,
             center = center,
             style = Stroke(width = 0.9.dp.toPx())
           )
 
-          // Small etched catalog dot in deadwax (rotates around so spin is unmistakable)
+          // Etched catalog markers in deadwax
           drawCircle(
-            color = accentColor.copy(alpha = 0.65f),
-            radius = 2.dp.toPx(),
+            color = accentColor.copy(alpha = 0.85f),
+            radius = 2.6.dp.toPx(),
             center = Offset(center.x + radius * 0.415f, center.y)
+          )
+          drawCircle(
+            color = Color.White.copy(alpha = 0.60f),
+            radius = 1.8.dp.toPx(),
+            center = Offset(center.x - radius * 0.415f, center.y)
           )
 
           // Outer raised lead-in rim highlight
           drawCircle(
-            color = Color.White.copy(alpha = 0.16f),
+            color = Color.White.copy(alpha = 0.20f),
             radius = radius - 1.2.dp.toPx(),
             center = center,
             style = Stroke(width = 1.4.dp.toPx())
@@ -686,7 +729,7 @@ fun NowPlayingClassicVinylStage(
     isPlaying = isPlaying,
     playbackSpeed = playbackSpeed,
     reducedMotion = reducedMotion,
-    baseDegPerSec = 44f
+    baseDegPerSec = 66f
   )
 
   val discSize = if (compactMode) 232.dp else 258.dp
@@ -828,10 +871,10 @@ fun NowPlayingSleeveWithVinylStage(
 ) {
   val haptic = LocalHapticFeedback.current
   val discPeekFraction by animateFloatAsState(
-    targetValue = if (isPlaying) 1.0f else 0.64f,
+    targetValue = if (isPlaying) 1.0f else 0.52f,
     animationSpec = if (reducedMotion) snap() else spring(
       stiffness = Spring.StiffnessMediumLow,
-      dampingRatio = 0.80f
+      dampingRatio = 0.78f
     ),
     label = "sleeve_vinyl_peek"
   )
@@ -842,9 +885,9 @@ fun NowPlayingSleeveWithVinylStage(
       .height(stageHeight),
     contentAlignment = Alignment.Center
   ) {
-    val sleeveSize = min(maxWidth.value * 0.58f, (stageHeight.value * 0.78f)).dp
+    val sleeveSize = min(maxWidth.value * 0.56f, (stageHeight.value * 0.76f)).dp
     val discSize = sleeveSize * 0.94f
-    val peekOffset = (sleeveSize * 0.34f) * discPeekFraction
+    val peekOffset = (sleeveSize * 0.38f) * discPeekFraction
 
     // Emerging spinning vinyl record (behind sleeve, peeks smoothly to the right)
     SpinningVinylDisc(
@@ -863,7 +906,7 @@ fun NowPlayingSleeveWithVinylStage(
     // Front-left tactile album sleeve
     Box(
       modifier = Modifier
-        .offset(x = -sleeveSize * 0.17f)
+        .offset(x = -sleeveSize * 0.21f)
         .size(sleeveSize)
         .shadow(22.dp, RoundedCornerShape(18.dp), ambientColor = Color.Black, spotColor = Color.Black)
         .clip(RoundedCornerShape(18.dp))
@@ -947,12 +990,12 @@ fun NowPlayingPopPeekingVinylSleeve(
     isPlaying = isPlaying,
     playbackSpeed = playbackSpeed,
     reducedMotion = reducedMotion,
-    baseDegPerSec = 46f
+    baseDegPerSec = 68f
   )
   val peekFraction by animateFloatAsState(
-    targetValue = if (isPlaying) 1.0f else 0.42f,
+    targetValue = if (isPlaying) 1.0f else 0.36f,
     animationSpec = if (reducedMotion) snap() else spring(
-      dampingRatio = 0.76f,
+      dampingRatio = 0.74f,
       stiffness = Spring.StiffnessMediumLow
     ),
     label = "pop_vinyl_peek"
@@ -964,10 +1007,10 @@ fun NowPlayingPopPeekingVinylSleeve(
       .testTag("np_pop_vinyl_stage"),
     contentAlignment = Alignment.Center
   ) {
-    val sleeveSize = min(maxWidth.value * 0.64f, 228f).dp
-    val discSize = sleeveSize * 0.90f
-    val discOffsetX = (sleeveSize * 0.36f) * peekFraction
-    val sleeveOffsetX = -(sleeveSize * 0.14f) * peekFraction
+    val sleeveSize = min(maxWidth.value * 0.60f, 218f).dp
+    val discSize = sleeveSize * 0.92f
+    val discOffsetX = (sleeveSize * 0.42f) * peekFraction
+    val sleeveOffsetX = -(sleeveSize * 0.18f) * peekFraction
 
     // Emerging spinning vinyl record with bold neo-brutalist outline
     SpinningVinylDisc(

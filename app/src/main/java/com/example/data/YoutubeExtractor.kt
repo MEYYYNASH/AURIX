@@ -46,17 +46,30 @@ import java.util.concurrent.TimeUnit
 
 object StreamHeaderRegistry {
   private val userAgents = ConcurrentHashMap<String, String>()
+  private val referers = ConcurrentHashMap<String, String>()
 
-  fun register(streamUrl: String, userAgent: String?) {
-    if (streamUrl.isBlank() || userAgent.isNullOrBlank()) return
-    if (userAgents.size > 200) {
-      userAgents.clear()
+  fun register(streamUrl: String, userAgent: String?, referer: String? = null) {
+    if (streamUrl.isBlank()) return
+    if (!userAgent.isNullOrBlank()) {
+      if (userAgents.size > 200) {
+        userAgents.clear()
+      }
+      userAgents[streamUrl] = userAgent
     }
-    userAgents[streamUrl] = userAgent
+    if (!referer.isNullOrBlank()) {
+      if (referers.size > 200) {
+        referers.clear()
+      }
+      referers[streamUrl] = referer
+    }
   }
 
   fun resolveUserAgent(streamUrl: String): String? {
     return userAgents[streamUrl]
+  }
+
+  fun resolveReferer(streamUrl: String): String? {
+    return referers[streamUrl]
   }
 }
 

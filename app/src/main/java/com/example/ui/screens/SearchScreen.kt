@@ -2648,12 +2648,15 @@ private fun YoutubeAnalysisResultCard(
               .align(Alignment.TopStart)
               .padding(10.dp)
           ) {
+            val isTikTok = analysis.videoId.startsWith("tt_", ignoreCase = true) ||
+              analysis.originalUrl.contains("tiktok.com", ignoreCase = true)
+            val prefix = if (isTikTok) "TIKTOK AUDIO" else "FULL SONG"
             val durBadge = if (analysis.durationSeconds > 0L) {
               val min = analysis.durationSeconds / 60L
               val sec = analysis.durationSeconds % 60L
-              String.format(Locale.US, "FULL SONG · %d:%02d", min, sec)
+              String.format(Locale.US, "%s · %d:%02d", prefix, min, sec)
             } else {
-              "FULL SONG AUDIO"
+              if (isTikTok) "TIKTOK AUDIO" else "FULL SONG AUDIO"
             }
             Text(
               text = durBadge,

@@ -35,6 +35,7 @@ enum class MusicImportPlatform(
   APPLE_MUSIC("apple_music", "Apple Music", "APPLE MUSIC"),
   DEEZER("deezer", "Deezer", "DEEZER"),
   SOUNDCLOUD("soundcloud", "SoundCloud", "SOUNDCLOUD"),
+  TIKTOK("tiktok", "TikTok", "TIKTOK"),
   DIRECT_AUDIO("direct_audio", "Direct Audio URL", "DIRECT AUDIO"),
   TRACKLIST_TEXT("tracklist", "Tracklist / CSV / M3U", "TRACKLIST")
 }
@@ -107,6 +108,10 @@ object UniversalMusicLinkImporter {
 
       lower.contains("soundcloud.com") ||
         lower.contains("on.soundcloud.com") -> MusicImportPlatform.SOUNDCLOUD
+
+      lower.contains("tiktok.com") ||
+        lower.contains("tiktokv.com") ||
+        lower.contains("musical.ly") -> MusicImportPlatform.TIKTOK
 
       isDirectAudioUrl(lower) -> MusicImportPlatform.DIRECT_AUDIO
 
@@ -248,6 +253,7 @@ object UniversalMusicLinkImporter {
       MusicImportPlatform.DEEZER -> importFromDeezer(cleaned)
       MusicImportPlatform.APPLE_MUSIC -> importFromAppleMusic(cleaned)
       MusicImportPlatform.SOUNDCLOUD -> importFromSoundCloud(cleaned)
+      MusicImportPlatform.TIKTOK -> importFromTikTok(cleaned)
       MusicImportPlatform.DIRECT_AUDIO -> importDirectAudioUrl(cleaned)
       MusicImportPlatform.TRACKLIST_TEXT -> importTracklistText(cleaned, customTitle = null)
       else -> {
@@ -259,7 +265,7 @@ object UniversalMusicLinkImporter {
           importSingleQueryAsTrack(cleaned)
         } else {
           UniversalImportOutcome.Error(
-            "Unsupported link. Paste a Spotify, YouTube, YouTube Music, Apple Music, Deezer, or SoundCloud link, or paste a multi-line song list."
+            "Unsupported link. Paste a Spotify, YouTube, YouTube Music, TikTok, Apple Music, Deezer, or SoundCloud link, or paste a multi-line song list."
           )
         }
       }
@@ -904,6 +910,366 @@ object UniversalMusicLinkImporter {
       originalUrl = resolvedUrl,
       platform = MusicImportPlatform.SOUNDCLOUD
     )
+  }
+
+  // ============================================================================
+  // 4B. TIKTOK IMPORTER (Short vt/vm/t links, Video, Photo & Sound URLs)
+  // ============================================================================
+
+  private suspend fun importFromTikTok(rawUrl: String): UniversalImportOutcome {
+    val expandedUrl = resolveFinalRedirectUrl(rawUrl)
+    val canonicalUrl = cleanTikTokCanonicalUrl(expandedUrl).ifBlank { rawUrl }
+
+    val tikId = extractTikTokItemId(canonicalUrl)
+      ?: extractTikTokItemId(expandedUrl)
+      ?: rawUrl.hashCode().toUInt().toString()
+
+    // 1. Try TikWM metadata + audio API (try canonical first, then original raw short link)
+    val tikwmData = queryTikWmData(canonicalUrl)
+      ?: if (!canonicalUrl.equals(rawUrl, ignoreCase = true)) queryTikWmData(rawUrl) else null
+
+    // 2. Fallback / supplement via TikTok oEmbed + page hydration JSON
+    val oembedObj = if (tikwmData == null) {
+      runCatching {
+        val oembedUrl = "https://www.tiktok.com/oembed?url=${URLEncoder.encode(canonicalUrl, "UTF-8")}"
+        fetchText(oembedUrl)?.let { JSONObject(it) }
+      }.getOrNull()
+    } else null
+
+    val pageItemStruct = if (tikwmData == null) {
+      extractTikTokItemStructFromHtml(canonicalUrl)
+        ?: if (!canonicalUrl.equals(expandedUrl, ignoreCase = true)) extractTikTokItemStructFromHtml(expandedUrl) else null
+    } else null
+
+    val musicInfoObj = tikwmData?.optJSONObject("music_info")
+    val authorObj = tikwmData?.optJSONObject("author")
+
+    val rawCaption = tikwmData?.optString("title")?.trim().orEmpty()
+      .ifBlank { pageItemStruct?.optString("desc")?.trim().orEmpty() }
+      .ifBlank { oembedObj?.optString("title")?.trim().orEmpty() }
+
+    val musicTitle = musicInfoObj?.optString("title")?.trim().orEmpty()
+      .ifBlank { pageItemStruct?.optJSONObject("music")?.optString("title")?.trim().orEmpty() }
+
+    val musicAuthor = musicInfoObj?.optString("author")?.trim().orEmpty()
+      .ifBlank { pageItemStruct?.optJSONObject("music")?.optString("authorName")?.trim().orEmpty() }
+
+    val isOriginalSoundFlag = musicInfoObj?.optBoolean("original", false) == true ||
+      pageItemStruct?.optJSONObject("music")?.optBoolean("original", false) == true ||
+      isGenericTikTokSoundTitle(musicTitle)
+
+    val authorNickname = authorObj?.optString("nickname")?.trim().orEmpty()
+      .ifBlank { authorObj?.optString("unique_id")?.trim().orEmpty() }
+      .ifBlank { pageItemStruct?.optJSONObject("author")?.optString("nickname")?.trim().orEmpty() }
+      .ifBlank { pageItemStruct?.optJSONObject("author")?.optString("uniqueId")?.trim().orEmpty() }
+      .ifBlank { oembedObj?.optString("author_name")?.trim().orEmpty() }
+
+    val cleanedCaption = cleanTikTokCaptionTitle(rawCaption)
+    val finalTitle = when {
+      musicTitle.isNotBlank() && !isGenericTikTokSoundTitle(musicTitle) -> musicTitle
+      cleanedCaption.isNotBlank() -> cleanedCaption
+      musicTitle.isNotBlank() -> musicTitle
+      authorNickname.isNotBlank() -> "TikTok Sound • $authorNickname"
+      else -> "TikTok Audio"
+    }
+
+    val finalArtist = when {
+      musicAuthor.isNotBlank() && !isGenericTikTokArtist(musicAuthor) -> musicAuthor
+      authorNickname.isNotBlank() -> authorNickname
+      else -> "TikTok"
+    }
+
+    val coverUrl = normalizeTikWmUrl(
+      musicInfoObj?.optString("cover")?.trim().orEmpty()
+        .ifBlank { tikwmData?.optString("origin_cover")?.trim().orEmpty() }
+        .ifBlank { tikwmData?.optString("cover")?.trim().orEmpty() }
+        .ifBlank { pageItemStruct?.optJSONObject("music")?.optString("coverLarge")?.trim().orEmpty() }
+        .ifBlank { pageItemStruct?.optJSONObject("video")?.optString("cover")?.trim().orEmpty() }
+        .ifBlank { oembedObj?.optString("thumbnail_url")?.trim().orEmpty() }
+    )
+
+    val musicDurSec = (musicInfoObj?.optLong("duration", 0L) ?: 0L)
+      .takeIf { it > 0L }
+      ?: (pageItemStruct?.optJSONObject("music")?.optLong("duration", 0L) ?: 0L)
+    val videoDurSec = (tikwmData?.optLong("duration", 0L) ?: 0L)
+      .takeIf { it > 0L }
+      ?: (pageItemStruct?.optJSONObject("video")?.optLong("duration", 0L) ?: 0L)
+    val durationSec = musicDurSec.takeIf { it > 0L } ?: videoDurSec
+
+    // Collect candidate direct audio URLs (MP3) and fallback video-audio URLs (MP4)
+    val rawMp3Candidates = buildList {
+      normalizeTikWmUrl(musicInfoObj?.optString("play")?.trim().orEmpty()).takeIf { it.isNotBlank() }?.let(::add)
+      normalizeTikWmUrl(tikwmData?.optString("music")?.trim().orEmpty()).takeIf { it.isNotBlank() }?.let(::add)
+      pageItemStruct?.optJSONObject("music")?.optString("playUrl")?.trim()?.takeIf { it.isNotBlank() }?.let(::add)
+    }.distinct()
+
+    val rawMp4Candidates = buildList {
+      normalizeTikWmUrl(tikwmData?.optString("hdplay")?.trim().orEmpty()).takeIf { it.isNotBlank() }?.let(::add)
+      normalizeTikWmUrl(tikwmData?.optString("play")?.trim().orEmpty()).takeIf { it.isNotBlank() }?.let(::add)
+      pageItemStruct?.optJSONObject("video")?.optString("playAddr")?.trim()?.takeIf { it.isNotBlank() }?.let(::add)
+      pageItemStruct?.optJSONObject("video")?.optString("downloadAddr")?.trim()?.takeIf { it.isNotBlank() }?.let(::add)
+    }.distinct()
+
+    val verifiedMp3Urls = rawMp3Candidates.mapNotNull { url ->
+      val ref = if (url.contains("tiktokcdn", ignoreCase = true) || url.contains("tiktok.com", ignoreCase = true)) {
+        "https://www.tiktok.com/"
+      } else null
+      val sizeOrOk = probeTikTokStream(url, ref)
+      if (sizeOrOk != null) url to (ref to sizeOrOk) else null
+    }
+
+    val verifiedMp4Urls = rawMp4Candidates.mapNotNull { url ->
+      val ref = if (url.contains("tiktokcdn", ignoreCase = true) || url.contains("tiktok.com", ignoreCase = true)) {
+        "https://www.tiktok.com/"
+      } else null
+      val sizeOrOk = probeTikTokStream(url, ref)
+      if (sizeOrOk != null) url to (ref to sizeOrOk) else null
+    }
+
+    val formats = mutableListOf<AudioFormatOption>()
+
+    if (verifiedMp3Urls.isNotEmpty()) {
+      val primary = verifiedMp3Urls.first()
+      val primaryUrl = primary.first
+      val primaryRef = primary.second.first
+      val primarySize = primary.second.second
+      verifiedMp3Urls.forEach { (u, meta) -> StreamHeaderRegistry.register(u, DESKTOP_UA, meta.first) }
+      verifiedMp4Urls.forEach { (u, meta) -> StreamHeaderRegistry.register(u, DESKTOP_UA, meta.first) }
+
+      val mp3Candidates = verifiedMp3Urls.map { (u, _) ->
+        StreamCandidate(url = u, userAgent = DESKTOP_UA, downloadMode = StreamDownloadMode.DIRECT)
+      } + verifiedMp4Urls.map { (u, _) ->
+        StreamCandidate(url = u, userAgent = DESKTOP_UA, downloadMode = StreamDownloadMode.HEADER_RANGE)
+      }
+
+      formats.add(
+        AudioFormatOption(
+          id = "tt_mp3_$tikId",
+          formatLabel = "MP3",
+          qualityLabel = "Original TikTok Audio",
+          detailLabel = "TikTok Sound • MP3 Audio",
+          extension = "mp3",
+          mimeType = "audio/mpeg",
+          streamUrl = primaryUrl,
+          durationSeconds = durationSec,
+          contentLengthBytes = primarySize,
+          requiredUserAgent = DESKTOP_UA,
+          fallbackCandidates = mp3Candidates
+        )
+      )
+      StreamHeaderRegistry.register(primaryUrl, DESKTOP_UA, primaryRef)
+    }
+
+    if (verifiedMp4Urls.isNotEmpty()) {
+      val primaryMp4 = verifiedMp4Urls.first()
+      val mp4Url = primaryMp4.first
+      val mp4Ref = primaryMp4.second.first
+      val mp4Size = primaryMp4.second.second
+      verifiedMp4Urls.forEach { (u, meta) -> StreamHeaderRegistry.register(u, DESKTOP_UA, meta.first) }
+
+      formats.add(
+        AudioFormatOption(
+          id = "tt_mp4_$tikId",
+          formatLabel = "MP4",
+          qualityLabel = if (verifiedMp3Urls.isEmpty()) "TikTok Audio Track" else "HD Source Audio",
+          detailLabel = "TikTok Audio • AAC/MP4",
+          extension = "mp4",
+          mimeType = "audio/mp4",
+          streamUrl = mp4Url,
+          durationSeconds = durationSec,
+          contentLengthBytes = mp4Size,
+          requiredUserAgent = DESKTOP_UA,
+          fallbackCandidates = verifiedMp4Urls.map { (u, _) ->
+            StreamCandidate(url = u, userAgent = DESKTOP_UA, downloadMode = StreamDownloadMode.HEADER_RANGE)
+          }
+        )
+      )
+      StreamHeaderRegistry.register(mp4Url, DESKTOP_UA, mp4Ref)
+    }
+
+    // If direct TikTok streams failed, try matching the identified song cleanly on YouTube
+    if (formats.isEmpty() && finalTitle != "TikTok Audio" && !isOriginalSoundFlag) {
+      val resolvedYoutube = resolveImportedSingleTrack(
+        meta = ImportedTrackMeta(
+          idHint = "tt_$tikId",
+          title = finalTitle,
+          artist = finalArtist,
+          artworkUrl = coverUrl,
+          durationSeconds = durationSec
+        ),
+        originalUrl = canonicalUrl,
+        platform = MusicImportPlatform.TIKTOK
+      )
+      if (resolvedYoutube is UniversalImportOutcome.SingleTrack) {
+        return resolvedYoutube
+      }
+    }
+
+    if (formats.isEmpty()) {
+      return UniversalImportOutcome.Error(
+        message = "Could not extract downloadable audio from this TikTok link. Please verify the post is public and try again.",
+        platform = MusicImportPlatform.TIKTOK
+      )
+    }
+
+    val analysis = YoutubeAnalysisResult(
+      videoId = "tt_$tikId",
+      originalUrl = canonicalUrl,
+      videoTitle = if (finalArtist != "TikTok" && !finalTitle.contains(finalArtist, ignoreCase = true)) {
+        "$finalTitle • $finalArtist (TIKTOK)"
+      } else {
+        "$finalTitle (TIKTOK)"
+      },
+      channelName = "TikTok • $finalArtist",
+      thumbnailUrl = coverUrl,
+      matchedTrackTitle = finalTitle,
+      matchedArtist = finalArtist,
+      durationSeconds = durationSec,
+      formats = formats
+    )
+    return UniversalImportOutcome.SingleTrack(analysis, MusicImportPlatform.TIKTOK)
+  }
+
+  private fun cleanTikTokCanonicalUrl(url: String): String {
+    val trimmed = url.trim()
+    if (trimmed.isBlank()) return ""
+    val pathWithItem = Regex("""^https?://(?:www\.|m\.)?tiktok\.com/@[^/?#]+/(?:video|photo)/\d+""", RegexOption.IGNORE_CASE)
+      .find(trimmed)?.value
+    if (!pathWithItem.isNullOrBlank()) return pathWithItem
+    val musicPath = Regex("""^https?://(?:www\.|m\.)?tiktok\.com/music/[^/?#]+""", RegexOption.IGNORE_CASE)
+      .find(trimmed)?.value
+    if (!musicPath.isNullOrBlank()) return musicPath
+    return trimmed.substringBefore('?')
+  }
+
+  private fun extractTikTokItemId(url: String): String? {
+    val itemMatch = Regex("""/(?:video|photo|v)/(\d+)""", RegexOption.IGNORE_CASE).find(url)?.groupValues?.getOrNull(1)
+    if (!itemMatch.isNullOrBlank()) return itemMatch
+    val musicMatch = Regex("""/music/[^/?#]*-(\d+)""", RegexOption.IGNORE_CASE).find(url)?.groupValues?.getOrNull(1)
+    if (!musicMatch.isNullOrBlank()) return musicMatch
+    return null
+  }
+
+  private fun queryTikWmData(targetUrl: String): JSONObject? {
+    val encoded = runCatching { URLEncoder.encode(targetUrl, "UTF-8") }.getOrNull() ?: return null
+    val endpoints = listOf(
+      "https://www.tikwm.com/api/?url=$encoded&hd=1",
+      "https://tikwm.com/api/?url=$encoded&hd=1"
+    )
+    for (endpoint in endpoints) {
+      val raw = fetchText(endpoint) ?: continue
+      val dataObj = runCatching {
+        val root = JSONObject(raw)
+        if (root.optInt("code", -1) == 0) root.optJSONObject("data") else null
+      }.getOrNull()
+      if (dataObj != null) return dataObj
+    }
+    return null
+  }
+
+  private fun normalizeTikWmUrl(raw: String): String {
+    val trimmed = raw.trim()
+    if (trimmed.isBlank()) return ""
+    if (trimmed.startsWith("//")) return "https:$trimmed"
+    if (trimmed.startsWith("/")) return "https://www.tikwm.com$trimmed"
+    return trimmed
+  }
+
+  private fun extractTikTokItemStructFromHtml(url: String): JSONObject? {
+    val html = fetchText(url).orEmpty()
+    if (html.isBlank()) return null
+
+    val universalMatch = Regex(
+      """<script[^>]*id=["']__UNIVERSAL_DATA_FOR_REHYDRATION__["'][^>]*>(.*?)</script>""",
+      setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
+    ).find(html)?.groupValues?.getOrNull(1)?.trim()
+
+    if (!universalMatch.isNullOrBlank()) {
+      val itemStruct = runCatching {
+        JSONObject(universalMatch)
+          .optJSONObject("__DEFAULT_SCOPE__")
+          ?.optJSONObject("webapp.video-detail")
+          ?.optJSONObject("itemInfo")
+          ?.optJSONObject("itemStruct")
+      }.getOrNull()
+      if (itemStruct != null) return itemStruct
+    }
+
+    val sigiMatch = Regex(
+      """<script[^>]*id=["']SIGI_STATE["'][^>]*>(.*?)</script>""",
+      setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
+    ).find(html)?.groupValues?.getOrNull(1)?.trim()
+
+    if (!sigiMatch.isNullOrBlank()) {
+      val itemModule = runCatching { JSONObject(sigiMatch).optJSONObject("ItemModule") }.getOrNull()
+      val firstKey = itemModule?.keys()?.let { if (it.hasNext()) it.next() else null }
+      if (!firstKey.isNullOrBlank()) {
+        return itemModule.optJSONObject(firstKey)
+      }
+    }
+    return null
+  }
+
+  private fun probeTikTokStream(streamUrl: String, referer: String?): Long? {
+    if (!streamUrl.startsWith("http://", ignoreCase = true) && !streamUrl.startsWith("https://", ignoreCase = true)) {
+      return null
+    }
+    return runCatching {
+      val reqBuilder = Request.Builder()
+        .url(streamUrl)
+        .header("User-Agent", DESKTOP_UA)
+        .header("Accept", "*/*")
+        .header("Range", "bytes=0-1023")
+      if (!referer.isNullOrBlank()) {
+        reqBuilder.header("Referer", referer)
+      }
+      httpClient.newCall(reqBuilder.build()).execute().use { resp ->
+        if (!resp.isSuccessful && resp.code != 206) return@use null
+        val contentType = resp.header("Content-Type")?.lowercase(Locale.US).orEmpty()
+        if (contentType.contains("text/html") || contentType.contains("application/json")) return@use null
+        val cr = resp.header("Content-Range")
+        val totalFromCr = cr?.substringAfterLast('/')?.trim()?.toLongOrNull() ?: -1L
+        val len = if (totalFromCr > 0L) totalFromCr else (resp.body?.contentLength() ?: -1L)
+        if (resp.code == 200 && len in 0L..1024L) return@use null
+        len
+      }
+    }.getOrNull()
+  }
+
+  private fun isGenericTikTokSoundTitle(title: String): Boolean {
+    val t = title.trim().lowercase(Locale.US)
+    if (t.isBlank()) return true
+    return t.startsWith("original sound") ||
+      t.startsWith("suara asli") ||
+      t.startsWith("nhạc nền") ||
+      t.startsWith("សំឡេងដើម") ||
+      t.startsWith("sonido original") ||
+      t.startsWith("som original") ||
+      t.startsWith("son original") ||
+      t.startsWith("เสียงต้นฉบับ") ||
+      t.startsWith("원본 사운드") ||
+      t.startsWith("オリジナル楽曲") ||
+      t.startsWith("原声")
+  }
+
+  private fun isGenericTikTokArtist(artist: String): Boolean {
+    val a = artist.trim().lowercase(Locale.US)
+    return a.isBlank() || a == "unknown" || a == "tiktok"
+  }
+
+  private fun cleanTikTokCaptionTitle(rawCaption: String): String {
+    if (rawCaption.isBlank()) return ""
+    val withoutTags = rawCaption
+      .replace(Regex("""#\S+"""), " ")
+      .replace(Regex("""\s+"""), " ")
+      .trim()
+      .trim('-', '•', '|', ',')
+      .trim()
+    return if (withoutTags.length >= 2) {
+      withoutTags.take(72)
+    } else {
+      rawCaption.replace(Regex("""\s+"""), " ").trim().take(72)
+    }
   }
 
   // ============================================================================

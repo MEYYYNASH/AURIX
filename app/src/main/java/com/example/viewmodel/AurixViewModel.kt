@@ -2398,7 +2398,7 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
   fun analyzeYoutubeUrl() {
     val rawInput = _youtubeUrl.value.trim()
     if (rawInput.isBlank()) {
-      _youtubeError.value = "Paste a Spotify, YouTube, Apple Music, Deezer, SoundCloud link or song list first."
+      _youtubeError.value = "Paste a Spotify, YouTube, TikTok, Apple Music, Deezer, SoundCloud link or song list first."
       return
     }
     val cleanedInput = UniversalMusicLinkImporter.extractCleanInputOrUrl(rawInput)
@@ -2913,11 +2913,20 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
     val analysis = _youtubeAnalysis.value ?: return
     val selectedId = _selectedYoutubeFormatId.value
     val selectedFmt = analysis.formats.firstOrNull { it.id == selectedId }
-    val playableFmt = selectedFmt?.takeIf { it.extension.equals("m4a", ignoreCase = true) || it.extension.equals("mp4", ignoreCase = true) }
-      ?: pickBestPlayableFormat(analysis.formats)
+    val playableFmt = selectedFmt?.takeIf {
+      it.extension.equals("m4a", ignoreCase = true) ||
+        it.extension.equals("mp4", ignoreCase = true) ||
+        it.extension.equals("mp3", ignoreCase = true) ||
+        it.extension.equals("aac", ignoreCase = true) ||
+        it.extension.equals("flac", ignoreCase = true) ||
+        it.extension.equals("ogg", ignoreCase = true) ||
+        it.extension.equals("wav", ignoreCase = true)
+    } ?: pickBestPlayableFormat(analysis.formats)
       ?: selectedFmt
       ?: return
     StreamHeaderRegistry.register(playableFmt.streamUrl, playableFmt.requiredUserAgent)
+    val isTikTok = analysis.videoId.startsWith("tt_", ignoreCase = true) ||
+      analysis.originalUrl.contains("tiktok.com", ignoreCase = true)
     val song = TrackMetadataClassifier.enrich(
       Song(
         id = "yt_${analysis.videoId}",
@@ -2926,7 +2935,7 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
         artworkUrl = analysis.thumbnailUrl,
         durationSeconds = analysis.durationSeconds,
         streamUrl = playableFmt.streamUrl,
-        source = "YouTube",
+        source = if (isTikTok) "TikTok" else "YouTube",
         isFavorite = "yt_${analysis.videoId}" in favoriteIds.value,
         fullDurationSeconds = analysis.durationSeconds
       )
@@ -2943,6 +2952,8 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
 
   private fun pickBestPlayableFormat(formats: List<AudioFormatOption>): AudioFormatOption? {
     if (formats.isEmpty()) return null
+    val mp3 = formats.filter { it.extension.equals("mp3", ignoreCase = true) }
+    if (mp3.isNotEmpty()) return mp3.first()
     val m4a = formats.filter { it.extension.equals("m4a", ignoreCase = true) }
     if (m4a.isNotEmpty()) return m4a.first()
     val mp4 = formats.filter { it.extension.equals("mp4", ignoreCase = true) }

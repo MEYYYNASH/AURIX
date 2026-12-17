@@ -146,11 +146,14 @@ object SongDownloader {
     onProgress: (DownloadProgressInfo) -> Unit
   ): DownloadAttemptResult {
     if (appFile.exists()) appFile.delete()
-    val request = Request.Builder()
+    val reqBuilder = Request.Builder()
       .url(streamUrl)
       .header("User-Agent", userAgent)
       .header("Accept", "*/*")
-      .build()
+    StreamHeaderRegistry.resolveReferer(streamUrl)?.takeIf { it.isNotBlank() }?.let { ref ->
+      reqBuilder.header("Referer", ref)
+    }
+    val request = reqBuilder.build()
 
     var lastCode = 0
     client.newCall(request).execute().use { response ->
@@ -207,11 +210,14 @@ object SongDownloader {
           offset + CHUNK_SIZE_BYTES - 1L
         }
         val rangedUrl = YoutubeExtractor.appendRangeQueryParam(streamUrl, offset, end)
-        val req = Request.Builder()
+        val reqBuilder = Request.Builder()
           .url(rangedUrl)
           .header("User-Agent", userAgent)
           .header("Accept", "*/*")
-          .build()
+        StreamHeaderRegistry.resolveReferer(streamUrl)?.takeIf { it.isNotBlank() }?.let { ref ->
+          reqBuilder.header("Referer", ref)
+        }
+        val req = reqBuilder.build()
 
         var chunkBytes = 0L
         var reachedEof = false
@@ -282,12 +288,15 @@ object SongDownloader {
         } else {
           offset + CHUNK_SIZE_BYTES - 1L
         }
-        val req = Request.Builder()
+        val reqBuilder = Request.Builder()
           .url(streamUrl)
           .header("User-Agent", userAgent)
           .header("Accept", "*/*")
           .header("Range", "bytes=$offset-$end")
-          .build()
+        StreamHeaderRegistry.resolveReferer(streamUrl)?.takeIf { it.isNotBlank() }?.let { ref ->
+          reqBuilder.header("Referer", ref)
+        }
+        val req = reqBuilder.build()
 
         var chunkBytes = 0L
         var fullFile200 = false
