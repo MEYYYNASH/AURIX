@@ -173,14 +173,14 @@ enum class AurixPlayerSkin(
   RADIAL(
     id = "radial",
     title = "Radial Arc",
-    subtitle = "Cover melt, radial tick dial & word-glow lyrics",
+    subtitle = "AMOLED cover glow, 73-tick arc & KH/EN lyrics",
     badge = "LYRIC",
-    themeMode = "dark",
-    accentHex = "#67E8F9",
+    themeMode = "amoled",
+    accentHex = "#63D2FF",
     supportsDynamicBg = true,
     supportsAmbientGlow = true,
-    glowSupportBadge = "Dynamic BG · Ambient Glow",
-    glowSupportDetail = "Cover palette melt, scrubbable radial tick dial & word-by-word lyrics across app & widgets"
+    glowSupportBadge = "AMOLED · Auto Color",
+    glowSupportDetail = "AMOLED dark stage, vivid cover accent, 73-tick curved dial, glass lyrics & popover controls"
   ),
   CINEMATIC_BLUE(
     id = "cinematic_blue",
@@ -2310,7 +2310,7 @@ private fun PlayerSkinPreviewCard(
               AurixPlayerSkin.CLASSIC -> Brush.verticalGradient(listOf(Color(0xFF1B2B4B), Color(0xFF0A0F1C)))
               AurixPlayerSkin.VINYL -> Brush.verticalGradient(listOf(Color(0xFF332314), Color(0xFF100E0C)))
               AurixPlayerSkin.EDITORIAL -> Brush.verticalGradient(listOf(Color(0xFF1B1D24), Color(0xFF090A0D)))
-              AurixPlayerSkin.RADIAL -> Brush.verticalGradient(listOf(Color(0xFF3C576F), Color(0xFF1B2735)))
+              AurixPlayerSkin.RADIAL -> Brush.verticalGradient(listOf(Color(0xFF090D14), Color(0xFF000000)))
               AurixPlayerSkin.CINEMATIC_BLUE -> Brush.verticalGradient(listOf(Color(0xFF5673B3), Color(0xFF0A142B)))
             }
           )
@@ -2480,37 +2480,39 @@ private fun PlayerSkinPreviewCard(
           AurixPlayerSkin.RADIAL -> {
             Column(
               modifier = Modifier.fillMaxSize(),
-              verticalArrangement = Arrangement.SpaceBetween
+              verticalArrangement = Arrangement.SpaceBetween,
+              horizontalAlignment = Alignment.CenterHorizontally
             ) {
               Box(
                 modifier = Modifier
-                  .fillMaxWidth()
-                  .height(30.dp)
-                  .clip(RoundedCornerShape(6.dp))
+                  .size(30.dp)
+                  .clip(RoundedCornerShape(8.dp))
                   .background(
-                    Brush.verticalGradient(
-                      listOf(Color(0xFF93C5FD), Color(0xFF3C576F))
+                    Brush.linearGradient(
+                      listOf(Color(0xFF63D2FF), Color(0xFF3B82F6))
                     )
                   )
+                  .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(8.dp))
               )
               Canvas(
                 modifier = Modifier
                   .fillMaxWidth()
-                  .height(14.dp)
+                  .height(10.dp)
               ) {
                 val ticks = 15
                 val cx = size.width * 0.5f
                 val r = size.width * 0.72f
-                val cy = r + 3.dp.toPx()
+                val cy = 2.dp.toPx() - r
                 for (i in 0 until ticks) {
                   val frac = i.toFloat() / (ticks - 1).toFloat()
                   val theta = -0.45f + 0.90f * frac
                   val dx = sin(theta)
-                  val dy = -cos(theta)
+                  val dy = cos(theta)
+                  val len = if (i in 6..8) 5.5.dp.toPx() else 3.dp.toPx()
                   val start = Offset(cx + dx * r, cy + dy * r)
-                  val end = Offset(cx + dx * (r + 5.dp.toPx()), cy + dy * (r + 5.dp.toPx()))
+                  val end = Offset(cx + dx * (r + len), cy + dy * (r + len))
                   drawLine(
-                    color = if (i <= 7) Color.White else Color.White.copy(alpha = 0.30f),
+                    color = if (i <= 7) Color(0xFF63D2FF) else Color.White.copy(alpha = 0.26f),
                     start = start,
                     end = end,
                     strokeWidth = 1.3.dp.toPx(),
@@ -2518,22 +2520,20 @@ private fun PlayerSkinPreviewCard(
                   )
                 }
               }
-              Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Box(
-                  modifier = Modifier
-                    .fillMaxWidth(0.74f)
-                    .height(4.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.92f))
-                )
-                Box(
-                  modifier = Modifier
-                    .fillMaxWidth(0.50f)
-                    .height(3.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFF67E8F9).copy(alpha = 0.75f))
-                )
-              }
+              Box(
+                modifier = Modifier
+                  .fillMaxWidth(0.76f)
+                  .height(10.dp)
+                  .clip(RoundedCornerShape(5.dp))
+                  .background(Color.White.copy(alpha = 0.12f))
+              )
+              Box(
+                modifier = Modifier
+                  .size(14.dp)
+                  .clip(CircleShape)
+                  .background(Color.White)
+                  .border(1.5.dp, Color(0xFF63D2FF), CircleShape)
+              )
             }
           }
           AurixPlayerSkin.CINEMATIC_BLUE -> {
