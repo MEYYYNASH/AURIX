@@ -1228,5 +1228,17 @@
     <string name="cinematic_menu_minimize">Minimize player</string>
     <string name="cinematic_repeat_on">On</string>
     <string name="cinematic_repeat_off">Off</string>
+    <string name="cinematic_menu_tint">Tint mood</string>
+    <string name="cinematic_tint_periwinkle">Periwinkle</string>
+    <string name="cinematic_tint_auto">Cover</string>
+    <string name="cinematic_tint_noir">Noir</string>
+    <string name="cinematic_tint_sunset">Sunset</string>
+    <string name="cinematic_menu_framing">Cover framing</string>
+    <string name="cinematic_framing_full">Full bleed</string>
+    <string name="cinematic_framing_poster">Poster focus</string>
+    <string name="cinematic_menu_cinema_fx">Gyro &amp; 35mm grain</string>
+    <string name="cinematic_menu_load_photo">Load cover photo</string>
+    <string name="cinematic_menu_share_card">Share lyric card</string>
+    <string name="cinematic_menu_queue">Up next queue</string>
 </resources>
 

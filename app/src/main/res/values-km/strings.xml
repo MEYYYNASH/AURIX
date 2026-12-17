@@ -1103,5 +1103,26 @@
     <string name="np_tonearm_cd_parked">ម្ជុលចាក់សម្រាក ចុចដើម្បីចាក់</string>
     <string name="finding_lyrics">កំពុងស្វែងរកទំនុកច្រៀង</string>
     <string name="lyrics_retry_search">ស្វែងរកទំនុកច្រៀង</string>
+    <string name="cinematic_menu_speed">ល្បឿន</string>
+    <string name="cinematic_menu_repeat">ចាក់ឡើងវិញ</string>
+    <string name="cinematic_menu_volume">កម្រិតសំឡេង</string>
+    <string name="cinematic_menu_load_video">ជ្រើសវីដេអូផ្ទៃខាងក្រោយ</string>
+    <string name="cinematic_menu_clear_video">ប្រើគម្របបទចម្រៀង</string>
+    <string name="cinematic_menu_skin_picker">រចនាបថឧបករណ៍ចាក់</string>
+    <string name="cinematic_menu_minimize">បង្រួមឧបករណ៍ចាក់</string>
+    <string name="cinematic_repeat_on">បើក</string>
+    <string name="cinematic_repeat_off">បិទ</string>
+    <string name="cinematic_menu_tint">ពណ៌បរិយាកាស</string>
+    <string name="cinematic_tint_periwinkle">ខៀវ</string>
+    <string name="cinematic_tint_auto">តាមគម្រប</string>
+    <string name="cinematic_tint_noir">ស-ខ្មៅ</string>
+    <string name="cinematic_tint_sunset">ថ្ងៃលិច</string>
+    <string name="cinematic_menu_framing">ស៊ុមគម្រប</string>
+    <string name="cinematic_framing_full">ពេញ</string>
+    <string name="cinematic_framing_poster">ផ្ទាំង</string>
+    <string name="cinematic_menu_cinema_fx">រំកិល និងហ្វីល</string>
+    <string name="cinematic_menu_load_photo">ជ្រើសរូបភាពគម្រប</string>
+    <string name="cinematic_menu_share_card">ចែករំលែកផ្ទាំងទំនុក</string>
+    <string name="cinematic_menu_queue">បទបន្ទាប់</string>
 </resources>
 

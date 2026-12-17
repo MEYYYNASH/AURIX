@@ -1,6 +1,10 @@
 package com.example.ui.screens
 
 import android.content.Context
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
@@ -29,8 +33,10 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -48,28 +54,36 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FilterFrames
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.VolumeUp
@@ -97,6 +111,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
@@ -150,6 +165,7 @@ import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.haze
 import dev.chrisbanes.haze.hazeChild
+import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -176,6 +192,138 @@ private val CinematicHeartPink = Color(0xFFFF7AA8)
 private val CinematicWordRegex = Regex("(\\S+\\s*|\\s+)")
 private const val PREF_CINEMATIC_VIDEO = "aurix_cinematic_blue_prefs"
 private const val KEY_VIDEO_BG_URI = "video_bg_uri"
+private const val KEY_PHOTO_BG_URI = "photo_bg_uri"
+private const val KEY_TINT_MODE = "tint_mode"
+private const val KEY_POSTER_FOCUS = "poster_focus_enabled"
+private const val KEY_CINEMA_FX = "cinema_fx_enabled"
+
+private enum class CinematicTintMode(val id: String, val swatchColor: Color) {
+  PERIWINKLE("periwinkle", Color(0xFF7B95D6)),
+  COVER_AUTO("cover_auto", Color(0xFF63D2FF)),
+  NOIR_SILVER("noir_silver", Color(0xFFC4CCD9)),
+  WARM_SUNSET("warm_sunset", Color(0xFFE69B78));
+
+  companion object {
+    fun fromId(id: String?): CinematicTintMode =
+      entries.firstOrNull { it.id == id } ?: PERIWINKLE
+  }
+}
+
+private data class CinematicMoodColors(
+  val sky: Color,
+  val mid: Color,
+  val deep: Color,
+  val deepest: Color,
+  val rim: Color
+)
+
+private fun buildMoodColors(
+  mode: CinematicTintMode,
+  coverPrimary: Color,
+  coverSecondary: Color
+): CinematicMoodColors = when (mode) {
+  CinematicTintMode.PERIWINKLE -> CinematicMoodColors(
+    sky = CinematicPeriwinkle,
+    mid = CinematicSteelBlue,
+    deep = CinematicDeepNavy,
+    deepest = CinematicDeepestNavy,
+    rim = Color(0xFFDCE7FF)
+  )
+  CinematicTintMode.COVER_AUTO -> CinematicMoodColors(
+    sky = lerp(coverPrimary, Color.White, 0.22f),
+    mid = lerp(coverSecondary, Color(0xFF19243B), 0.42f),
+    deep = lerp(coverSecondary, Color(0xFF070B14), 0.78f),
+    deepest = lerp(coverSecondary, Color(0xFF03050A), 0.90f),
+    rim = lerp(coverPrimary, Color.White, 0.56f)
+  )
+  CinematicTintMode.NOIR_SILVER -> CinematicMoodColors(
+    sky = Color(0xFFB5C0D4),
+    mid = Color(0xFF3E4756),
+    deep = Color(0xFF0D1118),
+    deepest = Color(0xFF05070B),
+    rim = Color(0xFFF0F4FF)
+  )
+  CinematicTintMode.WARM_SUNSET -> CinematicMoodColors(
+    sky = Color(0xFFE8A07A),
+    mid = Color(0xFF754347),
+    deep = Color(0xFF1A0F17),
+    deepest = Color(0xFF0B0509),
+    rim = Color(0xFFFFE5D4)
+  )
+}
+
+private fun buildCinemaColorFilter(
+  mode: CinematicTintMode,
+  blurred: Boolean,
+  coverPrimary: Color
+): ColorFilter {
+  val desat = ColorMatrix()
+  val grade = when (mode) {
+    CinematicTintMode.PERIWINKLE -> {
+      desat.setToSaturation(if (blurred) 0.68f else 0.84f)
+      if (blurred) {
+        ColorMatrix(
+          floatArrayOf(
+            0.70f, 0f, 0.06f, 0f, 0f,
+            0f, 0.78f, 0.08f, 0f, 4f,
+            0.04f, 0.12f, 1.16f, 0f, 18f,
+            0f, 0f, 0f, 1f, 0f
+          )
+        )
+      } else {
+        ColorMatrix(
+          floatArrayOf(
+            0.88f, 0f, 0.05f, 0f, 2f,
+            0f, 0.95f, 0.06f, 0f, 5f,
+            0.03f, 0.09f, 1.14f, 0f, 16f,
+            0f, 0f, 0f, 1f, 0f
+          )
+        )
+      }
+    }
+    CinematicTintMode.COVER_AUTO -> {
+      desat.setToSaturation(if (blurred) 0.88f else 0.96f)
+      val rBias = (coverPrimary.red * 14f)
+      val gBias = (coverPrimary.green * 12f)
+      val bBias = (coverPrimary.blue * 16f)
+      val mul = if (blurred) 0.78f else 0.96f
+      ColorMatrix(
+        floatArrayOf(
+          mul, 0f, 0f, 0f, rBias * (if (blurred) 0.5f else 0.35f),
+          0f, mul, 0f, 0f, gBias * (if (blurred) 0.5f else 0.35f),
+          0f, 0f, mul, 0f, bBias * (if (blurred) 0.5f else 0.35f),
+          0f, 0f, 0f, 1f, 0f
+        )
+      )
+    }
+    CinematicTintMode.NOIR_SILVER -> {
+      desat.setToSaturation(0.10f)
+      val c = if (blurred) 0.74f else 0.98f
+      ColorMatrix(
+        floatArrayOf(
+          c, 0f, 0f, 0f, 2f,
+          0f, c, 0f, 0f, 4f,
+          0f, 0f, c * 1.06f, 0f, 8f,
+          0f, 0f, 0f, 1f, 0f
+        )
+      )
+    }
+    CinematicTintMode.WARM_SUNSET -> {
+      desat.setToSaturation(if (blurred) 0.72f else 0.88f)
+      val m = if (blurred) 0.76f else 0.96f
+      ColorMatrix(
+        floatArrayOf(
+          m * 1.08f, 0.04f, 0f, 0f, 12f,
+          0.02f, m * 0.94f, 0f, 0f, 4f,
+          0f, 0.03f, m * 0.86f, 0f, 4f,
+          0f, 0f, 0f, 1f, 0f
+        )
+      )
+    }
+  }
+  desat.timesAssign(grade)
+  return ColorFilter.colorMatrix(desat)
+}
 
 private data class ArcCircleGeometry(
   val cx: Float,
@@ -247,7 +395,12 @@ fun CinematicBluePlayerStage(
   onClose: () -> Unit,
   khmerLyricsFont: KhmerLyricsFont = KhmerLyricsFont.KANTUMRUY_PRO,
   khmerTranslationState: com.example.viewmodel.LyricsKhmerTranslationState = com.example.viewmodel.LyricsKhmerTranslationState(),
-  onToggleKhmerTranslation: () -> Unit = {}
+  onToggleKhmerTranslation: () -> Unit = {},
+  coverPrimaryColor: Color = CinematicPeriwinkle,
+  coverSecondaryColor: Color = CinematicSteelBlue,
+  beatEnergy: Float = 0f,
+  onOpenQueue: () -> Unit = {},
+  onOpenShareLyrics: () -> Unit = {}
 ) {
   val context = LocalContext.current
   val density = LocalDensity.current
@@ -259,6 +412,19 @@ fun CinematicBluePlayerStage(
   var customVideoUri by remember {
     val saved = prefs.getString(KEY_VIDEO_BG_URI, null)?.takeIf { it.isNotBlank() }
     mutableStateOf(saved?.let { Uri.parse(it) })
+  }
+  var customPhotoUri by remember {
+    val saved = prefs.getString(KEY_PHOTO_BG_URI, null)?.takeIf { it.isNotBlank() }
+    mutableStateOf(saved?.let { Uri.parse(it) })
+  }
+  var tintMode by remember {
+    mutableStateOf(CinematicTintMode.fromId(prefs.getString(KEY_TINT_MODE, null)))
+  }
+  var posterFocusEnabled by remember {
+    mutableStateOf(prefs.getBoolean(KEY_POSTER_FOCUS, false))
+  }
+  var cinemaFxEnabled by remember {
+    mutableStateOf(prefs.getBoolean(KEY_CINEMA_FX, true))
   }
   var showOptionsSheet by remember { mutableStateOf(false) }
 
@@ -273,38 +439,124 @@ fun CinematicBluePlayerStage(
         )
       }
       customVideoUri = pickedUri
-      prefs.edit().putString(KEY_VIDEO_BG_URI, pickedUri.toString()).apply()
+      customPhotoUri = null
+      prefs.edit()
+        .putString(KEY_VIDEO_BG_URI, pickedUri.toString())
+        .remove(KEY_PHOTO_BG_URI)
+        .apply()
     }
   }
 
-  val coolBlueColorFilter = remember {
-    // Crisp cool steel-blue & periwinkle cinema LUT: preserves detail, highlights & contrast without muddy gray wash
-    val desat = ColorMatrix().apply { setToSaturation(0.84f) }
-    val coolGrade = ColorMatrix(
-      floatArrayOf(
-        0.88f, 0f, 0.05f, 0f, 2f,
-        0f, 0.95f, 0.06f, 0f, 5f,
-        0.03f, 0.09f, 1.14f, 0f, 16f,
-        0f, 0f, 0f, 1f, 0f
-      )
-    )
-    desat.timesAssign(coolGrade)
-    ColorFilter.colorMatrix(desat)
+  val photoPickerLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.PickVisualMedia()
+  ) { pickedUri ->
+    if (pickedUri != null) {
+      runCatching {
+        context.contentResolver.takePersistableUriPermission(
+          pickedUri,
+          android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+        )
+      }
+      customPhotoUri = pickedUri
+      customVideoUri = null
+      prefs.edit()
+        .putString(KEY_PHOTO_BG_URI, pickedUri.toString())
+        .remove(KEY_VIDEO_BG_URI)
+        .apply()
+    }
   }
 
-  val blurredLowerColorFilter = remember {
-    // Deeper atmospheric sapphire/navy grade for the dreamy blurred lower stage
-    val desat = ColorMatrix().apply { setToSaturation(0.68f) }
-    val deepGrade = ColorMatrix(
-      floatArrayOf(
-        0.70f, 0f, 0.06f, 0f, 0f,
-        0f, 0.78f, 0.08f, 0f, 4f,
-        0.04f, 0.12f, 1.16f, 0f, 18f,
-        0f, 0f, 0f, 1f, 0f
-      )
-    )
-    desat.timesAssign(deepGrade)
-    ColorFilter.colorMatrix(desat)
+  val targetMood = remember(tintMode, coverPrimaryColor, coverSecondaryColor) {
+    buildMoodColors(tintMode, coverPrimaryColor, coverSecondaryColor)
+  }
+  val moodSky by animateColorAsState(
+    targetValue = targetMood.sky,
+    animationSpec = if (reducedMotion) snap() else tween(520),
+    label = "cinematic_mood_sky"
+  )
+  val moodMid by animateColorAsState(
+    targetValue = targetMood.mid,
+    animationSpec = if (reducedMotion) snap() else tween(520),
+    label = "cinematic_mood_mid"
+  )
+  val moodDeep by animateColorAsState(
+    targetValue = targetMood.deep,
+    animationSpec = if (reducedMotion) snap() else tween(520),
+    label = "cinematic_mood_deep"
+  )
+  val moodDeepest by animateColorAsState(
+    targetValue = targetMood.deepest,
+    animationSpec = if (reducedMotion) snap() else tween(520),
+    label = "cinematic_mood_deepest"
+  )
+  val moodRim by animateColorAsState(
+    targetValue = targetMood.rim,
+    animationSpec = if (reducedMotion) snap() else tween(520),
+    label = "cinematic_mood_rim"
+  )
+
+  val coolBlueColorFilter = remember(tintMode, coverPrimaryColor) {
+    buildCinemaColorFilter(tintMode, blurred = false, coverPrimary = coverPrimaryColor)
+  }
+
+  val blurredLowerColorFilter = remember(tintMode, coverPrimaryColor) {
+    buildCinemaColorFilter(tintMode, blurred = true, coverPrimary = coverPrimaryColor)
+  }
+
+  // Smooth beat energy for curved rim & playhead glow
+  val liveBeat by animateFloatAsState(
+    targetValue = if (isPlaying && !reducedMotion) beatEnergy.coerceIn(0f, 1f) else 0f,
+    animationSpec = if (reducedMotion) snap() else tween(90, easing = LinearEasing),
+    label = "cinematic_beat_energy"
+  )
+
+  // Lightweight gyroscope parallax for cover depth (disabled cleanly if Reduced Motion or missing sensor)
+  var rawTiltX by remember { mutableFloatStateOf(0f) }
+  var rawTiltY by remember { mutableFloatStateOf(0f) }
+  DisposableEffect(context, cinemaFxEnabled, reducedMotion) {
+    if (!cinemaFxEnabled || reducedMotion) {
+      rawTiltX = 0f
+      rawTiltY = 0f
+      onDispose {}
+    } else {
+      val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+      val gyroSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
+      if (sensorManager == null || gyroSensor == null) {
+        onDispose {}
+      } else {
+        val listener = object : SensorEventListener {
+          override fun onSensorChanged(event: SensorEvent) {
+            rawTiltX = (rawTiltX * 0.94f + event.values[1] * 0.16f).coerceIn(-1f, 1f)
+            rawTiltY = (rawTiltY * 0.94f + event.values[0] * 0.16f).coerceIn(-1f, 1f)
+          }
+          override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+        }
+        sensorManager.registerListener(listener, gyroSensor, SensorManager.SENSOR_DELAY_UI)
+        onDispose {
+          sensorManager.unregisterListener(listener)
+        }
+      }
+    }
+  }
+  val parallaxX by animateFloatAsState(
+    targetValue = if (cinemaFxEnabled && !reducedMotion) rawTiltX else 0f,
+    animationSpec = if (reducedMotion) snap() else tween(110, easing = FastOutSlowInEasing),
+    label = "cinematic_gyro_x"
+  )
+  val parallaxY by animateFloatAsState(
+    targetValue = if (cinemaFxEnabled && !reducedMotion) rawTiltY else 0f,
+    animationSpec = if (reducedMotion) snap() else tween(110, easing = FastOutSlowInEasing),
+    label = "cinematic_gyro_y"
+  )
+
+  // Subtle 35mm film grain cadence (~11fps only when playing & enabled)
+  var grainTick by remember { mutableIntStateOf(1) }
+  LaunchedEffect(cinemaFxEnabled, isPlaying, reducedMotion) {
+    if (!cinemaFxEnabled || !isPlaying || reducedMotion) return@LaunchedEffect
+    while (true) {
+      delay(90L)
+      grainTick = (grainTick + 1) and 0x7FFF
+    }
   }
 
   // Smooth 60fps position loop for fluid scrolling ticks & word-by-word karaoke fill
@@ -337,7 +589,7 @@ fun CinematicBluePlayerStage(
   BoxWithConstraints(
     modifier = Modifier
       .fillMaxSize()
-      .background(CinematicDeepestNavy)
+      .background(moodDeepest)
       .pointerInput(Unit) {
         var totalDragY = 0f
         detectVerticalDragGestures(
@@ -355,7 +607,8 @@ fun CinematicBluePlayerStage(
       .testTag("np_skin_cinematic_blue_root")
   ) {
     val stageMaxHeight = maxHeight
-    val widthPx = with(density) { maxWidth.toPx() }
+    val stageMaxWidth = maxWidth
+    val widthPx = with(density) { stageMaxWidth.toPx() }
     val heightPx = with(density) { stageMaxHeight.toPx() }
     val arcGeo = remember(widthPx, heightPx) {
       computeCircumcircleGeometry(widthPx, heightPx)
@@ -420,10 +673,13 @@ fun CinematicBluePlayerStage(
     )
     LaunchedEffect(coverTapPulseToggle) {
       if (coverTapPulseToggle) {
-        kotlinx.coroutines.delay(140L)
+        delay(140L)
         coverTapPulseToggle = false
       }
     }
+
+    val effectivePhotoOverride = customPhotoUri?.toString()
+    val effectiveArtModel = effectivePhotoOverride ?: song.artworkUrl
 
     // 1. BACKGROUND LAYER (marked as Haze source so pill buttons & menu blur the live scene)
     Box(
@@ -431,9 +687,9 @@ fun CinematicBluePlayerStage(
         .fillMaxSize()
         .haze(state = hazeState)
     ) {
-      // Lower blurred darkened continuation fading into deep navy (crossfade per track)
+      // Lower blurred darkened continuation fading into deep navy (crossfade per track / custom photo)
       AnimatedContent(
-        targetState = song.id,
+        targetState = "${song.id}_${effectivePhotoOverride.orEmpty()}",
         transitionSpec = {
           if (reducedMotion) fadeIn(snap()) togetherWith fadeOut(snap())
           else fadeIn(tween(420)) togetherWith fadeOut(tween(360))
@@ -442,27 +698,30 @@ fun CinematicBluePlayerStage(
         modifier = Modifier.fillMaxSize()
       ) { _ ->
         CinematicBlueMediaStage(
-          artworkUrl = song.artworkUrl,
-          songSource = song.source,
+          artworkUrl = effectiveArtModel,
+          songSource = if (effectivePhotoOverride != null) "" else song.source,
           videoUri = customVideoUri,
           isPlaying = isPlaying,
           colorFilter = blurredLowerColorFilter,
           blurred = true,
           isPrimaryVideoSurface = false,
+          fallbackSky = moodSky,
+          fallbackMid = moodMid,
+          fallbackDeep = moodDeep,
           modifier = Modifier.fillMaxSize()
         )
       }
 
-      // Dark periwinkle -> deep navy atmospheric gradient over the blurred lower half
+      // Dynamic mood atmospheric gradient over the blurred lower half
       Box(
         modifier = Modifier
           .fillMaxSize()
           .background(
             Brush.verticalGradient(
-              0.0f to CinematicPeriwinkle.copy(alpha = 0.20f),
-              0.42f to CinematicSteelBlue.copy(alpha = 0.54f),
-              0.68f to CinematicDeepNavy.copy(alpha = 0.88f),
-              1.0f to CinematicDeepestNavy
+              0.0f to moodSky.copy(alpha = 0.20f),
+              0.42f to moodMid.copy(alpha = 0.56f),
+              0.68f to moodDeep.copy(alpha = 0.88f),
+              1.0f to moodDeepest
             )
           )
       )
@@ -489,18 +748,18 @@ fun CinematicBluePlayerStage(
       }
 
       // Sharp top photo/video clipped to the giant circle curve
-      // Sized accurately to the top dome (~58.5% screen height) so square covers are NOT over-zoomed 2.2x!
       Box(
         modifier = Modifier
           .fillMaxSize()
           .clip(topCurvedClipShape)
-          .background(CinematicDeepNavy)
+          .background(moodDeep)
           .testTag("np_cinematic_cover_stage")
       ) {
         val topCoverBoxHeight = stageMaxHeight * 0.585f
+        val showPosterFocus = posterFocusEnabled && customVideoUri == null
 
         AnimatedContent(
-          targetState = song.id,
+          targetState = "${song.id}_${effectivePhotoOverride.orEmpty()}_${showPosterFocus}",
           transitionSpec = {
             if (reducedMotion) {
               fadeIn(snap()) togetherWith fadeOut(snap())
@@ -517,27 +776,132 @@ fun CinematicBluePlayerStage(
             .fillMaxWidth()
             .height(topCoverBoxHeight)
         ) { _ ->
-          CinematicBlueMediaStage(
-            artworkUrl = song.artworkUrl,
-            songSource = song.source,
-            videoUri = customVideoUri,
-            isPlaying = isPlaying,
-            colorFilter = coolBlueColorFilter,
-            blurred = false,
-            isPrimaryVideoSurface = true,
-            modifier = Modifier
-              .fillMaxSize()
-              .graphicsLayer {
-                val activeScale = if (isPlaying && !reducedMotion) {
-                  kenBurnsScale * playStateCoverScale
-                } else {
-                  playStateCoverScale
-                }
-                scaleX = activeScale
-                scaleY = activeScale
-                translationY = if (isPlaying && !reducedMotion) kenBurnsDriftY.dp.toPx() else 0f
+          if (showPosterFocus) {
+            // Dual-layer Poster Focus Mode: softly diffused ambient backdrop + crisp uncropped 1:1 album poster
+            Box(modifier = Modifier.fillMaxSize()) {
+              CinematicBlueMediaStage(
+                artworkUrl = effectiveArtModel,
+                songSource = if (effectivePhotoOverride != null) "" else song.source,
+                videoUri = null,
+                isPlaying = isPlaying,
+                colorFilter = blurredLowerColorFilter,
+                blurred = true,
+                isPrimaryVideoSurface = false,
+                fallbackSky = moodSky,
+                fallbackMid = moodMid,
+                fallbackDeep = moodDeep,
+                modifier = Modifier
+                  .fillMaxSize()
+                  .graphicsLayer {
+                    scaleX = 1.12f
+                    scaleY = 1.12f
+                    translationX = -parallaxX * 6.dp.toPx()
+                    translationY = -parallaxY * 5.dp.toPx()
+                  }
+              )
+
+              val posterSize = minOf(stageMaxWidth * 0.62f, stageMaxHeight * 0.30f)
+              Box(
+                modifier = Modifier
+                  .align(Alignment.Center)
+                  .padding(top = 12.dp, bottom = 30.dp)
+                  .size(posterSize)
+                  .graphicsLayer {
+                    val activeScale = if (isPlaying && !reducedMotion) {
+                      (1f + (kenBurnsScale - 1f) * 0.45f) * playStateCoverScale
+                    } else {
+                      playStateCoverScale
+                    }
+                    scaleX = activeScale
+                    scaleY = activeScale
+                    translationX = parallaxX * 10.dp.toPx()
+                    translationY = parallaxY * 7.dp.toPx() +
+                      (if (isPlaying && !reducedMotion) kenBurnsDriftY.dp.toPx() * 0.6f else 0f)
+                  }
+                  .shadow(
+                    elevation = (18f + 10f * liveBeat).dp,
+                    shape = RoundedCornerShape(22.dp),
+                    ambientColor = moodSky.copy(alpha = 0.55f),
+                    spotColor = Color.Black.copy(alpha = 0.65f)
+                  )
+                  .clip(RoundedCornerShape(22.dp))
+                  .border(
+                    width = 1.dp,
+                    brush = Brush.verticalGradient(
+                      listOf(Color.White.copy(alpha = 0.36f), moodRim.copy(alpha = 0.14f))
+                    ),
+                    shape = RoundedCornerShape(22.dp)
+                  )
+              ) {
+                CinematicBlueMediaStage(
+                  artworkUrl = effectiveArtModel,
+                  songSource = if (effectivePhotoOverride != null) "" else song.source,
+                  videoUri = null,
+                  isPlaying = isPlaying,
+                  colorFilter = coolBlueColorFilter,
+                  blurred = false,
+                  isPrimaryVideoSurface = false,
+                  fallbackSky = moodSky,
+                  fallbackMid = moodMid,
+                  fallbackDeep = moodDeep,
+                  modifier = Modifier.fillMaxSize()
+                )
               }
-          )
+            }
+          } else {
+            CinematicBlueMediaStage(
+              artworkUrl = effectiveArtModel,
+              songSource = if (effectivePhotoOverride != null) "" else song.source,
+              videoUri = customVideoUri,
+              isPlaying = isPlaying,
+              colorFilter = coolBlueColorFilter,
+              blurred = false,
+              isPrimaryVideoSurface = true,
+              fallbackSky = moodSky,
+              fallbackMid = moodMid,
+              fallbackDeep = moodDeep,
+              modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                  val activeScale = if (isPlaying && !reducedMotion) {
+                    kenBurnsScale * playStateCoverScale * (if (cinemaFxEnabled) 1.025f else 1f)
+                  } else {
+                    playStateCoverScale * (if (cinemaFxEnabled && !reducedMotion) 1.02f else 1f)
+                  }
+                  scaleX = activeScale
+                  scaleY = activeScale
+                  translationX = if (cinemaFxEnabled && !reducedMotion) parallaxX * 10.dp.toPx() else 0f
+                  translationY = (if (isPlaying && !reducedMotion) kenBurnsDriftY.dp.toPx() else 0f) +
+                    (if (cinemaFxEnabled && !reducedMotion) parallaxY * 7.dp.toPx() else 0f)
+                }
+            )
+          }
+        }
+
+        // Subtle 35mm cinema film grain when Cinema FX is active
+        if (cinemaFxEnabled && !reducedMotion && customVideoUri == null) {
+          Canvas(
+            modifier = Modifier
+              .align(Alignment.TopCenter)
+              .fillMaxWidth()
+              .height(topCoverBoxHeight)
+          ) {
+            var rng = (grainTick * 747796405 + 2891336453L).toInt()
+            val dotRadius = 0.85.dp.toPx()
+            val count = if (isPlaying) 110 else 65
+            for (g in 0 until count) {
+              rng = rng * 1664525 + 1013904223
+              val rx = ((rng ushr 16) and 0xFFFF) / 65535f
+              rng = rng * 1664525 + 1013904223
+              val ry = ((rng ushr 16) and 0xFFFF) / 65535f
+              val isLight = (rng and 1) == 0
+              drawCircle(
+                color = if (isLight) Color.White.copy(alpha = 0.042f) else Color.Black.copy(alpha = 0.045f),
+                radius = dotRadius,
+                center = Offset(rx * size.width, ry * size.height)
+              )
+            }
+          }
         }
 
         // Cinema skylight bloom + clean edge-only contrast protection (keeps cover center crystal clear)
@@ -549,7 +913,7 @@ fun CinematicBluePlayerStage(
             .background(
               Brush.radialGradient(
                 colors = listOf(
-                  Color(0xFFA9C2FF).copy(alpha = 0.14f),
+                  moodRim.copy(alpha = 0.14f + 0.06f * liveBeat),
                   Color.Transparent
                 ),
                 center = Offset(widthPx * 0.78f, heightPx * 0.08f),
@@ -565,33 +929,34 @@ fun CinematicBluePlayerStage(
             .height(topCoverBoxHeight)
             .background(
               Brush.verticalGradient(
-                0.00f to Color(0xFF0A142C).copy(alpha = 0.34f),
+                0.00f to moodDeep.copy(alpha = 0.34f),
                 0.18f to Color.Transparent,
                 0.68f to Color.Transparent,
-                0.88f to Color(0xFF09142E).copy(alpha = 0.24f),
-                1.00f to Color(0xFF071028).copy(alpha = 0.44f)
+                0.88f to moodDeep.copy(alpha = 0.24f),
+                1.00f to moodDeep.copy(alpha = 0.44f)
               )
             )
         )
       }
 
-      // Luminous ice-periwinkle curved rim gleam along the bottom cut of the sharp cover
+      // Beat-reactive luminous curved rim gleam along the bottom cut of the sharp cover
       Canvas(modifier = Modifier.fillMaxSize()) {
         if (size.width <= 4f || size.height <= 4f) return@Canvas
         val rimRadius = arcGeo.radius - 0.6.dp.toPx()
+        val beatBoost = liveBeat * 0.26f
         drawArc(
           brush = Brush.horizontalGradient(
-            0.00f to Color.White.copy(alpha = 0.10f),
-            0.35f to Color(0xFFD6E4FF).copy(alpha = 0.34f),
-            0.75f to Color.White.copy(alpha = 0.42f),
-            1.00f to Color(0xFFA8C2FF).copy(alpha = 0.18f)
+            0.00f to moodRim.copy(alpha = (0.12f + beatBoost * 0.4f).coerceAtMost(0.75f)),
+            0.35f to moodRim.copy(alpha = (0.36f + beatBoost).coerceAtMost(0.85f)),
+            0.75f to Color.White.copy(alpha = (0.44f + beatBoost).coerceAtMost(0.92f)),
+            1.00f to moodSky.copy(alpha = (0.20f + beatBoost * 0.5f).coerceAtMost(0.75f))
           ),
           startAngle = arcGeo.rightAngleDeg - 1f,
           sweepAngle = (arcGeo.leftAngleDeg - arcGeo.rightAngleDeg) + 2f,
           useCenter = false,
           topLeft = Offset(arcGeo.cx - rimRadius, arcGeo.cy - rimRadius),
           size = androidx.compose.ui.geometry.Size(rimRadius * 2f, rimRadius * 2f),
-          style = Stroke(width = 1.25.dp.toPx(), cap = StrokeCap.Round)
+          style = Stroke(width = (1.25f + 0.65f * liveBeat).dp.toPx(), cap = StrokeCap.Round)
         )
       }
 
@@ -602,6 +967,8 @@ fun CinematicBluePlayerStage(
         displayedPositionMs = displayedPositionMs,
         durationMs = safeDuration,
         isScrubbing = isScrubbing,
+        beatEnergy = liveBeat,
+        glowColor = moodRim,
         onCoverTap = {
           coverTapPulseToggle = true
           haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -656,10 +1023,10 @@ fun CinematicBluePlayerStage(
     }
 
     // 4. LOWER-THIRD FOREGROUND STAGE: LEFT-ALIGNED KARAOKE LYRICS + BOTTOM-LEFT INFO + RIGHT VERTICAL PILL CONTROLS
-    val pillWidth = (maxWidth * 0.15f).coerceIn(54.dp, 68.dp)
-    val pillHeight = (maxWidth * 0.11f).coerceIn(40.dp, 50.dp)
-    val currentLyricSp = (maxWidth.value * 0.08f).coerceIn(26f, 36f).sp
-    val nextLyricSp = (maxWidth.value * 0.09f).coerceIn(29f, 40f).sp
+    val pillWidth = (stageMaxWidth * 0.15f).coerceIn(54.dp, 68.dp)
+    val pillHeight = (stageMaxWidth * 0.11f).coerceIn(40.dp, 50.dp)
+    val currentLyricSp = (stageMaxWidth.value * 0.08f).coerceIn(26f, 36f).sp
+    val nextLyricSp = (stageMaxWidth.value * 0.09f).coerceIn(29f, 40f).sp
 
     Row(
       modifier = Modifier
@@ -670,7 +1037,7 @@ fun CinematicBluePlayerStage(
       verticalAlignment = Alignment.Bottom,
       horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-      // Left Column: Oversized Karaoke Lyrics above Bottom-Left Artist + Title
+      // Left Column: Oversized Tap-to-Seek Karaoke Lyrics above Bottom-Left Artist + Title (tap/swipe-up opens Queue)
       Column(
         modifier = Modifier.weight(1f),
         verticalArrangement = Arrangement.Bottom
@@ -681,41 +1048,74 @@ fun CinematicBluePlayerStage(
           lyricOffsetMs = lyricOffsetMs,
           currentFontSize = currentLyricSp,
           nextFontSize = nextLyricSp,
+          glowColor = moodRim,
           reducedMotion = reducedMotion,
           khmerTranslationState = khmerTranslationState,
           khmerLyricsFont = khmerLyricsFont,
+          onSeekToLine = { timestampMs ->
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onSeek(timestampMs)
+          },
           onRetryLyrics = onRetryLyrics,
           modifier = Modifier.fillMaxWidth()
         )
 
         Spacer(modifier = Modifier.height(26.dp))
 
-        // Bottom-Left Info: Artist at 70% opacity + Song Title in Medium weight, pure white. Nothing else.
-        Text(
-          text = song.artist,
-          style = TextStyle(
-            fontFamily = CinematicOutfitFamily,
-            fontWeight = FontWeight.Medium,
-            fontSize = 13.5.sp,
-            lineHeight = 18.sp
-          ),
-          color = Color.White.copy(alpha = 0.70f),
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-          text = song.title,
-          style = TextStyle(
-            fontFamily = CinematicOutfitFamily,
-            fontWeight = FontWeight.Medium,
-            fontSize = 20.sp,
-            lineHeight = 25.sp
-          ),
-          color = Color.White,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis
-        )
+        // Bottom-Left Info: Artist at 70% opacity + Song Title in Medium weight, pure white. Tap/swipe up opens Queue.
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .minimumInteractiveComponentSize()
+            .clickable(
+              interactionSource = remember { MutableInteractionSource() },
+              indication = null,
+              onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onOpenQueue()
+              }
+            )
+            .pointerInput(Unit) {
+              var dragY = 0f
+              detectVerticalDragGestures(
+                onDragStart = { dragY = 0f },
+                onVerticalDrag = { _, amount -> dragY += amount },
+                onDragEnd = {
+                  if (dragY < -44f) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onOpenQueue()
+                  }
+                }
+              )
+            }
+            .testTag("np_cinematic_footer_info")
+        ) {
+          Text(
+            text = song.artist,
+            style = TextStyle(
+              fontFamily = CinematicOutfitFamily,
+              fontWeight = FontWeight.Medium,
+              fontSize = 13.5.sp,
+              lineHeight = 18.sp
+            ),
+            color = Color.White.copy(alpha = 0.70f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+          )
+          Spacer(modifier = Modifier.height(2.dp))
+          Text(
+            text = song.title,
+            style = TextStyle(
+              fontFamily = CinematicOutfitFamily,
+              fontWeight = FontWeight.Medium,
+              fontSize = 20.sp,
+              lineHeight = 25.sp
+            ),
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+          )
+        }
       }
 
       // Right Edge: Vertical Stack of 4 Frosted Stadium Pill Controls (Heart, Rewind, Pause, Fast-Forward)
@@ -824,20 +1224,53 @@ fun CinematicBluePlayerStage(
         hazeState = hazeState,
         playbackSpeed = playbackSpeed,
         repeatEnabled = repeatEnabled,
-        hasCustomVideo = customVideoUri != null,
+        tintMode = tintMode,
+        coverPrimaryColor = coverPrimaryColor,
+        posterFocusEnabled = posterFocusEnabled,
+        cinemaFxEnabled = cinemaFxEnabled,
+        hasCustomMedia = customVideoUri != null || customPhotoUri != null,
         khmerEnabled = khmerTranslationState.enabled,
         onSetPlaybackSpeed = onSetPlaybackSpeed,
         onToggleRepeat = onToggleRepeat,
+        onSelectTintMode = { selected ->
+          tintMode = selected
+          prefs.edit().putString(KEY_TINT_MODE, selected.id).apply()
+        },
+        onTogglePosterFocus = { enabled ->
+          posterFocusEnabled = enabled
+          prefs.edit().putBoolean(KEY_POSTER_FOCUS, enabled).apply()
+        },
+        onToggleCinemaFx = { enabled ->
+          cinemaFxEnabled = enabled
+          prefs.edit().putBoolean(KEY_CINEMA_FX, enabled).apply()
+        },
         onLoadVideoBackground = {
           videoPickerLauncher.launch(
             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
           )
         },
-        onClearVideoBackground = {
+        onLoadPhotoBackground = {
+          photoPickerLauncher.launch(
+            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+          )
+        },
+        onClearCustomMedia = {
           customVideoUri = null
-          prefs.edit().remove(KEY_VIDEO_BG_URI).apply()
+          customPhotoUri = null
+          prefs.edit()
+            .remove(KEY_VIDEO_BG_URI)
+            .remove(KEY_PHOTO_BG_URI)
+            .apply()
         },
         onToggleKhmer = onToggleKhmerTranslation,
+        onOpenShareLyrics = {
+          showOptionsSheet = false
+          onOpenShareLyrics()
+        },
+        onOpenQueue = {
+          showOptionsSheet = false
+          onOpenQueue()
+        },
         onOpenSkinPicker = {
           showOptionsSheet = false
           onOpenSkinPicker()
@@ -861,6 +1294,9 @@ private fun CinematicBlueMediaStage(
   colorFilter: ColorFilter,
   blurred: Boolean,
   isPrimaryVideoSurface: Boolean,
+  fallbackSky: Color = CinematicPeriwinkle,
+  fallbackMid: Color = CinematicSteelBlue,
+  fallbackDeep: Color = CinematicDeepNavy,
   modifier: Modifier = Modifier
 ) {
   val context = LocalContext.current
@@ -895,11 +1331,11 @@ private fun CinematicBlueMediaStage(
         },
         modifier = Modifier.fillMaxSize()
       )
-      // Cool periwinkle & steel blue cinema grade over live video
+      // Mood-tinted cinema grade over live video
       Box(
         modifier = Modifier
           .fillMaxSize()
-          .background(CinematicSteelBlue.copy(alpha = 0.22f))
+          .background(fallbackMid.copy(alpha = 0.22f))
       )
     }
   } else {
@@ -933,7 +1369,7 @@ private fun CinematicBlueMediaStage(
 
     Box(
       modifier = imageModifier.background(
-        Brush.verticalGradient(listOf(CinematicPeriwinkle, CinematicSteelBlue, CinematicDeepNavy))
+        Brush.verticalGradient(listOf(fallbackSky, fallbackMid, fallbackDeep))
       )
     ) {
       if (imageRequest != null) {
@@ -953,8 +1389,8 @@ private fun CinematicBlueMediaStage(
           drawCircle(
             brush = Brush.radialGradient(
               colors = listOf(
-                Color(0xFF9CB6FA).copy(alpha = 0.34f),
-                Color(0xFF3E5685).copy(alpha = 0.14f),
+                fallbackSky.copy(alpha = 0.36f),
+                fallbackMid.copy(alpha = 0.16f),
                 Color.Transparent
               ),
               center = Offset(cx, cy),
@@ -985,6 +1421,8 @@ private fun CinematicCurvedDialLayer(
   displayedPositionMs: Long,
   durationMs: Long,
   isScrubbing: Boolean,
+  beatEnergy: Float = 0f,
+  glowColor: Color = Color(0xFFDCE7FF),
   onCoverTap: () -> Unit,
   onCoverSwipeNext: () -> Unit,
   onCoverSwipePrevious: () -> Unit,
@@ -1148,19 +1586,21 @@ private fun CinematicCurvedDialLayer(
         style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
       )
 
-      // Small glowing dot at playhead
+      // Small beat-reactive glowing dot at playhead
       val dotCenter = Offset(
         arcGeo.cx + (cos(playheadRad) * innerProgressRadius).toFloat(),
         arcGeo.cy + (sin(playheadRad) * innerProgressRadius).toFloat()
       )
+      val haloAlpha = if (isScrubbing) 0.76f else (0.42f + 0.30f * beatEnergy).coerceAtMost(0.86f)
+      val haloRadius = (if (isScrubbing) 10.5f else 7.4f + 4.5f * beatEnergy).dp.toPx()
       drawCircle(
-        color = Color(0xFFDCE7FF).copy(alpha = if (isScrubbing) 0.72f else 0.45f),
-        radius = if (isScrubbing) 10.dp.toPx() else 7.5.dp.toPx(),
+        color = glowColor.copy(alpha = haloAlpha),
+        radius = haloRadius,
         center = dotCenter
       )
       drawCircle(
         color = Color.White,
-        radius = if (isScrubbing) 4.4.dp.toPx() else 3.4.dp.toPx(),
+        radius = (if (isScrubbing) 4.4f else 3.4f + 0.8f * beatEnergy).dp.toPx(),
         center = dotCenter
       )
 
@@ -1263,9 +1703,11 @@ private fun CinematicKaraokeLyricsBlock(
   lyricOffsetMs: Long,
   currentFontSize: TextUnit,
   nextFontSize: TextUnit,
+  glowColor: Color = Color(0xFFDCE7FF),
   reducedMotion: Boolean,
   khmerTranslationState: com.example.viewmodel.LyricsKhmerTranslationState,
   khmerLyricsFont: KhmerLyricsFont,
+  onSeekToLine: (Long) -> Unit = {},
   onRetryLyrics: () -> Unit,
   modifier: Modifier = Modifier
 ) {
@@ -1403,11 +1845,12 @@ private fun CinematicKaraokeLyricsBlock(
       ((effectivePos - currentLine.timestampMs).toFloat() / lineDuration.toFloat()).coerceIn(0f, 1f)
     }
 
-    val karaokeAnnotated = remember(currentLine.text, lineProgress, currentFontSize, reducedMotion) {
+    val karaokeAnnotated = remember(currentLine.text, lineProgress, currentFontSize, glowColor, reducedMotion) {
       buildCinematicKaraokeAnnotatedString(
         text = currentLine.text,
         progress = lineProgress,
         baseFontSize = currentFontSize,
+        glowColor = glowColor,
         reducedMotion = reducedMotion
       )
     }
@@ -1435,7 +1878,15 @@ private fun CinematicKaraokeLyricsBlock(
         ),
         color = Color.White,
         maxLines = 3,
-        overflow = TextOverflow.Ellipsis
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+          .fillMaxWidth()
+          .minimumInteractiveComponentSize()
+          .clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+            onClick = { onSeekToLine(currentLine.timestampMs) }
+          )
       )
 
       if (!khmerSub.isNullOrBlank()) {
@@ -1458,11 +1909,18 @@ private fun CinematicKaraokeLyricsBlock(
       }
 
       if (nextLine != null && nextLine.text.isNotBlank()) {
-        val nextModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val nextModifier = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
           Modifier.blur(1.5.dp)
         } else {
           Modifier
-        }
+        })
+          .fillMaxWidth()
+          .minimumInteractiveComponentSize()
+          .clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+            onClick = { onSeekToLine(nextLine.timestampMs) }
+          )
         Text(
           text = nextLine.text,
           style = TextStyle(
@@ -1486,6 +1944,7 @@ private fun buildCinematicKaraokeAnnotatedString(
   text: String,
   progress: Float,
   baseFontSize: TextUnit,
+  glowColor: Color = Color(0xFFDCE7FF),
   reducedMotion: Boolean
 ) = buildAnnotatedString {
   if (text.isBlank()) return@buildAnnotatedString
@@ -1548,9 +2007,9 @@ private fun buildCinematicKaraokeAnnotatedString(
             fontSize = baseFontSize * wordScale,
             letterSpacing = (-0.8f - 0.8f * swell).sp,
             shadow = Shadow(
-              color = Color(0xFFDCE7FF).copy(alpha = 0.48f * swell),
+              color = glowColor.copy(alpha = 0.52f * swell),
               offset = Offset.Zero,
-              blurRadius = 20f * swell
+              blurRadius = 22f * swell
             )
           )
         ) {
@@ -1632,13 +2091,23 @@ private fun CinematicFrostedOptionsOverlay(
   hazeState: HazeState,
   playbackSpeed: Float,
   repeatEnabled: Boolean,
-  hasCustomVideo: Boolean,
+  tintMode: CinematicTintMode,
+  coverPrimaryColor: Color,
+  posterFocusEnabled: Boolean,
+  cinemaFxEnabled: Boolean,
+  hasCustomMedia: Boolean,
   khmerEnabled: Boolean,
   onSetPlaybackSpeed: (Float) -> Unit,
   onToggleRepeat: () -> Unit,
+  onSelectTintMode: (CinematicTintMode) -> Unit,
+  onTogglePosterFocus: (Boolean) -> Unit,
+  onToggleCinemaFx: (Boolean) -> Unit,
   onLoadVideoBackground: () -> Unit,
-  onClearVideoBackground: () -> Unit,
+  onLoadPhotoBackground: () -> Unit,
+  onClearCustomMedia: () -> Unit,
   onToggleKhmer: () -> Unit,
+  onOpenShareLyrics: () -> Unit,
+  onOpenQueue: () -> Unit,
   onOpenSkinPicker: () -> Unit,
   onMinimize: () -> Unit,
   onDismiss: () -> Unit
@@ -1678,17 +2147,19 @@ private fun CinematicFrostedOptionsOverlay(
         .align(Alignment.TopEnd)
         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
         .padding(top = 56.dp, end = 16.dp, start = 20.dp)
-        .width(292.dp)
+        .width(304.dp)
+        .heightIn(max = 560.dp)
         .clip(RoundedCornerShape(26.dp))
         .hazeChild(state = hazeState, style = sheetHazeStyle)
-        .background(Color(0xFF101D3D).copy(alpha = 0.74f))
+        .background(Color(0xFF101D3D).copy(alpha = 0.78f))
         .clickable(
           interactionSource = remember { MutableInteractionSource() },
           indication = null,
           onClick = {}
         )
+        .verticalScroll(rememberScrollState())
         .padding(18.dp),
-      verticalArrangement = Arrangement.spacedBy(16.dp)
+      verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
       // Speed selector
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1732,6 +2203,134 @@ private fun CinematicFrostedOptionsOverlay(
             ) {
               Text(
                 text = "${if (spd == 1.0f) "1" else spd}×",
+                style = TextStyle(
+                  fontFamily = CinematicOutfitFamily,
+                  fontWeight = FontWeight.Bold,
+                  fontSize = 12.sp
+                ),
+                color = if (selected) CinematicDeepestNavy else Color.White
+              )
+            }
+          }
+        }
+      }
+
+      // Adaptive Color Mood swatches
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.Palette,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.85f),
+            modifier = Modifier.size(18.dp)
+          )
+          Text(
+            text = stringResource(id = R.string.cinematic_menu_tint),
+            style = TextStyle(
+              fontFamily = CinematicOutfitFamily,
+              fontWeight = FontWeight.SemiBold,
+              fontSize = 14.sp
+            ),
+            color = Color.White
+          )
+        }
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+          CinematicTintMode.entries.forEach { mode ->
+            val selected = tintMode == mode
+            val labelRes = when (mode) {
+              CinematicTintMode.PERIWINKLE -> R.string.cinematic_tint_periwinkle
+              CinematicTintMode.COVER_AUTO -> R.string.cinematic_tint_auto
+              CinematicTintMode.NOIR_SILVER -> R.string.cinematic_tint_noir
+              CinematicTintMode.WARM_SUNSET -> R.string.cinematic_tint_sunset
+            }
+            val dotColor = if (mode == CinematicTintMode.COVER_AUTO) coverPrimaryColor else mode.swatchColor
+            Column(
+              horizontalAlignment = Alignment.CenterHorizontally,
+              verticalArrangement = Arrangement.spacedBy(4.dp),
+              modifier = Modifier
+                .weight(1f)
+                .minimumInteractiveComponentSize()
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color.White.copy(alpha = if (selected) 0.20f else 0.08f))
+                .border(
+                  width = if (selected) 1.dp else 0.dp,
+                  color = if (selected) Color.White.copy(alpha = 0.65f) else Color.Transparent,
+                  shape = RoundedCornerShape(14.dp)
+                )
+                .clickable { onSelectTintMode(mode) }
+                .padding(vertical = 8.dp, horizontal = 4.dp)
+                .testTag("np_cinematic_tint_${mode.id}")
+            ) {
+              Box(
+                modifier = Modifier
+                  .size(16.dp)
+                  .clip(CircleShape)
+                  .background(dotColor)
+                  .border(1.dp, Color.White.copy(alpha = 0.65f), CircleShape)
+              )
+              Text(
+                text = stringResource(id = labelRes),
+                style = TextStyle(
+                  fontFamily = CinematicOutfitFamily,
+                  fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                  fontSize = 10.5.sp
+                ),
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+              )
+            }
+          }
+        }
+      }
+
+      // Cover Framing toggle (Full bleed vs Poster focus)
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.FilterFrames,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.85f),
+            modifier = Modifier.size(18.dp)
+          )
+          Text(
+            text = stringResource(id = R.string.cinematic_menu_framing),
+            style = TextStyle(
+              fontFamily = CinematicOutfitFamily,
+              fontWeight = FontWeight.SemiBold,
+              fontSize = 14.sp
+            ),
+            color = Color.White
+          )
+        }
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+          listOf(false to R.string.cinematic_framing_full, true to R.string.cinematic_framing_poster).forEach { (isPoster, labelRes) ->
+            val selected = posterFocusEnabled == isPoster
+            Box(
+              contentAlignment = Alignment.Center,
+              modifier = Modifier
+                .weight(1f)
+                .minimumInteractiveComponentSize()
+                .height(36.dp)
+                .clip(CircleShape)
+                .background(if (selected) Color.White else Color.White.copy(alpha = 0.14f))
+                .clickable { onTogglePosterFocus(isPoster) }
+                .testTag(if (isPoster) "np_cinematic_framing_poster" else "np_cinematic_framing_full")
+            ) {
+              Text(
+                text = stringResource(id = labelRes),
                 style = TextStyle(
                   fontFamily = CinematicOutfitFamily,
                   fontWeight = FontWeight.Bold,
@@ -1842,6 +2441,82 @@ private fun CinematicFrostedOptionsOverlay(
         )
       }
 
+      // Gyro parallax & 35mm film grain toggle
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .minimumInteractiveComponentSize()
+          .clip(RoundedCornerShape(16.dp))
+          .background(Color.White.copy(alpha = if (cinemaFxEnabled) 0.22f else 0.10f))
+          .clickable { onToggleCinemaFx(!cinemaFxEnabled) }
+          .padding(horizontal = 14.dp, vertical = 10.dp)
+          .testTag("np_cinematic_fx_toggle"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+      ) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.AutoAwesome,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(18.dp)
+          )
+          Text(
+            text = stringResource(id = R.string.cinematic_menu_cinema_fx),
+            style = TextStyle(
+              fontFamily = CinematicOutfitFamily,
+              fontWeight = FontWeight.SemiBold,
+              fontSize = 14.sp
+            ),
+            color = Color.White
+          )
+        }
+        Text(
+          text = stringResource(
+            id = if (cinemaFxEnabled) R.string.cinematic_repeat_on else R.string.cinematic_repeat_off
+          ),
+          style = TextStyle(
+            fontFamily = CinematicOutfitFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.5.sp
+          ),
+          color = if (cinemaFxEnabled) CinematicPeriwinkle else Color.White.copy(alpha = 0.65f)
+        )
+      }
+
+      // Load custom cover photo background
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .minimumInteractiveComponentSize()
+          .clip(RoundedCornerShape(16.dp))
+          .background(Color.White.copy(alpha = 0.14f))
+          .clickable { onLoadPhotoBackground() }
+          .padding(horizontal = 14.dp, vertical = 10.dp)
+          .testTag("np_cinematic_load_photo"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+      ) {
+        Icon(
+          imageVector = Icons.Rounded.Image,
+          contentDescription = null,
+          tint = Color.White,
+          modifier = Modifier.size(18.dp)
+        )
+        Text(
+          text = stringResource(id = R.string.cinematic_menu_load_photo),
+          style = TextStyle(
+            fontFamily = CinematicOutfitFamily,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 14.sp
+          ),
+          color = Color.White
+        )
+      }
+
       // Load video background
       Row(
         modifier = Modifier
@@ -1872,14 +2547,14 @@ private fun CinematicFrostedOptionsOverlay(
         )
       }
 
-      if (hasCustomVideo) {
+      if (hasCustomMedia) {
         Row(
           modifier = Modifier
             .fillMaxWidth()
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(16.dp))
             .background(Color.White.copy(alpha = 0.10f))
-            .clickable { onClearVideoBackground() }
+            .clickable { onClearCustomMedia() }
             .padding(horizontal = 14.dp, vertical = 10.dp),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -1902,10 +2577,10 @@ private fun CinematicFrostedOptionsOverlay(
         }
       }
 
-      // Quick utility footer: Khmer, Player Styles, Minimize
+      // Quick utility footer: Khmer, Share Poster, Queue, Player Styles, Minimize
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
       ) {
         Box(
           contentAlignment = Alignment.Center,
@@ -1920,6 +2595,42 @@ private fun CinematicFrostedOptionsOverlay(
           Icon(
             imageVector = Icons.Rounded.Translate,
             contentDescription = stringResource(id = R.string.lyrics_khmer_translate_cd),
+            tint = Color.White,
+            modifier = Modifier.size(18.dp)
+          )
+        }
+        Box(
+          contentAlignment = Alignment.Center,
+          modifier = Modifier
+            .weight(1f)
+            .minimumInteractiveComponentSize()
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.11f))
+            .clickable { onOpenShareLyrics() }
+            .padding(vertical = 8.dp)
+            .testTag("np_cinematic_share_card")
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.Share,
+            contentDescription = stringResource(id = R.string.cinematic_menu_share_card),
+            tint = Color.White,
+            modifier = Modifier.size(18.dp)
+          )
+        }
+        Box(
+          contentAlignment = Alignment.Center,
+          modifier = Modifier
+            .weight(1f)
+            .minimumInteractiveComponentSize()
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.11f))
+            .clickable { onOpenQueue() }
+            .padding(vertical = 8.dp)
+            .testTag("np_cinematic_queue_btn")
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.QueueMusic,
+            contentDescription = stringResource(id = R.string.cinematic_menu_queue),
             tint = Color.White,
             modifier = Modifier.size(18.dp)
           )

@@ -492,7 +492,12 @@ fun NowPlayingSheet(
         onClose = onClose,
         khmerLyricsFont = khmerLyricsFont,
         khmerTranslationState = khmerTranslationState,
-        onToggleKhmerTranslation = onToggleKhmerTranslation
+        onToggleKhmerTranslation = onToggleKhmerTranslation,
+        coverPrimaryColor = c1,
+        coverSecondaryColor = c2,
+        beatEnergy = computeOrbiBeatEnergy(spectrumBars, isPlaying, reducedMotion),
+        onOpenQueue = { showQueue = true },
+        onOpenShareLyrics = { showShareLyrics = true }
       )
     } else {
     // Isolated 120Hz GPU backdrop (downsampled 160px art + graphicsLayer-only drift — 0 recompositions of NowPlayingSheet)
