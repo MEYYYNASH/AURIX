@@ -10,9 +10,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v2.8.8-beta.1)'
+        description: 'Release tag (e.g. v2.8.8-beta.2)'
         required: false
-        default: 'v2.8.8-beta.1'
+        default: 'v2.8.8-beta.2'
 
 permissions:
   contents: write
@@ -62,8 +62,8 @@ jobs:
           code_m = re.search(r'versionCode\s*=\s*(\d+)', gradle_text)
           date_m = re.search(r'buildConfigField\(\s*"String"\s*,\s*"RELEASE_DATE"\s*,\s*"\\"([^\\"]+)\\""\s*\)', gradle_text)
 
-          version = (ver_m.group(1) if ver_m else "2.8.8-beta.1").strip()
-          vcode = code_m.group(1) if code_m else "20808"
+          version = (ver_m.group(1) if ver_m else "2.8.8-beta.2").strip()
+          vcode = code_m.group(1) if code_m else "20809"
           rdate = date_m.group(1) if date_m else time.strftime("%Y-%m-%d", time.gmtime())
 
           event_name = os.environ.get("GITHUB_EVENT_NAME", "")
@@ -149,7 +149,8 @@ jobs:
             "sha256": os.environ["APK_SHA256"],
             "mandatory": False,
             "notes": [
-              f"Cinematic Blue Beta Showcase, Radial Arc Redesign & Adaptive Mood Studio ({tag}): Added 4 adaptive color mood presets (Periwinkle, Cover Auto-Tint, Noir Silver, Warm Sunset) with live smooth color grading transitions; Dual-Layer Poster Focus framing inside the curved dome; zero-permission Photo Picker custom cover photos alongside looping video backgrounds; Gyroscope 3D cover parallax with optional 35mm cinema film grain; beat-reactive curved rim gleam and pulsing playhead halo; tap-to-seek current & next karaoke lyrics; tap/swipe-up bottom-left footer for Up Next Queue plus 1-tap Share Lyric Card in the frosted menu; and the redesigned AMOLED Radial Arc Now Playing player with floating cover card, animated audio bars, and popover settings",
+              f"Cinematic Blue Beta.2 — Fluid Karaoke Word Wipe, Ordered Beat-Reactive Arc Ticks & Queue Drag Fix ({tag}): Replaced jittery text-reflow lyric scaling with a zero-reflow FlowRow horizontal karaoke gradient wipe and subtle GPU word lift/glow + upward conveyor transitions; added ordered sequential beat-reactive arc tick bouncing synced to live audio spectrum and BPM along the curved dial; and fixed Up Next queue drag-to-reorder ghosting, overlapping card transparency, and pointer gesture cancellation",
+              "Cinematic Blue Beta Showcase, Radial Arc Redesign & Adaptive Mood Studio (v2.8.8-beta.1): Added 4 adaptive color mood presets (Periwinkle, Cover Auto-Tint, Noir Silver, Warm Sunset) with live smooth color grading transitions; Dual-Layer Poster Focus framing inside the curved dome; zero-permission Photo Picker custom cover photos alongside looping video backgrounds; Gyroscope 3D cover parallax with optional 35mm cinema film grain; beat-reactive curved rim gleam and pulsing playhead halo; tap-to-seek current & next karaoke lyrics; tap/swipe-up bottom-left footer for Up Next Queue plus 1-tap Share Lyric Card in the frosted menu; and the redesigned AMOLED Radial Arc Now Playing player with floating cover card, animated audio bars, and popover settings",
               "120Hz Crystal Liquid Glass Tactile Touch Animations (v2.8.4): Added silky GPU-accelerated spring squish, organic bounce-back, luminous crystal specular touch bloom, subtle haptic ticks, and smooth animated tab pill transitions when tapping or pressing across Library, Home, Search, Settings, quick-launch tiles, song rows, and Up Next queue cards while honoring Reduced Motion and 48dp accessible touch targets",
               "Crystal Liquid Glass (ដំកញ្ចក់) Default Design, Universal Lyrics & Up Next Queue Fix (v2.8.3): Made translucent frosted Crystal Liquid Glass the default finish across Library, Home, Search, Settings, floating cards, pills, search bars, segmented rails, Mini-Player, and dock—all synced live to Settings > System Liquid Glass & Blur (0–40dp backdrop blur & 5–80% glass opacity); fixed Up Next queue swipe-to-remove bleed-through and overlapping song rows with high-contrast Crystal Liquid Glass cards; and expanded automatic lyrics matching and fallback across YouTube, TikTok links, imported Spotify/Apple Music/Deezer/SoundCloud playlists, and local tracks on every player skin",
               "TikTok Link Audio & Song Downloader (v2.8.2): Paste or share any TikTok link (including vt.tiktok.com / vm.tiktok.com short links, video, photo, and sound URLs) in Search > Link to automatically expand redirects, preview cover art and track info, stream audio instantly, or download original TikTok MP3 / HD audio directly into My Songs & Music/AURIX with YouTube full-track matching fallback",
@@ -224,7 +225,8 @@ jobs:
           mandatory: false
 
           What's New in AURIX ${RELEASE_TAG}:
-          - Cinematic Blue Beta Showcase, Radial Arc Redesign & Adaptive Mood Studio (${RELEASE_TAG}): Added 4 adaptive color mood presets (Periwinkle, Cover Auto-Tint, Noir Silver, Warm Sunset) with live smooth color grading transitions; Dual-Layer Poster Focus framing inside the curved dome; zero-permission Photo Picker custom cover photos alongside looping video backgrounds; Gyroscope 3D cover parallax with optional 35mm cinema film grain; beat-reactive curved rim gleam and pulsing playhead halo; tap-to-seek current & next karaoke lyrics; tap/swipe-up bottom-left footer for Up Next Queue plus 1-tap Share Lyric Card in the frosted menu; and the redesigned AMOLED Radial Arc Now Playing player with floating cover card, animated audio bars, and popover settings
+          - Cinematic Blue Beta.2 — Fluid Karaoke Word Wipe, Ordered Beat-Reactive Arc Ticks & Queue Drag Fix (${RELEASE_TAG}): Replaced jittery text-reflow lyric scaling with a zero-reflow FlowRow horizontal karaoke gradient wipe and subtle GPU word lift/glow + upward conveyor transitions; added ordered sequential beat-reactive arc tick bouncing synced to live audio spectrum and BPM along the curved dial; and fixed Up Next queue drag-to-reorder ghosting, overlapping card transparency, and pointer gesture cancellation
+          - Cinematic Blue Beta Showcase, Radial Arc Redesign & Adaptive Mood Studio (v2.8.8-beta.1): Added 4 adaptive color mood presets (Periwinkle, Cover Auto-Tint, Noir Silver, Warm Sunset) with live smooth color grading transitions; Dual-Layer Poster Focus framing inside the curved dome; zero-permission Photo Picker custom cover photos alongside looping video backgrounds; Gyroscope 3D cover parallax with optional 35mm cinema film grain; beat-reactive curved rim gleam and pulsing playhead halo; tap-to-seek current & next karaoke lyrics; tap/swipe-up bottom-left footer for Up Next Queue plus 1-tap Share Lyric Card in the frosted menu; and the redesigned AMOLED Radial Arc Now Playing player with floating cover card, animated audio bars, and popover settings
           - 120Hz Crystal Liquid Glass Tactile Touch Animations (v2.8.4): Added silky GPU-accelerated spring squish, organic bounce-back, luminous crystal specular touch bloom, subtle haptic ticks, and smooth animated tab pill transitions when tapping or pressing across Library, Home, Search, Settings, quick-launch tiles, song rows, and Up Next queue cards while honoring Reduced Motion and 48dp accessible touch targets
           - Crystal Liquid Glass (ដំកញ្ចក់) Default Design, Universal Lyrics & Up Next Queue Fix (v2.8.3): Made translucent frosted Crystal Liquid Glass the default finish across Library, Home, Search, Settings, floating cards, pills, search bars, segmented rails, Mini-Player, and dock—all synced live to Settings > System Liquid Glass & Blur (0–40dp backdrop blur & 5–80% glass opacity); fixed Up Next queue swipe-to-remove bleed-through and overlapping song rows with high-contrast Crystal Liquid Glass cards; and expanded automatic lyrics matching and fallback across YouTube, TikTok links, imported Spotify/Apple Music/Deezer/SoundCloud playlists, and local tracks on every player skin
           - TikTok Link Audio & Song Downloader (v2.8.2): Paste or share any TikTok link (including vt.tiktok.com / vm.tiktok.com short links, video, photo, and sound URLs) in Search > Link to automatically expand redirects, preview cover art and track info, stream audio instantly, or download original TikTok MP3 / HD audio directly into My Songs & Music/AURIX with YouTube full-track matching fallback

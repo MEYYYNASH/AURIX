@@ -496,6 +496,7 @@ fun NowPlayingSheet(
         coverPrimaryColor = c1,
         coverSecondaryColor = c2,
         beatEnergy = computeOrbiBeatEnergy(spectrumBars, isPlaying, reducedMotion),
+        spectrumBars = spectrumBars,
         onOpenQueue = { showQueue = true },
         onOpenShareLyrics = { showShareLyrics = true }
       )

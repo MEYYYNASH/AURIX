@@ -15,6 +15,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -47,6 +48,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -111,6 +114,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -120,7 +124,9 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
@@ -134,16 +140,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -170,6 +173,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
@@ -189,7 +193,6 @@ private val CinematicDeepNavy = Color(0xFF0A142B)
 private val CinematicDeepestNavy = Color(0xFF060C1C)
 private val CinematicHeartPink = Color(0xFFFF7AA8)
 
-private val CinematicWordRegex = Regex("(\\S+\\s*|\\s+)")
 private const val PREF_CINEMATIC_VIDEO = "aurix_cinematic_blue_prefs"
 private const val KEY_VIDEO_BG_URI = "video_bg_uri"
 private const val KEY_PHOTO_BG_URI = "photo_bg_uri"
@@ -399,6 +402,7 @@ fun CinematicBluePlayerStage(
   coverPrimaryColor: Color = CinematicPeriwinkle,
   coverSecondaryColor: Color = CinematicSteelBlue,
   beatEnergy: Float = 0f,
+  spectrumBars: FloatArray = FloatArray(20),
   onOpenQueue: () -> Unit = {},
   onOpenShareLyrics: () -> Unit = {}
 ) {
@@ -960,14 +964,18 @@ fun CinematicBluePlayerStage(
         )
       }
 
-      // 2. CURVED INNER PROGRESS ARC + ROTATED TIME + OUTER CHUNKY RADIAL TICK DIAL
+      // 2. CURVED INNER PROGRESS ARC + ROTATED TIME + ORDERED BEAT-REACTIVE RADIAL TICK DIAL
       CinematicCurvedDialLayer(
         arcGeo = arcGeo,
         progress = displayedFraction,
         displayedPositionMs = displayedPositionMs,
         durationMs = safeDuration,
+        isPlaying = isPlaying,
         isScrubbing = isScrubbing,
+        reducedMotion = reducedMotion,
         beatEnergy = liveBeat,
+        spectrumBars = spectrumBars,
+        bpm = song.bpm.takeIf { it in 55..200 } ?: 122,
         glowColor = moodRim,
         onCoverTap = {
           coverTapPulseToggle = true
@@ -1025,8 +1033,8 @@ fun CinematicBluePlayerStage(
     // 4. LOWER-THIRD FOREGROUND STAGE: LEFT-ALIGNED KARAOKE LYRICS + BOTTOM-LEFT INFO + RIGHT VERTICAL PILL CONTROLS
     val pillWidth = (stageMaxWidth * 0.15f).coerceIn(54.dp, 68.dp)
     val pillHeight = (stageMaxWidth * 0.11f).coerceIn(40.dp, 50.dp)
-    val currentLyricSp = (stageMaxWidth.value * 0.08f).coerceIn(26f, 36f).sp
-    val nextLyricSp = (stageMaxWidth.value * 0.09f).coerceIn(29f, 40f).sp
+    val currentLyricSp = (stageMaxWidth.value * 0.074f).coerceIn(24f, 32f).sp
+    val nextLyricSp = (stageMaxWidth.value * 0.064f).coerceIn(20f, 26f).sp
 
     Row(
       modifier = Modifier
@@ -1420,8 +1428,12 @@ private fun CinematicCurvedDialLayer(
   progress: Float,
   displayedPositionMs: Long,
   durationMs: Long,
+  isPlaying: Boolean = false,
   isScrubbing: Boolean,
+  reducedMotion: Boolean = false,
   beatEnergy: Float = 0f,
+  spectrumBars: FloatArray = FloatArray(20),
+  bpm: Int = 122,
   glowColor: Color = Color(0xFFDCE7FF),
   onCoverTap: () -> Unit,
   onCoverSwipeNext: () -> Unit,
@@ -1434,6 +1446,7 @@ private fun CinematicCurvedDialLayer(
   val haptic = LocalHapticFeedback.current
   val density = LocalDensity.current
   val textMeasurer = rememberTextMeasurer()
+  val smoothedTickLevels = remember { FloatArray(135) }
   val latestProgress by rememberUpdatedState(progress)
   val latestIsScrubbing by rememberUpdatedState(isScrubbing)
   val latestOnCoverTap by rememberUpdatedState(onCoverTap)
@@ -1645,50 +1658,102 @@ private fun CinematicCurvedDialLayer(
         }
       }
 
-      // 3. Larger concentric radial ruler tick marks below the curved edge (rising toward the right)
+      // 3. Larger concentric radial ruler tick marks with ordered sequential beat bounce ("ញាក់ មាន លំដាប់លំដោយ")
       val tickStartRadius = arcGeo.radius + 14.dp.toPx()
-      val shortTickLen = 17.dp.toPx()
-      val fifthTickLen = 28.dp.toPx()
-      val tickStrokePx = 2.5.dp.toPx()
+      val shortTickLen = 15.dp.toPx()
+      val fifthTickLen = 25.dp.toPx()
+      val tickStrokePx = 2.4.dp.toPx()
 
       val totalVirtualTicks = 135
       val visibleTickSpan = 23f
       val arcLeftRad = Math.toRadians(arcGeo.leftAngleDeg.toDouble()).toFloat()
       val arcRightRad = Math.toRadians(arcGeo.rightAngleDeg.toDouble()).toFloat()
+      val arcRadRange = (arcLeftRad - arcRightRad).coerceAtLeast(0.01f)
       val midAngleRad = (arcLeftRad + arcRightRad) * 0.5f
-      val tickAngleStep = ((arcLeftRad - arcRightRad) / visibleTickSpan).coerceAtLeast(0.012f)
+      val tickAngleStep = (arcRadRange / visibleTickSpan).coerceAtLeast(0.012f)
       val scrollTickIndex = clampedProgress * (totalVirtualTicks - 1)
 
       val minDrawAngle = arcRightRad - 0.08f
       val maxDrawAngle = arcLeftRad + 0.08f
+
+      val beatCycle = (displayedPositionMs / 1000f) * (bpm.coerceIn(55, 200) / 60f)
+      val waveHead = (beatCycle * 0.55f) % 1.36f - 0.18f
+      val downbeatDecay = (1f - (beatCycle % 1f)).coerceIn(0f, 1f)
+      val downbeatSnap = downbeatDecay * downbeatDecay * downbeatDecay
 
       for (i in 0 until totalVirtualTicks) {
         val angleRad = midAngleRad - (i - scrollTickIndex) * tickAngleStep
         if (angleRad < minDrawAngle || angleRad > maxDrawAngle) continue
 
         val isFifth = i % 5 == 0
-        val tickLen = if (isFifth) fifthTickLen else shortTickLen
+        val baseTickLen = if (isFifth) fifthTickLen else shortTickLen
         val cosA = cos(angleRad)
         val sinA = sin(angleRad)
 
-        val distFromCenter = abs(angleRad - midAngleRad) / ((arcLeftRad - arcRightRad) * 0.55f).coerceAtLeast(0.1f)
-        val edgeFade = (1f - distFromCenter * 0.25f).coerceIn(0.45f, 1f)
-        val baseAlpha = if (isFifth) 0.94f else 0.74f
+        val screenPosT = ((arcLeftRad - angleRad) / arcRadRange).coerceIn(0f, 1f)
+
+        var specEnergy = 0f
+        if (isPlaying && !reducedMotion && spectrumBars.isNotEmpty()) {
+          val lastBar = (spectrumBars.size - 1).coerceAtLeast(1)
+          val posF = screenPosT * lastBar.toFloat()
+          val bCenter = posF.roundToInt().coerceIn(0, lastBar)
+          val bLeft = (bCenter - 1).coerceAtLeast(0)
+          val bRight = (bCenter + 1).coerceAtMost(lastBar)
+          specEnergy = (spectrumBars[bLeft] * 0.24f + spectrumBars[bCenter] * 0.52f + spectrumBars[bRight] * 0.24f)
+            .coerceIn(0f, 1f)
+        }
+
+        val targetBounce = if (isPlaying && !reducedMotion) {
+          val distWave = screenPosT - waveHead
+          val cascadeCrest = exp((-distWave * distWave) / 0.036f)
+          val orderedContour = specEnergy * (0.52f + 0.48f * cascadeCrest)
+          val rhythmicSweep = (0.28f + 0.72f * beatEnergy) * (cascadeCrest * 0.56f + downbeatSnap * 0.44f)
+          (orderedContour * 0.68f + rhythmicSweep * 0.58f).coerceIn(0f, 1.32f)
+        } else {
+          0f
+        }
+
+        val prevLevel = smoothedTickLevels[i]
+        val smoothLevel = if (targetBounce > prevLevel) {
+          prevLevel + (targetBounce - prevLevel) * 0.44f
+        } else {
+          prevLevel + (targetBounce - prevLevel) * 0.16f
+        }
+        smoothedTickLevels[i] = smoothLevel
+
+        val distFromCenter = abs(angleRad - midAngleRad) / (arcRadRange * 0.55f).coerceAtLeast(0.1f)
+        val edgeFade = (1f - distFromCenter * 0.24f).coerceIn(0.45f, 1f)
+        val baseAlpha = if (isFifth) 0.90f else 0.70f
+
+        val extraLen = (if (isFifth) 18.dp.toPx() else 13.dp.toPx()) * smoothLevel
+        val radialKick = 2.6.dp.toPx() * smoothLevel
+        val rStart = tickStartRadius + radialKick
+        val rEnd = rStart + baseTickLen + extraLen
 
         val startPt = Offset(
-          arcGeo.cx + cosA * tickStartRadius,
-          arcGeo.cy + sinA * tickStartRadius
+          arcGeo.cx + cosA * rStart,
+          arcGeo.cy + sinA * rStart
         )
         val endPt = Offset(
-          arcGeo.cx + cosA * (tickStartRadius + tickLen),
-          arcGeo.cy + sinA * (tickStartRadius + tickLen)
+          arcGeo.cx + cosA * rEnd,
+          arcGeo.cy + sinA * rEnd
         )
 
+        if (smoothLevel > 0.14f) {
+          drawLine(
+            color = glowColor.copy(alpha = (0.34f * smoothLevel * edgeFade).coerceAtMost(0.42f)),
+            start = startPt,
+            end = endPt,
+            strokeWidth = tickStrokePx * 2.4f,
+            cap = StrokeCap.Round
+          )
+        }
+
         drawLine(
-          color = Color.White.copy(alpha = (baseAlpha * edgeFade).coerceIn(0.28f, 0.96f)),
+          color = Color.White.copy(alpha = ((baseAlpha + 0.26f * smoothLevel) * edgeFade).coerceIn(0.28f, 1f)),
           start = startPt,
           end = endPt,
-          strokeWidth = tickStrokePx,
+          strokeWidth = tickStrokePx + 0.55.dp.toPx() * smoothLevel,
           cap = StrokeCap.Round
         )
       }
@@ -1820,20 +1885,22 @@ private fun CinematicKaraokeLyricsBlock(
     return
   }
 
+  val lyricConveyorEasing = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
   AnimatedContent(
     targetState = activeIndex,
     transitionSpec = {
       if (reducedMotion) {
         fadeIn(snap()) togetherWith fadeOut(snap())
       } else {
-        (slideInVertically(tween(340, easing = FastOutSlowInEasing)) { it / 3 } +
-          fadeIn(tween(320))) togetherWith
-          (slideOutVertically(tween(240, easing = FastOutSlowInEasing)) { -it / 3 } +
-            fadeOut(tween(220)))
+        (slideInVertically(tween(460, easing = lyricConveyorEasing)) { (it * 0.36f).toInt() } +
+          fadeIn(tween(380, easing = lyricConveyorEasing)) +
+          scaleIn(initialScale = 0.97f, animationSpec = tween(440, easing = lyricConveyorEasing))) togetherWith
+          (slideOutVertically(tween(300, easing = lyricConveyorEasing)) { -(it * 0.28f).toInt() } +
+            fadeOut(tween(240)))
       }
     },
     label = "cinematic_lyric_line_transition",
-    modifier = modifier
+    modifier = modifier.clipToBounds()
   ) { idx ->
     val currentLine = syncedLines.getOrNull(idx) ?: return@AnimatedContent
     val nextLine = syncedLines.getOrNull(idx + 1)
@@ -1845,16 +1912,6 @@ private fun CinematicKaraokeLyricsBlock(
       ((effectivePos - currentLine.timestampMs).toFloat() / lineDuration.toFloat()).coerceIn(0f, 1f)
     }
 
-    val karaokeAnnotated = remember(currentLine.text, lineProgress, currentFontSize, glowColor, reducedMotion) {
-      buildCinematicKaraokeAnnotatedString(
-        text = currentLine.text,
-        progress = lineProgress,
-        baseFontSize = currentFontSize,
-        glowColor = glowColor,
-        reducedMotion = reducedMotion
-      )
-    }
-
     val khmerSub = remember(idx, currentLine.text, khmerTranslationState) {
       if (!khmerTranslationState.enabled) null
       else {
@@ -1863,22 +1920,19 @@ private fun CinematicKaraokeLyricsBlock(
       }
     }
 
+    val wordTokens = remember(currentLine.text) {
+      buildCinematicWordTokens(currentLine.text)
+    }
+    val useFlowWords = remember(currentLine.text, wordTokens) {
+      wordTokens.size > 1 &&
+        currentLine.text.none { ch -> ch in '\u1780'..'\u17FF' || ch in '\u19E0'..'\u19FF' }
+    }
+
     Column(
       verticalArrangement = Arrangement.spacedBy(10.dp),
       modifier = Modifier.fillMaxWidth()
     ) {
-      Text(
-        text = karaokeAnnotated,
-        style = TextStyle(
-          fontFamily = CinematicOutfitFamily,
-          fontWeight = FontWeight.ExtraBold,
-          fontSize = currentFontSize,
-          lineHeight = currentFontSize * 1.24f,
-          letterSpacing = (-0.8).sp
-        ),
-        color = Color.White,
-        maxLines = 3,
-        overflow = TextOverflow.Ellipsis,
+      Box(
         modifier = Modifier
           .fillMaxWidth()
           .minimumInteractiveComponentSize()
@@ -1887,7 +1941,46 @@ private fun CinematicKaraokeLyricsBlock(
             indication = null,
             onClick = { onSeekToLine(currentLine.timestampMs) }
           )
-      )
+      ) {
+        if (useFlowWords) {
+          CinematicFlowKaraokeLine(
+            tokens = wordTokens,
+            lineProgress = lineProgress,
+            fontSize = currentFontSize,
+            glowColor = glowColor,
+            reducedMotion = reducedMotion
+          )
+        } else {
+          // Intact phrase sweep (Khmer-safe ligature shaping & unbroken CJK)
+          val wipeBrush = remember(lineProgress, reducedMotion) {
+            buildCinematicWipeBrush(if (reducedMotion) 1f else lineProgress)
+          }
+          val activeLift = if (reducedMotion) 0f else sin(lineProgress * PI).toFloat().coerceIn(0f, 1f)
+          Text(
+            text = currentLine.text,
+            style = TextStyle(
+              fontFamily = CinematicOutfitFamily,
+              fontWeight = FontWeight.ExtraBold,
+              fontSize = currentFontSize,
+              lineHeight = currentFontSize * 1.24f,
+              letterSpacing = (-0.6).sp,
+              brush = wipeBrush,
+              shadow = if (activeLift > 0.05f) {
+                Shadow(
+                  color = glowColor.copy(alpha = 0.42f * activeLift),
+                  offset = Offset.Zero,
+                  blurRadius = 18f * activeLift
+                )
+              } else null
+            ),
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.graphicsLayer {
+              translationY = (-2.5f * activeLift).dp.toPx()
+            }
+          )
+        }
+      }
 
       if (!khmerSub.isNullOrBlank()) {
         val khmerText = rememberKhmerLyricsText(
@@ -1902,7 +1995,7 @@ private fun CinematicKaraokeLyricsBlock(
             fontSize = 15.sp,
             lineHeight = 22.sp
           ),
-          color = Color.White.copy(alpha = 0.72f),
+          color = Color.White.copy(alpha = 0.74f),
           maxLines = 2,
           overflow = TextOverflow.Ellipsis
         )
@@ -1910,7 +2003,7 @@ private fun CinematicKaraokeLyricsBlock(
 
       if (nextLine != null && nextLine.text.isNotBlank()) {
         val nextModifier = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-          Modifier.blur(1.5.dp)
+          Modifier.blur(1.0.dp)
         } else {
           Modifier
         })
@@ -1925,12 +2018,12 @@ private fun CinematicKaraokeLyricsBlock(
           text = nextLine.text,
           style = TextStyle(
             fontFamily = CinematicOutfitFamily,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
             fontSize = nextFontSize,
-            lineHeight = nextFontSize * 1.12f,
-            letterSpacing = (-0.8).sp
+            lineHeight = nextFontSize * 1.18f,
+            letterSpacing = (-0.5).sp
           ),
-          color = Color.White.copy(alpha = 0.30f),
+          color = Color.White.copy(alpha = 0.36f),
           maxLines = 2,
           overflow = TextOverflow.Ellipsis,
           modifier = nextModifier
@@ -1940,82 +2033,100 @@ private fun CinematicKaraokeLyricsBlock(
   }
 }
 
-private fun buildCinematicKaraokeAnnotatedString(
-  text: String,
-  progress: Float,
-  baseFontSize: TextUnit,
-  glowColor: Color = Color(0xFFDCE7FF),
+private data class CinematicWordToken(
+  val text: String,
+  val startFrac: Float,
+  val endFrac: Float
+)
+
+private fun buildCinematicWordTokens(line: String): List<CinematicWordToken> {
+  val trimmed = line.trim()
+  if (trimmed.isEmpty()) return emptyList()
+  val matches = Regex("\\S+").findAll(trimmed).toList()
+  if (matches.isEmpty()) return emptyList()
+  val totalLen = trimmed.length.coerceAtLeast(1).toFloat()
+  return matches.map { match ->
+    val start = (match.range.first / totalLen).coerceIn(0f, 0.96f)
+    val end = ((match.range.last + 1) / totalLen).coerceIn(start + 0.03f, 1f)
+    CinematicWordToken(
+      text = match.value,
+      startFrac = start,
+      endFrac = end
+    )
+  }
+}
+
+private fun buildCinematicWipeBrush(wordProgress: Float): Brush {
+  val clamped = wordProgress.coerceIn(0f, 1f)
+  return when {
+    clamped <= 0.01f -> SolidColor(Color.White.copy(alpha = 0.36f))
+    clamped >= 0.99f -> SolidColor(Color.White.copy(alpha = 0.98f))
+    else -> {
+      val feather = 0.16f
+      val s0 = (clamped - feather).coerceIn(0.01f, 0.95f)
+      val s1 = (clamped + feather).coerceIn(s0 + 0.03f, 0.99f)
+      Brush.horizontalGradient(
+        0.0f to Color.White,
+        s0 to Color.White,
+        s1 to Color.White.copy(alpha = 0.36f),
+        1.0f to Color.White.copy(alpha = 0.36f)
+      )
+    }
+  }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CinematicFlowKaraokeLine(
+  tokens: List<CinematicWordToken>,
+  lineProgress: Float,
+  fontSize: TextUnit,
+  glowColor: Color,
   reducedMotion: Boolean
-) = buildAnnotatedString {
-  if (text.isBlank()) return@buildAnnotatedString
-  if (reducedMotion) {
-    append(text)
-    return@buildAnnotatedString
-  }
+) {
+  val density = LocalDensity.current
+  val maxLiftPx = with(density) { 3.5.dp.toPx() }
+  val spaceBetweenWords = remember(fontSize) { (fontSize.value * 0.28f).dp }
 
-  val tokens = if (text.any { it.isWhitespace() }) {
-    CinematicWordRegex.findAll(text).map { it.value }.toList()
-  } else {
-    text.chunked(2)
-  }
+  FlowRow(
+    horizontalArrangement = Arrangement.spacedBy(spaceBetweenWords),
+    verticalArrangement = Arrangement.spacedBy(2.dp),
+    modifier = Modifier.fillMaxWidth()
+  ) {
+    tokens.forEach { token ->
+      val span = (token.endFrac - token.startFrac).coerceAtLeast(0.02f)
+      val wordProgress = if (reducedMotion) 1f else ((lineProgress - token.startFrac) / span).coerceIn(0f, 1f)
+      val isActive = !reducedMotion && wordProgress > 0.01f && wordProgress < 0.99f
+      val swell = if (isActive) sin(wordProgress * PI).toFloat().coerceIn(0f, 1f) else 0f
+      val brush = remember(wordProgress) { buildCinematicWipeBrush(wordProgress) }
 
-  val totalLen = text.length.coerceAtLeast(1).toFloat()
-  var cursor = 0
-
-  for (token in tokens) {
-    val startFrac = cursor / totalLen
-    val endFrac = ((cursor + token.length) / totalLen).coerceAtLeast(startFrac + 0.01f)
-    cursor += token.length
-
-    val isWhitespaceOnly = token.isBlank()
-    when {
-      isWhitespaceOnly -> append(token)
-      progress >= endFrac -> {
-        withStyle(
-          SpanStyle(
-            color = Color.White,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = baseFontSize,
-            letterSpacing = (-0.8).sp
-          )
-        ) {
-          append(token)
-        }
-      }
-      progress <= startFrac -> {
-        withStyle(
-          SpanStyle(
-            color = Color.White.copy(alpha = 0.42f),
-            fontWeight = FontWeight.Bold,
-            fontSize = baseFontSize,
-            letterSpacing = (-0.8).sp
-          )
-        ) {
-          append(token)
-        }
-      }
-      else -> {
-        val localT = ((progress - startFrac) / (endFrac - startFrac)).coerceIn(0f, 1f)
-        // Smooth bell swell peaking around 1.7x size during active word singing
-        val swell = sin(localT * PI).toFloat().coerceIn(0f, 1f)
-        val wordScale = 1f + 0.68f * swell
-        val wordColor = lerp(Color.White.copy(alpha = 0.48f), Color.White, (localT * 1.4f).coerceIn(0f, 1f))
-        withStyle(
-          SpanStyle(
-            color = wordColor,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = baseFontSize * wordScale,
-            letterSpacing = (-0.8f - 0.8f * swell).sp,
-            shadow = Shadow(
-              color = glowColor.copy(alpha = 0.52f * swell),
+      Text(
+        text = token.text,
+        style = TextStyle(
+          fontFamily = CinematicOutfitFamily,
+          fontWeight = FontWeight.ExtraBold,
+          fontSize = fontSize,
+          lineHeight = fontSize * 1.18f,
+          letterSpacing = (-0.6).sp,
+          brush = brush,
+          shadow = if (swell > 0.05f) {
+            Shadow(
+              color = glowColor.copy(alpha = 0.65f * swell),
               offset = Offset.Zero,
               blurRadius = 22f * swell
             )
-          )
-        ) {
-          append(token)
+          } else null
+        ),
+        maxLines = 1,
+        softWrap = false,
+        modifier = Modifier.graphicsLayer {
+          val gpuScale = 1f + 0.13f * swell
+          scaleX = gpuScale
+          scaleY = gpuScale
+          translationY = -maxLiftPx * swell
+          transformOrigin = TransformOrigin(0.5f, 0.72f)
         }
-      }
+      )
     }
   }
 }
