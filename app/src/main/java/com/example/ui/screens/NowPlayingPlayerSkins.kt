@@ -2545,12 +2545,19 @@ private fun PlayerSkinPreviewCard(
                 Box(
                   modifier = Modifier
                     .fillMaxWidth()
-                    .height(28.dp)
-                    .clip(RoundedCornerShape(bottomStart = 20.dp, topStart = 6.dp, topEnd = 6.dp))
+                    .height(29.dp)
+                    .clip(RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 6.dp, topStart = 6.dp, topEnd = 6.dp))
                     .background(
                       Brush.linearGradient(
-                        listOf(Color(0xFF8FA8E8), Color(0xFF456099))
+                        listOf(Color(0xFF9CB6FA), Color(0xFF516CA8), Color(0xFF283D6D))
                       )
+                    )
+                    .border(
+                      width = 0.8.dp,
+                      brush = Brush.verticalGradient(
+                        listOf(Color.Transparent, Color.White.copy(alpha = 0.36f))
+                      ),
+                      shape = RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 6.dp, topStart = 6.dp, topEnd = 6.dp)
                     )
                 )
                 Canvas(

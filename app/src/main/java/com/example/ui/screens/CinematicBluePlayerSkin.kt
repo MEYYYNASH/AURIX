@@ -12,8 +12,13 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -84,6 +89,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -97,6 +103,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -135,6 +142,7 @@ import com.example.R
 import com.example.model.LyricLine
 import com.example.model.LyricsResult
 import com.example.model.Song
+import com.example.ui.image.AurixImagePipeline
 import com.example.ui.theme.KhmerLyricsFont
 import com.example.ui.theme.rememberKhmerLyricsText
 import dev.chrisbanes.haze.HazeState
@@ -270,17 +278,32 @@ fun CinematicBluePlayerStage(
   }
 
   val coolBlueColorFilter = remember {
-    // Cool steel-blue & periwinkle cinema color grade
-    val desat = ColorMatrix().apply { setToSaturation(0.72f) }
+    // Crisp cool steel-blue & periwinkle cinema LUT: preserves detail, highlights & contrast without muddy gray wash
+    val desat = ColorMatrix().apply { setToSaturation(0.84f) }
     val coolGrade = ColorMatrix(
       floatArrayOf(
-        0.84f, 0f, 0.08f, 0f, 6f,
-        0f, 0.92f, 0.08f, 0f, 10f,
-        0.04f, 0.10f, 1.18f, 0f, 24f,
+        0.88f, 0f, 0.05f, 0f, 2f,
+        0f, 0.95f, 0.06f, 0f, 5f,
+        0.03f, 0.09f, 1.14f, 0f, 16f,
         0f, 0f, 0f, 1f, 0f
       )
     )
     desat.timesAssign(coolGrade)
+    ColorFilter.colorMatrix(desat)
+  }
+
+  val blurredLowerColorFilter = remember {
+    // Deeper atmospheric sapphire/navy grade for the dreamy blurred lower stage
+    val desat = ColorMatrix().apply { setToSaturation(0.68f) }
+    val deepGrade = ColorMatrix(
+      floatArrayOf(
+        0.70f, 0f, 0.06f, 0f, 0f,
+        0f, 0.78f, 0.08f, 0f, 4f,
+        0.04f, 0.12f, 1.16f, 0f, 18f,
+        0f, 0f, 0f, 1f, 0f
+      )
+    )
+    desat.timesAssign(deepGrade)
     ColorFilter.colorMatrix(desat)
   }
 
@@ -331,8 +354,9 @@ fun CinematicBluePlayerStage(
       }
       .testTag("np_skin_cinematic_blue_root")
   ) {
+    val stageMaxHeight = maxHeight
     val widthPx = with(density) { maxWidth.toPx() }
-    val heightPx = with(density) { maxHeight.toPx() }
+    val heightPx = with(density) { stageMaxHeight.toPx() }
     val arcGeo = remember(widthPx, heightPx) {
       computeCircumcircleGeometry(widthPx, heightPx)
     }
@@ -360,22 +384,74 @@ fun CinematicBluePlayerStage(
       }
     }
 
+    // Cover cinema breath & tap feedback (60fps GPU transform, honors reducedMotion)
+    val coverTransition = rememberInfiniteTransition(label = "cinematic_cover_breath")
+    val kenBurnsScale by coverTransition.animateFloat(
+      initialValue = 1.00f,
+      targetValue = if (isPlaying && !reducedMotion) 1.045f else 1.00f,
+      animationSpec = infiniteRepeatable(
+        animation = tween(durationMillis = 14_000, easing = FastOutSlowInEasing),
+        repeatMode = RepeatMode.Reverse
+      ),
+      label = "cinematic_ken_burns_scale"
+    )
+    val kenBurnsDriftY by coverTransition.animateFloat(
+      initialValue = -3f,
+      targetValue = if (isPlaying && !reducedMotion) 3f else -3f,
+      animationSpec = infiniteRepeatable(
+        animation = tween(durationMillis = 11_000, easing = FastOutSlowInEasing),
+        repeatMode = RepeatMode.Reverse
+      ),
+      label = "cinematic_ken_burns_drift_y"
+    )
+    var coverTapPulseToggle by remember { mutableStateOf(false) }
+    val playStateCoverScale by animateFloatAsState(
+      targetValue = when {
+        reducedMotion -> 1.00f
+        !isPlaying -> 0.985f
+        coverTapPulseToggle -> 1.012f
+        else -> 1.00f
+      },
+      animationSpec = if (reducedMotion) snap() else spring(
+        dampingRatio = 0.72f,
+        stiffness = Spring.StiffnessMediumLow
+      ),
+      label = "cinematic_cover_play_scale"
+    )
+    LaunchedEffect(coverTapPulseToggle) {
+      if (coverTapPulseToggle) {
+        kotlinx.coroutines.delay(140L)
+        coverTapPulseToggle = false
+      }
+    }
+
     // 1. BACKGROUND LAYER (marked as Haze source so pill buttons & menu blur the live scene)
     Box(
       modifier = Modifier
         .fillMaxSize()
         .haze(state = hazeState)
     ) {
-      // Lower blurred darkened continuation fading into deep navy
-      CinematicBlueMediaStage(
-        artworkUrl = song.artworkUrl,
-        videoUri = customVideoUri,
-        isPlaying = isPlaying,
-        colorFilter = coolBlueColorFilter,
-        blurred = true,
-        isPrimaryVideoSurface = false,
+      // Lower blurred darkened continuation fading into deep navy (crossfade per track)
+      AnimatedContent(
+        targetState = song.id,
+        transitionSpec = {
+          if (reducedMotion) fadeIn(snap()) togetherWith fadeOut(snap())
+          else fadeIn(tween(420)) togetherWith fadeOut(tween(360))
+        },
+        label = "cinematic_lower_bg_crossfade",
         modifier = Modifier.fillMaxSize()
-      )
+      ) { _ ->
+        CinematicBlueMediaStage(
+          artworkUrl = song.artworkUrl,
+          songSource = song.source,
+          videoUri = customVideoUri,
+          isPlaying = isPlaying,
+          colorFilter = blurredLowerColorFilter,
+          blurred = true,
+          isPrimaryVideoSurface = false,
+          modifier = Modifier.fillMaxSize()
+        )
+      }
 
       // Dark periwinkle -> deep navy atmospheric gradient over the blurred lower half
       Box(
@@ -383,9 +459,9 @@ fun CinematicBluePlayerStage(
           .fillMaxSize()
           .background(
             Brush.verticalGradient(
-              0.0f to CinematicPeriwinkle.copy(alpha = 0.24f),
-              0.42f to CinematicSteelBlue.copy(alpha = 0.56f),
-              0.68f to CinematicDeepNavy.copy(alpha = 0.86f),
+              0.0f to CinematicPeriwinkle.copy(alpha = 0.20f),
+              0.42f to CinematicSteelBlue.copy(alpha = 0.54f),
+              0.68f to CinematicDeepNavy.copy(alpha = 0.88f),
               1.0f to CinematicDeepestNavy
             )
           )
@@ -393,15 +469,15 @@ fun CinematicBluePlayerStage(
 
       // Soft dark drop shadow along the underside of the giant curved edge
       Canvas(modifier = Modifier.fillMaxSize()) {
-        val steps = 7
+        val steps = 8
         for (s in 0 until steps) {
           val fraction = s.toFloat() / (steps - 1).toFloat()
-          val shadowOffset = (2.dp.toPx() + fraction * 22.dp.toPx())
+          val shadowOffset = (1.5.dp.toPx() + fraction * 24.dp.toPx())
           val strokeW = (18.dp.toPx() * (1f - fraction * 0.45f))
-          val alpha = 0.30f * (1f - fraction) * (1f - fraction)
+          val alpha = 0.34f * (1f - fraction) * (1f - fraction)
           val rShadow = arcGeo.radius + shadowOffset
           drawArc(
-            color = Color(0xFF030816).copy(alpha = alpha),
+            color = Color(0xFF020714).copy(alpha = alpha),
             startAngle = arcGeo.rightAngleDeg - 2f,
             sweepAngle = (arcGeo.leftAngleDeg - arcGeo.rightAngleDeg) + 4f,
             useCenter = false,
@@ -413,33 +489,109 @@ fun CinematicBluePlayerStage(
       }
 
       // Sharp top photo/video clipped to the giant circle curve
+      // Sized accurately to the top dome (~58.5% screen height) so square covers are NOT over-zoomed 2.2x!
       Box(
         modifier = Modifier
           .fillMaxSize()
           .clip(topCurvedClipShape)
+          .background(CinematicDeepNavy)
+          .testTag("np_cinematic_cover_stage")
       ) {
-        CinematicBlueMediaStage(
-          artworkUrl = song.artworkUrl,
-          videoUri = customVideoUri,
-          isPlaying = isPlaying,
-          colorFilter = coolBlueColorFilter,
-          blurred = false,
-          isPrimaryVideoSurface = true,
-          modifier = Modifier.fillMaxSize()
-        )
+        val topCoverBoxHeight = stageMaxHeight * 0.585f
 
-        // Subtle cool blue cinema wash + light top/bottom contrast vignette inside the sharp curve
+        AnimatedContent(
+          targetState = song.id,
+          transitionSpec = {
+            if (reducedMotion) {
+              fadeIn(snap()) togetherWith fadeOut(snap())
+            } else {
+              (fadeIn(tween(420, easing = FastOutSlowInEasing)) + scaleIn(
+                initialScale = 1.055f,
+                animationSpec = tween(520, easing = FastOutSlowInEasing)
+              )) togetherWith fadeOut(tween(300))
+            }
+          },
+          label = "cinematic_top_cover_transition",
+          modifier = Modifier
+            .align(Alignment.TopCenter)
+            .fillMaxWidth()
+            .height(topCoverBoxHeight)
+        ) { _ ->
+          CinematicBlueMediaStage(
+            artworkUrl = song.artworkUrl,
+            songSource = song.source,
+            videoUri = customVideoUri,
+            isPlaying = isPlaying,
+            colorFilter = coolBlueColorFilter,
+            blurred = false,
+            isPrimaryVideoSurface = true,
+            modifier = Modifier
+              .fillMaxSize()
+              .graphicsLayer {
+                val activeScale = if (isPlaying && !reducedMotion) {
+                  kenBurnsScale * playStateCoverScale
+                } else {
+                  playStateCoverScale
+                }
+                scaleX = activeScale
+                scaleY = activeScale
+                translationY = if (isPlaying && !reducedMotion) kenBurnsDriftY.dp.toPx() else 0f
+              }
+          )
+        }
+
+        // Cinema skylight bloom + clean edge-only contrast protection (keeps cover center crystal clear)
         Box(
           modifier = Modifier
-            .fillMaxSize()
+            .align(Alignment.TopCenter)
+            .fillMaxWidth()
+            .height(topCoverBoxHeight)
             .background(
-              Brush.verticalGradient(
-                0.0f to Color(0xFF17274D).copy(alpha = 0.24f),
-                0.28f to CinematicPeriwinkle.copy(alpha = 0.14f),
-                0.56f to Color(0xFF112142).copy(alpha = 0.32f),
-                1.0f to Color(0xFF0E1B38).copy(alpha = 0.38f)
+              Brush.radialGradient(
+                colors = listOf(
+                  Color(0xFFA9C2FF).copy(alpha = 0.14f),
+                  Color.Transparent
+                ),
+                center = Offset(widthPx * 0.78f, heightPx * 0.08f),
+                radius = widthPx * 0.85f
               )
             )
+        )
+
+        Box(
+          modifier = Modifier
+            .align(Alignment.TopCenter)
+            .fillMaxWidth()
+            .height(topCoverBoxHeight)
+            .background(
+              Brush.verticalGradient(
+                0.00f to Color(0xFF0A142C).copy(alpha = 0.34f),
+                0.18f to Color.Transparent,
+                0.68f to Color.Transparent,
+                0.88f to Color(0xFF09142E).copy(alpha = 0.24f),
+                1.00f to Color(0xFF071028).copy(alpha = 0.44f)
+              )
+            )
+        )
+      }
+
+      // Luminous ice-periwinkle curved rim gleam along the bottom cut of the sharp cover
+      Canvas(modifier = Modifier.fillMaxSize()) {
+        if (size.width <= 4f || size.height <= 4f) return@Canvas
+        val rimRadius = arcGeo.radius - 0.6.dp.toPx()
+        drawArc(
+          brush = Brush.horizontalGradient(
+            0.00f to Color.White.copy(alpha = 0.10f),
+            0.35f to Color(0xFFD6E4FF).copy(alpha = 0.34f),
+            0.75f to Color.White.copy(alpha = 0.42f),
+            1.00f to Color(0xFFA8C2FF).copy(alpha = 0.18f)
+          ),
+          startAngle = arcGeo.rightAngleDeg - 1f,
+          sweepAngle = (arcGeo.leftAngleDeg - arcGeo.rightAngleDeg) + 2f,
+          useCenter = false,
+          topLeft = Offset(arcGeo.cx - rimRadius, arcGeo.cy - rimRadius),
+          size = androidx.compose.ui.geometry.Size(rimRadius * 2f, rimRadius * 2f),
+          style = Stroke(width = 1.25.dp.toPx(), cap = StrokeCap.Round)
         )
       }
 
@@ -450,6 +602,19 @@ fun CinematicBluePlayerStage(
         displayedPositionMs = displayedPositionMs,
         durationMs = safeDuration,
         isScrubbing = isScrubbing,
+        onCoverTap = {
+          coverTapPulseToggle = true
+          haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+          onPlayPause()
+        },
+        onCoverSwipeNext = {
+          haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+          onNext()
+        },
+        onCoverSwipePrevious = {
+          haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+          onPrevious()
+        },
         onScrubStart = { frac ->
           isScrubbing = true
           scrubFraction = frac
@@ -690,6 +855,7 @@ fun CinematicBluePlayerStage(
 @Composable
 private fun CinematicBlueMediaStage(
   artworkUrl: String?,
+  songSource: String = "",
   videoUri: Uri?,
   isPlaying: Boolean,
   colorFilter: ColorFilter,
@@ -733,28 +899,80 @@ private fun CinematicBlueMediaStage(
       Box(
         modifier = Modifier
           .fillMaxSize()
-          .background(CinematicSteelBlue.copy(alpha = 0.28f))
+          .background(CinematicSteelBlue.copy(alpha = 0.22f))
       )
     }
   } else {
+    val resolvedModel = remember(artworkUrl, songSource) {
+      resolveArtworkModel(artworkUrl.orEmpty(), songSource)
+    }
+    val imageRequest = remember(context, resolvedModel, blurred) {
+      if (resolvedModel == null) null
+      else if (blurred) {
+        // Low-res sampled request guarantees dreamy blur even below Android 12 (API < 31)
+        AurixImagePipeline.buildColorSamplingRequest(
+          context = context,
+          model = resolvedModel,
+          sampleSizePx = 72
+        )
+      } else {
+        AurixImagePipeline.buildCrispArtworkRequest(
+          context = context,
+          model = resolvedModel,
+          allowHardware = true,
+          crossfade = true
+        )
+      }
+    }
+
     val imageModifier = if (blurred && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-      modifier.blur(26.dp)
+      modifier.blur(38.dp)
     } else {
       modifier
     }
+
     Box(
       modifier = imageModifier.background(
         Brush.verticalGradient(listOf(CinematicPeriwinkle, CinematicSteelBlue, CinematicDeepNavy))
       )
     ) {
-      if (!artworkUrl.isNullOrBlank()) {
+      if (imageRequest != null) {
         AsyncImage(
-          model = artworkUrl,
+          model = imageRequest,
           contentDescription = null,
           contentScale = ContentScale.Crop,
+          filterQuality = if (blurred) FilterQuality.Low else AurixImagePipeline.ARTWORK_FILTER_QUALITY,
           colorFilter = colorFilter,
           modifier = Modifier.fillMaxSize()
         )
+      } else {
+        // Studio ambient vinyl/prism placeholder when song has no cover art
+        Canvas(modifier = Modifier.fillMaxSize()) {
+          val cx = size.width * 0.5f
+          val cy = size.height * 0.46f
+          drawCircle(
+            brush = Brush.radialGradient(
+              colors = listOf(
+                Color(0xFF9CB6FA).copy(alpha = 0.34f),
+                Color(0xFF3E5685).copy(alpha = 0.14f),
+                Color.Transparent
+              ),
+              center = Offset(cx, cy),
+              radius = size.minDimension * 0.52f
+            ),
+            radius = size.minDimension * 0.52f,
+            center = Offset(cx, cy)
+          )
+          val ringRadii = listOf(0.18f, 0.28f, 0.38f)
+          ringRadii.forEachIndexed { idx, frac ->
+            drawCircle(
+              color = Color.White.copy(alpha = 0.16f - idx * 0.04f),
+              radius = size.minDimension * frac,
+              center = Offset(cx, cy),
+              style = Stroke(width = 1.4.dp.toPx())
+            )
+          }
+        }
       }
     }
   }
@@ -767,6 +985,9 @@ private fun CinematicCurvedDialLayer(
   displayedPositionMs: Long,
   durationMs: Long,
   isScrubbing: Boolean,
+  onCoverTap: () -> Unit,
+  onCoverSwipeNext: () -> Unit,
+  onCoverSwipePrevious: () -> Unit,
   onScrubStart: (Float) -> Unit,
   onScrubMove: (Float) -> Unit,
   onScrubCommit: (Float) -> Unit,
@@ -775,8 +996,19 @@ private fun CinematicCurvedDialLayer(
   val haptic = LocalHapticFeedback.current
   val density = LocalDensity.current
   val textMeasurer = rememberTextMeasurer()
+  val latestProgress by rememberUpdatedState(progress)
+  val latestIsScrubbing by rememberUpdatedState(isScrubbing)
+  val latestOnCoverTap by rememberUpdatedState(onCoverTap)
+  val latestOnCoverSwipeNext by rememberUpdatedState(onCoverSwipeNext)
+  val latestOnCoverSwipePrevious by rememberUpdatedState(onCoverSwipePrevious)
+  val latestOnScrubStart by rememberUpdatedState(onScrubStart)
+  val latestOnScrubMove by rememberUpdatedState(onScrubMove)
+  val latestOnScrubCommit by rememberUpdatedState(onScrubCommit)
+
   var lastHapticStep by remember { mutableIntStateOf(-1) }
   var dragFrac by remember { mutableFloatStateOf(progress.coerceIn(0f, 1f)) }
+  var draggingTarget by remember { mutableIntStateOf(0) } // 0=none, 1=dial, 2=cover-swipe
+  var coverSwipeAccumX by remember { mutableFloatStateOf(0f) }
 
   val timeCurrentText = remember(displayedPositionMs) { formatCinematicTime(displayedPositionMs) }
   val timeTotalText = remember(durationMs) { formatCinematicTime(durationMs) }
@@ -799,42 +1031,68 @@ private fun CinematicCurvedDialLayer(
   }
 
   val dialTouchHalfBandPx = with(density) { 64.dp.toPx() }
+  val coverSwipeThresholdPx = with(density) { 72.dp.toPx() }
 
   Box(
-    modifier = modifier.pointerInput(arcGeo, isScrubbing) {
+    modifier = modifier.pointerInput(arcGeo) {
       detectHorizontalDragGestures(
         onDragStart = { startOffset ->
           val distFromArc = hypot(startOffset.x - arcGeo.cx, startOffset.y - arcGeo.cy)
           if (abs(distFromArc - arcGeo.radius) <= dialTouchHalfBandPx) {
-            dragFrac = progress.coerceIn(0f, 1f)
+            draggingTarget = 1
+            dragFrac = latestProgress.coerceIn(0f, 1f)
             lastHapticStep = (dragFrac * 40f).roundToInt()
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            onScrubStart(dragFrac)
+            latestOnScrubStart(dragFrac)
+          } else if (distFromArc < arcGeo.radius - dialTouchHalfBandPx) {
+            draggingTarget = 2
+            coverSwipeAccumX = 0f
+          } else {
+            draggingTarget = 0
           }
         },
         onHorizontalDrag = { change, dragAmount ->
-          if (!isScrubbing) return@detectHorizontalDragGestures
-          change.consume()
-          // Pulling the ruler ticks left advances forward through the track; dragging on arc seeks cleanly
-          val deltaFrac = -dragAmount / (size.width * 1.15f).coerceAtLeast(1f)
-          val next = (dragFrac + deltaFrac).coerceIn(0f, 1f)
-          dragFrac = next
-          val step = (next * 40f).roundToInt()
-          if (step != lastHapticStep) {
-            lastHapticStep = step
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+          when (draggingTarget) {
+            1 -> {
+              if (!latestIsScrubbing) return@detectHorizontalDragGestures
+              change.consume()
+              // Pulling the ruler ticks left advances forward through the track; dragging on arc seeks cleanly
+              val deltaFrac = -dragAmount / (size.width * 1.15f).coerceAtLeast(1f)
+              val next = (dragFrac + deltaFrac).coerceIn(0f, 1f)
+              dragFrac = next
+              val step = (next * 40f).roundToInt()
+              if (step != lastHapticStep) {
+                lastHapticStep = step
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+              }
+              latestOnScrubMove(next)
+            }
+            2 -> {
+              change.consume()
+              coverSwipeAccumX += dragAmount
+            }
           }
-          onScrubMove(next)
         },
         onDragEnd = {
-          if (isScrubbing) {
-            onScrubCommit(dragFrac)
+          when (draggingTarget) {
+            1 -> if (latestIsScrubbing) latestOnScrubCommit(dragFrac)
+            2 -> {
+              if (coverSwipeAccumX <= -coverSwipeThresholdPx) {
+                latestOnCoverSwipeNext()
+              } else if (coverSwipeAccumX >= coverSwipeThresholdPx) {
+                latestOnCoverSwipePrevious()
+              }
+            }
           }
+          draggingTarget = 0
+          coverSwipeAccumX = 0f
         },
         onDragCancel = {
-          if (isScrubbing) {
-            onScrubCommit(dragFrac)
+          if (draggingTarget == 1 && latestIsScrubbing) {
+            latestOnScrubCommit(dragFrac)
           }
+          draggingTarget = 0
+          coverSwipeAccumX = 0f
         }
       )
     }.pointerInput(arcGeo) {
@@ -848,8 +1106,10 @@ private fun CinematicCurvedDialLayer(
           val endDeg = arcGeo.rightAngleDeg + 2.4f
           val frac = ((tapDeg - startDeg) / (endDeg - startDeg)).coerceIn(0f, 1f)
           haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-          onScrubStart(frac)
-          onScrubCommit(frac)
+          latestOnScrubStart(frac)
+          latestOnScrubCommit(frac)
+        } else if (distFromArc < arcGeo.radius - dialTouchHalfBandPx) {
+          latestOnCoverTap()
         }
       }
     }.testTag("np_cinematic_arc_dial")
