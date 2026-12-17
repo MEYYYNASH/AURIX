@@ -10,11 +10,18 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -64,6 +71,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
@@ -323,6 +331,140 @@ fun Modifier.aurixCrystalGlass(
       )
     }
     .border(width = if (isFocused) 1.35.dp else borderWidth, brush = borderBrush, shape = shape)
+}
+
+/**
+ * 120Hz Crystal Liquid Glass tactile touch modifier ("ពេល ប៉ះ").
+ * Applies GPU-backed spring squish (`scaleX`/`scaleY`), gentle pointer hover lift,
+ * and a subtle luminous crystal specular bloom clipped cleanly to [glowShape] while
+ * strictly honoring Reduced Motion settings.
+ */
+@Composable
+fun Modifier.aurixLiquidTouch(
+  interactionSource: MutableInteractionSource,
+  enabled: Boolean = true,
+  pressedScale: Float = 0.94f,
+  hoveredScale: Float = 1.02f,
+  glowShape: Shape? = CircleShape,
+  touchGlowAlpha: Float = 0.16f
+): Modifier {
+  val reducedMotion = rememberGlassReducedMotion()
+  val isPressed by interactionSource.collectIsPressedAsState()
+  val isHovered by interactionSource.collectIsHoveredAsState()
+  val targetScale = when {
+    !enabled -> 1f
+    isPressed -> pressedScale
+    isHovered -> hoveredScale
+    else -> 1f
+  }
+  val scale by animateFloatAsState(
+    targetValue = targetScale,
+    animationSpec = if (reducedMotion) {
+      snap()
+    } else {
+      spring(dampingRatio = 0.56f, stiffness = 560f)
+    },
+    label = "aurix_liquid_touch_scale"
+  )
+  val glowAlpha by animateFloatAsState(
+    targetValue = when {
+      !enabled -> 0f
+      isPressed -> touchGlowAlpha
+      isHovered -> touchGlowAlpha * 0.35f
+      else -> 0f
+    },
+    animationSpec = if (reducedMotion) {
+      snap()
+    } else {
+      tween(durationMillis = if (isPressed) 85 else 220, easing = FastOutSlowInEasing)
+    },
+    label = "aurix_liquid_touch_glow"
+  )
+
+  return this
+    .hoverable(interactionSource = interactionSource, enabled = enabled)
+    .graphicsLayer {
+      scaleX = scale
+      scaleY = scale
+    }
+    .drawWithContent {
+      drawContent()
+      if (glowAlpha > 0.002f) {
+        if (glowShape != null) {
+          drawOutline(
+            outline = glowShape.createOutline(size, layoutDirection, this),
+            color = Color.White.copy(alpha = glowAlpha)
+          )
+        } else {
+          drawRect(color = Color.White.copy(alpha = glowAlpha))
+        }
+      }
+    }
+}
+
+/**
+ * Interactive Crystal Liquid Glass surface + 120Hz spring tactile press/hover animation,
+ * specular highlight bloom, ripple indication, and optional crisp haptic tick.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun Modifier.aurixCrystalGlassButton(
+  shape: Shape = CircleShape,
+  darkTheme: Boolean,
+  tone: AurixCrystalTone = AurixCrystalTone.NEUTRAL,
+  tintColor: Color = MaterialTheme.colorScheme.primary,
+  borderWidth: Dp = 1.dp,
+  enableBackdropBlur: Boolean = true,
+  isFocused: Boolean = false,
+  cornerRadiusHint: Dp = 24.dp,
+  enabled: Boolean = true,
+  pressedScale: Float = 0.94f,
+  hoveredScale: Float = 1.02f,
+  touchGlowAlpha: Float = 0.16f,
+  hapticOnTap: Boolean = true,
+  role: Role? = Role.Button,
+  onLongClick: (() -> Unit)? = null,
+  onClick: () -> Unit
+): Modifier {
+  val interactionSource = remember { MutableInteractionSource() }
+  val haptic = LocalHapticFeedback.current
+  return this
+    .aurixLiquidTouch(
+      interactionSource = interactionSource,
+      enabled = enabled,
+      pressedScale = pressedScale,
+      hoveredScale = hoveredScale,
+      glowShape = shape,
+      touchGlowAlpha = touchGlowAlpha
+    )
+    .aurixCrystalGlass(
+      shape = shape,
+      darkTheme = darkTheme,
+      tone = tone,
+      tintColor = tintColor,
+      borderWidth = borderWidth,
+      enableBackdropBlur = enableBackdropBlur,
+      isFocused = isFocused,
+      cornerRadiusHint = cornerRadiusHint
+    )
+    .combinedClickable(
+      interactionSource = interactionSource,
+      indication = LocalIndication.current,
+      enabled = enabled,
+      role = role,
+      onLongClick = onLongClick?.let { cb ->
+        {
+          haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+          cb()
+        }
+      },
+      onClick = {
+        if (hapticOnTap) {
+          haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+        onClick()
+      }
+    )
 }
 
 @Immutable

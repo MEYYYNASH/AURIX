@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -45,11 +46,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import androidx.compose.material3.minimumInteractiveComponentSize
 import com.example.R
 import com.example.model.Song
 import com.example.recommendation.SmartPlaylistEngine
 import com.example.recommendation.TrackMetadataClassifier
 import com.example.ui.glass.LocalAurixLiquidGlass
+import com.example.ui.glass.aurixLiquidTouch
 
 private data class QueuedTrackEntry(
   val queueIndex: Int,
@@ -303,11 +306,13 @@ fun UpNextQueueSheet(
               )
             }
             if (upcomingEntries.size >= 2) {
+              val bpmSortInteraction = remember { MutableInteractionSource() }
               OutlinedButton(
                 onClick = {
                   haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                   onOptimizeQueueForDj()
                 },
+                interactionSource = bpmSortInteraction,
                 shape = CircleShape,
                 contentPadding = PaddingValues(horizontal = 11.dp, vertical = 6.dp),
                 border = BorderStroke(
@@ -320,6 +325,11 @@ fun UpNextQueueSheet(
                 ),
                 modifier = Modifier
                   .minimumInteractiveComponentSize()
+                  .aurixLiquidTouch(
+                    interactionSource = bpmSortInteraction,
+                    pressedScale = 0.92f,
+                    glowShape = CircleShape
+                  )
                   .testTag("queue_dj_bpm_sort_button")
               ) {
                 Icon(
@@ -621,7 +631,13 @@ fun UpNextQueueSheet(
                     }
                   }
                 ) {
+                  val queueRowInteraction = remember(track.id, qIdx) { MutableInteractionSource() }
                   Surface(
+                    onClick = {
+                      haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                      onJumpToIndex(qIdx)
+                    },
+                    interactionSource = queueRowInteraction,
                     shape = RoundedCornerShape(16.dp),
                     color = if (isBeingDragged) draggedCardFill else cardFill,
                     border = BorderStroke(
@@ -630,8 +646,13 @@ fun UpNextQueueSheet(
                     ),
                     modifier = Modifier
                       .fillMaxWidth()
-                      .clip(RoundedCornerShape(16.dp))
-                      .clickable { onJumpToIndex(qIdx) }
+                      .aurixLiquidTouch(
+                        interactionSource = queueRowInteraction,
+                        pressedScale = 0.972f,
+                        hoveredScale = 1.012f,
+                        glowShape = RoundedCornerShape(16.dp),
+                        touchGlowAlpha = 0.12f
+                      )
                       .testTag("queue_item_$qIdx")
                   ) {
                     Row(

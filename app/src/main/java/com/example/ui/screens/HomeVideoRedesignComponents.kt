@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -23,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -32,6 +34,8 @@ import coil.compose.AsyncImage
 import com.example.model.Song
 import com.example.ui.glass.AurixCrystalTone
 import com.example.ui.glass.aurixCrystalGlass
+import com.example.ui.glass.aurixCrystalGlassButton
+import com.example.ui.glass.aurixLiquidTouch
 import com.example.viewmodel.DailyFeedCategory
 
 /**
@@ -149,14 +153,16 @@ fun VideoHomeTabPills(
           .weight(1f)
           .minimumInteractiveComponentSize()
           .height(44.dp)
-          .aurixCrystalGlass(
+          .aurixCrystalGlassButton(
             shape = CircleShape,
             darkTheme = darkTheme,
             tone = if (selected) AurixCrystalTone.TINTED else AurixCrystalTone.NEUTRAL,
             tintColor = accent,
-            isFocused = selected
+            isFocused = selected,
+            pressedScale = 0.94f,
+            role = Role.Tab,
+            onClick = { onSelectTab(index) }
           )
-          .clickable { onSelectTab(index) }
           .testTag("home_video_tab_$index")
       ) {
         Text(
@@ -329,13 +335,16 @@ private fun VideoQuickGridTile(
   Box(
     modifier = modifier
       .height(62.dp)
-      .aurixCrystalGlass(
+      .aurixCrystalGlassButton(
         shape = RoundedCornerShape(18.dp),
         darkTheme = darkTheme,
         tone = AurixCrystalTone.NEUTRAL,
-        cornerRadiusHint = 18.dp
+        cornerRadiusHint = 18.dp,
+        pressedScale = 0.96f,
+        hoveredScale = 1.02f,
+        touchGlowAlpha = 0.14f,
+        onClick = onClick
       )
-      .clickable(onClick = onClick)
   ) {
     Row(
       modifier = Modifier
@@ -434,13 +443,14 @@ fun VideoThemeAndSkinQuickStrip(
           contentAlignment = Alignment.Center,
           modifier = Modifier
             .minimumInteractiveComponentSize()
-            .aurixCrystalGlass(
+            .aurixCrystalGlassButton(
               shape = CircleShape,
               darkTheme = darkTheme,
               tone = AurixCrystalTone.TINTED,
-              tintColor = accent
+              tintColor = accent,
+              pressedScale = 0.92f,
+              onClick = onOpenPlayerSkinPicker
             )
-            .clickable(onClick = onOpenPlayerSkinPicker)
             .testTag("home_open_skin_picker_chip")
         ) {
           Text(
@@ -464,14 +474,15 @@ fun VideoThemeAndSkinQuickStrip(
             contentAlignment = Alignment.Center,
             modifier = Modifier
               .minimumInteractiveComponentSize()
-              .aurixCrystalGlass(
+              .aurixCrystalGlassButton(
                 shape = CircleShape,
                 darkTheme = darkTheme,
                 tone = if (isSelected) AurixCrystalTone.TINTED else AurixCrystalTone.NEUTRAL,
                 tintColor = accent,
-                isFocused = isSelected
+                isFocused = isSelected,
+                pressedScale = 0.93f,
+                onClick = { onApplyPreset(preset) }
               )
-              .clickable { onApplyPreset(preset) }
               .testTag("home_theme_preset_${preset.id}")
           ) {
             Row(
@@ -559,12 +570,14 @@ fun VideoRankedTrendingChartSection(
             contentAlignment = Alignment.Center,
             modifier = Modifier
               .minimumInteractiveComponentSize()
-              .aurixCrystalGlass(
+              .aurixCrystalGlassButton(
                 shape = CircleShape,
                 darkTheme = darkTheme,
-                tone = if (active) AurixCrystalTone.MILKY_PEARL else AurixCrystalTone.NEUTRAL
+                tone = if (active) AurixCrystalTone.MILKY_PEARL else AurixCrystalTone.NEUTRAL,
+                pressedScale = 0.92f,
+                role = Role.Tab,
+                onClick = { onSelectFeed(cat) }
               )
-              .clickable { onSelectFeed(cat) }
               .testTag("home_trending_period_${label.lowercase()}")
           ) {
             Text(
@@ -613,8 +626,10 @@ fun VideoRankedTrendingChartSection(
         val displayList = songs.take(10)
         displayList.forEachIndexed { idx, song ->
           val isActive = currentSongId == song.id
+          val rowInteraction = remember(song.id) { MutableInteractionSource() }
           Surface(
             onClick = { onSongClick(song, songs) },
+            interactionSource = rowInteraction,
             shape = RoundedCornerShape(15.dp),
             color = if (isActive) {
               accent.copy(alpha = if (darkTheme) 0.16f else 0.12f)
@@ -623,6 +638,13 @@ fun VideoRankedTrendingChartSection(
             },
             modifier = Modifier
               .fillMaxWidth()
+              .aurixLiquidTouch(
+                interactionSource = rowInteraction,
+                pressedScale = 0.974f,
+                hoveredScale = 1.012f,
+                glowShape = RoundedCornerShape(15.dp),
+                touchGlowAlpha = 0.11f
+              )
               .testTag("home_ranked_song_row_${idx + 1}")
           ) {
             Row(
@@ -697,9 +719,18 @@ fun VideoRankedTrendingChartSection(
                 )
               }
 
+              val favInteraction = remember(song.id) { MutableInteractionSource() }
               IconButton(
                 onClick = { onFavoriteClick(song) },
-                modifier = Modifier.size(38.dp)
+                interactionSource = favInteraction,
+                modifier = Modifier
+                  .minimumInteractiveComponentSize()
+                  .size(38.dp)
+                  .aurixLiquidTouch(
+                    interactionSource = favInteraction,
+                    pressedScale = 0.86f,
+                    glowShape = CircleShape
+                  )
               ) {
                 Icon(
                   imageVector = if (song.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,

@@ -103,7 +103,9 @@ import com.example.ui.glass.GlassSegmented
 import com.example.ui.glass.LocalAurixHazeState
 import com.example.ui.glass.SegOption
 import com.example.ui.glass.aurixCrystalGlass
+import com.example.ui.glass.aurixCrystalGlassButton
 import com.example.ui.glass.aurixGlassHazeStyle
+import com.example.ui.glass.aurixLiquidTouch
 import dev.chrisbanes.haze.hazeChild
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -434,13 +436,14 @@ fun SearchScreen(
             contentAlignment = Alignment.Center,
             modifier = Modifier
               .minimumInteractiveComponentSize()
-              .aurixCrystalGlass(
+              .aurixCrystalGlassButton(
                 shape = CircleShape,
                 darkTheme = darkTheme,
                 tone = AurixCrystalTone.TINTED,
-                tintColor = pillAccent
+                tintColor = pillAccent,
+                pressedScale = 0.93f,
+                onClick = onOpenDownloadQueue
               )
-              .clickable(onClick = onOpenDownloadQueue)
               .testTag("open_download_queue_button")
           ) {
             Row(
@@ -1559,13 +1562,20 @@ private fun PlaylistSelectionHeaderAndBar(
       )
 
       // 5. "Select" / "Done" button: label slides up & fades out/in, button turns light blue (300ms)
+      val selectToggleInteraction = remember { MutableInteractionSource() }
       Surface(
         onClick = onTogglePlaylistSelectionMode,
+        interactionSource = selectToggleInteraction,
         shape = CircleShape,
         color = toggleContainerColor,
         border = BorderStroke(1.dp, toggleBorderColor),
         modifier = Modifier
           .minimumInteractiveComponentSize()
+          .aurixLiquidTouch(
+            interactionSource = selectToggleInteraction,
+            pressedScale = 0.92f,
+            glowShape = CircleShape
+          )
           .testTag("playlist_select_toggle_button")
       ) {
         Row(
@@ -1629,12 +1639,13 @@ private fun PlaylistSelectionHeaderAndBar(
         contentAlignment = Alignment.Center,
         modifier = Modifier
           .minimumInteractiveComponentSize()
-          .aurixCrystalGlass(
+          .aurixCrystalGlassButton(
             shape = CircleShape,
             darkTheme = darkTheme,
-            tone = AurixCrystalTone.NEUTRAL
+            tone = AurixCrystalTone.NEUTRAL,
+            pressedScale = 0.92f,
+            onClick = onClearYoutubeResult
           )
-          .clickable(onClick = onClearYoutubeResult)
           .testTag("playlist_clear_button")
       ) {
         Text(
@@ -1702,13 +1713,14 @@ private fun PlaylistSelectionHeaderAndBar(
             contentAlignment = Alignment.Center,
             modifier = Modifier
               .minimumInteractiveComponentSize()
-              .aurixCrystalGlass(
+              .aurixCrystalGlassButton(
                 shape = CircleShape,
                 darkTheme = darkTheme,
                 tone = AurixCrystalTone.TINTED,
-                tintColor = SelectButtonLightBlue
+                tintColor = SelectButtonLightBlue,
+                pressedScale = 0.92f,
+                onClick = onSelectAllPlaylistTracks
               )
-              .clickable(onClick = onSelectAllPlaylistTracks)
               .testTag("playlist_select_all_button")
           ) {
             Text(
@@ -1722,12 +1734,13 @@ private fun PlaylistSelectionHeaderAndBar(
             contentAlignment = Alignment.Center,
             modifier = Modifier
               .minimumInteractiveComponentSize()
-              .aurixCrystalGlass(
+              .aurixCrystalGlassButton(
                 shape = CircleShape,
                 darkTheme = darkTheme,
-                tone = AurixCrystalTone.NEUTRAL
+                tone = AurixCrystalTone.NEUTRAL,
+                pressedScale = 0.92f,
+                onClick = onClearPlaylistTrackSelection
               )
-              .clickable(onClick = onClearPlaylistTrackSelection)
               .testTag("playlist_clear_selection_button")
           ) {
             Text(
@@ -2289,13 +2302,14 @@ fun SearchResultsArea(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                   .minimumInteractiveComponentSize()
-                  .aurixCrystalGlass(
+                  .aurixCrystalGlassButton(
                     shape = CircleShape,
                     darkTheme = darkTheme,
                     tone = if (dynamicBlurGlass) AurixCrystalTone.TINTED else AurixCrystalTone.NEUTRAL,
-                    tintColor = blurTintAccent
+                    tintColor = blurTintAccent,
+                    pressedScale = 0.90f,
+                    onClick = onToggleDynamicBlur
                   )
-                  .clickable(onClick = onToggleDynamicBlur)
                   .testTag("search_blur_toggle_button")
               ) {
                 Row(

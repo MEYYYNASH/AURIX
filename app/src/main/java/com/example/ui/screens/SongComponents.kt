@@ -45,7 +45,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -66,6 +69,7 @@ import com.example.ui.glass.LocalAurixHazeState
 import com.example.ui.glass.LocalAurixLiquidGlass
 import com.example.ui.glass.LocalAurixReducedMotion
 import com.example.ui.glass.aurixCrystalGlass
+import com.example.ui.glass.aurixLiquidTouch
 import com.example.ui.image.AurixImagePipeline
 import com.example.ui.image.rememberCrispArtworkRequest
 import dev.chrisbanes.haze.HazeStyle
@@ -1171,14 +1175,34 @@ fun LibraryFramelessTrackRow(
     else -> Color.Transparent
   }
 
+  val rowInteraction = remember(song.id) { MutableInteractionSource() }
+  val haptic = LocalHapticFeedback.current
+
   Row(
     modifier = modifier
       .fillMaxWidth()
+      .aurixLiquidTouch(
+        interactionSource = rowInteraction,
+        pressedScale = 0.974f,
+        hoveredScale = 1.012f,
+        glowShape = RoundedCornerShape(18.dp),
+        touchGlowAlpha = 0.10f
+      )
       .clip(RoundedCornerShape(18.dp))
       .background(activeTintBg)
       .combinedClickable(
-        onClick = onSongClick,
-        onLongClick = { if (hasMenuActions) showContextMenu = true }
+        interactionSource = rowInteraction,
+        indication = LocalIndication.current,
+        onClick = {
+          haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+          onSongClick()
+        },
+        onLongClick = {
+          if (hasMenuActions) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            showContextMenu = true
+          }
+        }
       )
       .padding(horizontal = 6.dp, vertical = 7.dp)
       .testTag("song_row_${song.id}"),
@@ -1323,11 +1347,24 @@ fun LibraryFramelessTrackRow(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
+      val favInteraction = remember(song.id) { MutableInteractionSource() }
       Box(
         modifier = Modifier
+          .minimumInteractiveComponentSize()
           .size(32.dp)
+          .aurixLiquidTouch(
+            interactionSource = favInteraction,
+            pressedScale = 0.85f,
+            glowShape = CircleShape
+          )
           .clip(CircleShape)
-          .clickable { onFavoriteClick() }
+          .clickable(
+            interactionSource = favInteraction,
+            indication = LocalIndication.current
+          ) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onFavoriteClick()
+          }
           .testTag("song_favorite_button_${song.id}"),
         contentAlignment = Alignment.Center
       ) {
@@ -1347,7 +1384,13 @@ fun LibraryFramelessTrackRow(
         )
       }
 
+      val playInteraction = remember(song.id) { MutableInteractionSource() }
       Surface(
+        onClick = {
+          haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+          onSongClick()
+        },
+        interactionSource = playInteraction,
         shape = CircleShape,
         color = when {
           isCurrent -> accentColor.copy(alpha = 0.22f)
@@ -1363,9 +1406,13 @@ fun LibraryFramelessTrackRow(
           }
         ),
         modifier = Modifier
+          .minimumInteractiveComponentSize()
           .size(34.dp)
-          .clip(CircleShape)
-          .clickable { onSongClick() }
+          .aurixLiquidTouch(
+            interactionSource = playInteraction,
+            pressedScale = 0.86f,
+            glowShape = CircleShape
+          )
           .testTag("song_play_button_${song.id}")
       ) {
         Box(contentAlignment = Alignment.Center) {
@@ -1552,6 +1599,9 @@ private fun StandaloneSongCard(
     onEditPhotoClick != null ||
     onDeleteClick != null
 
+  val cardInteraction = remember(song.id) { MutableInteractionSource() }
+  val haptic = LocalHapticFeedback.current
+
   Box(
     modifier = modifier
       .fillMaxWidth()
@@ -1560,6 +1610,13 @@ private fun StandaloneSongCard(
     Box(
       modifier = Modifier
         .fillMaxWidth()
+        .aurixLiquidTouch(
+          interactionSource = cardInteraction,
+          pressedScale = 0.972f,
+          hoveredScale = 1.012f,
+          glowShape = RoundedCornerShape(34.dp),
+          touchGlowAlpha = 0.12f
+        )
         .standaloneNavyCardSurface(
           darkTheme = darkTheme,
           isCurrent = isCurrent,
@@ -1567,8 +1624,18 @@ private fun StandaloneSongCard(
         )
         .clip(RoundedCornerShape(34.dp))
         .combinedClickable(
-          onClick = onSongClick,
-          onLongClick = { if (hasMenuActions) showContextMenu = true }
+          interactionSource = cardInteraction,
+          indication = LocalIndication.current,
+          onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onSongClick()
+          },
+          onLongClick = {
+            if (hasMenuActions) {
+              haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+              showContextMenu = true
+            }
+          }
         )
         .padding(horizontal = 14.dp, vertical = 12.dp)
         .testTag("song_row_${song.id}"),
@@ -1735,11 +1802,26 @@ private fun StandaloneSongCard(
             horizontalArrangement = Arrangement.spacedBy(2.dp)
           ) {
             if (onDownloadClick != null) {
+              val downloadInteraction = remember(song.id) { MutableInteractionSource() }
               Box(
                 modifier = Modifier
+                  .minimumInteractiveComponentSize()
                   .size(38.dp)
+                  .aurixLiquidTouch(
+                    interactionSource = downloadInteraction,
+                    enabled = downloadProgress == null,
+                    pressedScale = 0.85f,
+                    glowShape = CircleShape
+                  )
                   .clip(CircleShape)
-                  .clickable(enabled = downloadProgress == null) { onDownloadClick() }
+                  .clickable(
+                    interactionSource = downloadInteraction,
+                    indication = LocalIndication.current,
+                    enabled = downloadProgress == null
+                  ) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onDownloadClick()
+                  }
                   .testTag("song_download_button_${song.id}"),
                 contentAlignment = Alignment.Center
               ) {
@@ -1772,11 +1854,24 @@ private fun StandaloneSongCard(
               }
             }
 
+            val favInteraction = remember(song.id) { MutableInteractionSource() }
             Box(
               modifier = Modifier
+                .minimumInteractiveComponentSize()
                 .size(38.dp)
+                .aurixLiquidTouch(
+                  interactionSource = favInteraction,
+                  pressedScale = 0.85f,
+                  glowShape = CircleShape
+                )
                 .clip(CircleShape)
-                .clickable { onFavoriteClick() }
+                .clickable(
+                  interactionSource = favInteraction,
+                  indication = LocalIndication.current
+                ) {
+                  haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  onFavoriteClick()
+                }
                 .testTag("song_favorite_button_${song.id}"),
               contentAlignment = Alignment.Center
             ) {
@@ -1798,7 +1893,13 @@ private fun StandaloneSongCard(
 
             Spacer(modifier = Modifier.width(2.dp))
 
+            val playInteraction = remember(song.id) { MutableInteractionSource() }
             Surface(
+              onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onSongClick()
+              },
+              interactionSource = playInteraction,
               shape = CircleShape,
               color = when {
                 isCurrent -> accentColor.copy(alpha = 0.24f)
@@ -1810,9 +1911,13 @@ private fun StandaloneSongCard(
                 if (isCurrent) accentColor.copy(alpha = 0.55f) else Color.White.copy(alpha = if (darkTheme) 0.14f else 0.70f)
               ),
               modifier = Modifier
+                .minimumInteractiveComponentSize()
                 .size(42.dp)
-                .clip(CircleShape)
-                .clickable { onSongClick() }
+                .aurixLiquidTouch(
+                  interactionSource = playInteraction,
+                  pressedScale = 0.86f,
+                  glowShape = CircleShape
+                )
                 .testTag("song_play_button_${song.id}")
             ) {
               Box(contentAlignment = Alignment.Center) {

@@ -73,6 +73,7 @@ import com.example.ui.glass.LocalAurixHazeState
 import com.example.ui.glass.SegOption
 import com.example.ui.glass.aurixCrystalGlass
 import com.example.ui.glass.aurixGlassHazeStyle
+import com.example.ui.glass.aurixLiquidTouch
 import com.example.ui.theme.HeartRed
 import com.example.viewmodel.DailyFeedCategory
 import dev.chrisbanes.haze.hazeChild
@@ -245,11 +246,18 @@ fun HomeScreen(
           }
 
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val skinPickerInteraction = remember { MutableInteractionSource() }
             IconButton(
               onClick = { showHomeSkinPicker = true },
+              interactionSource = skinPickerInteraction,
               modifier = Modifier
                 .minimumInteractiveComponentSize()
                 .size(44.dp)
+                .aurixLiquidTouch(
+                  interactionSource = skinPickerInteraction,
+                  pressedScale = 0.89f,
+                  glowShape = CircleShape
+                )
                 .aurixCrystalGlass(
                   shape = CircleShape,
                   darkTheme = darkTheme,
@@ -265,6 +273,7 @@ fun HomeScreen(
               )
             }
 
+            val refreshFeedInteraction = remember { MutableInteractionSource() }
             IconButton(
               onClick = {
                 if (!isLoadingFeatured) {
@@ -272,9 +281,16 @@ fun HomeScreen(
                 }
               },
               enabled = !isLoadingFeatured,
+              interactionSource = refreshFeedInteraction,
               modifier = Modifier
                 .minimumInteractiveComponentSize()
                 .size(44.dp)
+                .aurixLiquidTouch(
+                  interactionSource = refreshFeedInteraction,
+                  enabled = !isLoadingFeatured,
+                  pressedScale = 0.89f,
+                  glowShape = CircleShape
+                )
                 .aurixCrystalGlass(
                   shape = CircleShape,
                   darkTheme = darkTheme,

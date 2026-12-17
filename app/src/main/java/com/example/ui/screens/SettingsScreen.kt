@@ -25,6 +25,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
@@ -75,7 +76,9 @@ import com.example.ui.glass.GlassSegmented
 import com.example.ui.glass.LocalAurixHazeState
 import com.example.ui.glass.SegOption
 import com.example.ui.glass.aurixCrystalGlass
+import com.example.ui.glass.aurixCrystalGlassButton
 import com.example.ui.glass.aurixGlassHazeStyle
+import com.example.ui.glass.aurixLiquidTouch
 import com.example.ui.theme.*
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
@@ -414,13 +417,15 @@ fun SettingsScreen(
                 modifier = Modifier
                   .weight(1f)
                   .defaultMinSize(minHeight = 66.dp)
-                  .aurixCrystalGlass(
+                  .aurixCrystalGlassButton(
                     shape = RoundedCornerShape(18.dp),
                     darkTheme = darkTheme,
                     tone = AurixCrystalTone.NEUTRAL,
-                    cornerRadiusHint = 18.dp
+                    cornerRadiusHint = 18.dp,
+                    pressedScale = 0.94f,
+                    hoveredScale = 1.02f,
+                    onClick = action
                   )
-                  .clickable(onClick = action)
                   .testTag(tag)
               ) {
                 Column(
@@ -891,13 +896,20 @@ fun SettingsScreen(
             }
 
             if (!isDefaultLiquidGlass) {
+              val resetInteraction = remember { MutableInteractionSource() }
               Surface(
+                onClick = { onResetLiquidGlass() },
+                interactionSource = resetInteraction,
                 shape = RoundedCornerShape(999.dp),
                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
                 modifier = Modifier
                   .padding(start = 10.dp)
-                  .clip(RoundedCornerShape(999.dp))
-                  .clickable { onResetLiquidGlass() }
+                  .minimumInteractiveComponentSize()
+                  .aurixLiquidTouch(
+                    interactionSource = resetInteraction,
+                    pressedScale = 0.92f,
+                    glowShape = CircleShape
+                  )
                   .testTag("settings_glass_reset_button")
               ) {
                 Row(
