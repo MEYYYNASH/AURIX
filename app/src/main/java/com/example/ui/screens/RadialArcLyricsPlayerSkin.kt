@@ -24,15 +24,15 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -73,9 +73,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -176,16 +179,26 @@ fun RadialArcLyricsPlayerStage(
     currentPositionMs
   }
 
+  val backdropMid = remember(backdropTop, backdropBottom) {
+    lerp(backdropTop, backdropBottom, 0.52f)
+  }
+
   BoxWithConstraints(
     modifier = Modifier
       .fillMaxSize()
-      .background(Brush.verticalGradient(listOf(backdropTop, backdropBottom)))
+      .background(
+        Brush.verticalGradient(
+          0.0f to backdropTop,
+          0.55f to backdropMid,
+          1.0f to backdropBottom
+        )
+      )
       .testTag("np_skin_radial_root")
   ) {
-    val coverHeight = (maxHeight * 0.39f).coerceIn(210.dp, 350.dp)
+    val coverHeight = (maxHeight * 0.43f).coerceIn(236.dp, 370.dp)
 
     Column(modifier = Modifier.fillMaxSize()) {
-      // 1. Edge-to-Edge Top Album Art melting cleanly into the palette backdrop
+      // 1. Edge-to-Edge Top Album Art dissolving cleanly into the continuous backdrop + Overlaid Curved Dial
       Box(
         modifier = Modifier
           .fillMaxWidth()
@@ -195,18 +208,35 @@ fun RadialArcLyricsPlayerStage(
           model = song.artworkUrl,
           contentDescription = song.title,
           contentScale = ContentScale.Crop,
-          modifier = Modifier.fillMaxSize()
-        )
-        Box(
           modifier = Modifier
             .fillMaxSize()
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithContent {
+              drawContent()
+              drawRect(
+                brush = Brush.verticalGradient(
+                  0.0f to Color.Black,
+                  0.38f to Color.Black,
+                  0.66f to Color.Black.copy(alpha = 0.56f),
+                  0.84f to Color.Black.copy(alpha = 0.16f),
+                  0.95f to Color.Black.copy(alpha = 0.02f),
+                  1.0f to Color.Transparent
+                ),
+                blendMode = BlendMode.DstIn
+              )
+            }
+        )
+
+        // Top-only subtle scrim for crystal header button legibility
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(112.dp)
+            .align(Alignment.TopCenter)
             .background(
               Brush.verticalGradient(
-                0.0f to Color.Black.copy(alpha = 0.40f),
-                0.26f to Color.Transparent,
-                0.56f to backdropTop.copy(alpha = 0.48f),
-                0.86f to backdropTop.copy(alpha = 0.92f),
-                1.0f to backdropTop
+                0.0f to Color.Black.copy(alpha = 0.38f),
+                1.0f to Color.Transparent
               )
             )
         )
@@ -215,8 +245,8 @@ fun RadialArcLyricsPlayerStage(
         Row(
           modifier = Modifier
             .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically
         ) {
@@ -246,7 +276,6 @@ fun RadialArcLyricsPlayerStage(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
           ) {
-            // 1-Tap Khmer Translation Pill
             val khmerEnabled = khmerTranslationState.enabled
             Row(
               verticalAlignment = Alignment.CenterVertically,
@@ -327,33 +356,34 @@ fun RadialArcLyricsPlayerStage(
             }
           }
         }
+
+        // 2. Curved Radial Tick-Mark Scrubber Dial overlaid seamlessly across the lower cover melt
+        RadialArcTickScrubber(
+          progress = displayedFraction,
+          isPlaying = isPlaying,
+          isScrubbing = isScrubbing,
+          reducedMotion = reducedMotion,
+          accentGlow = glowAccent,
+          displayedTimeLabel = "${formatSkinTimeMs(displayedPositionMs)} / ${formatSkinTimeMs(safeDuration)}",
+          onScrubStart = { frac ->
+            isScrubbing = true
+            scrubFraction = frac
+          },
+          onScrubMove = { frac ->
+            scrubFraction = frac
+          },
+          onScrubCommit = { frac ->
+            isScrubbing = false
+            onSeek((frac * safeDuration).roundToLong())
+          },
+          modifier = Modifier
+            .fillMaxWidth()
+            .align(Alignment.BottomCenter)
+            .padding(bottom = 2.dp)
+        )
       }
 
-      // 2. Curved Radial Tick-Mark Scrubber Dial with Beat Pulse
-      RadialArcTickScrubber(
-        progress = displayedFraction,
-        isPlaying = isPlaying,
-        isScrubbing = isScrubbing,
-        reducedMotion = reducedMotion,
-        accentGlow = glowAccent,
-        displayedTimeLabel = "${formatSkinTimeMs(displayedPositionMs)} / ${formatSkinTimeMs(safeDuration)}",
-        onScrubStart = { frac ->
-          isScrubbing = true
-          scrubFraction = frac
-        },
-        onScrubMove = { frac ->
-          scrubFraction = frac
-        },
-        onScrubCommit = { frac ->
-          isScrubbing = false
-          onSeek((frac * safeDuration).roundToLong())
-        },
-        modifier = Modifier
-          .fillMaxWidth()
-          .offset(y = (-14).dp)
-      )
-
-      // 3. Center Word-by-Word Glowing Synced Lyrics + Khmer Subtitle Stage
+      // 3. Center Word-by-Word Glowing Synced Lyrics + Khmer Subtitle Stage + Right Vertical Action Rail
       Box(
         modifier = Modifier
           .weight(1f)
@@ -370,36 +400,106 @@ fun RadialArcLyricsPlayerStage(
           onLineClick = onLineClick,
           onRetryLyrics = onRetryLyrics,
           onRetryKhmerTranslation = onRetryKhmerTranslation,
-          modifier = Modifier.fillMaxSize()
+          modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithContent {
+              drawContent()
+              drawRect(
+                brush = Brush.verticalGradient(
+                  0.0f to Color.Transparent,
+                  0.07f to Color.Black,
+                  0.88f to Color.Black,
+                  1.0f to Color.Transparent
+                ),
+                blendMode = BlendMode.DstIn
+              )
+            }
         )
 
-        // Soft Top/Bottom Gradient Fade Overlays matching showcase atmospheric melt
-        Box(
+        // Minimalist Right-Edge Vertical Translucent Action Rail (Favorite, Queue, EQ)
+        Column(
           modifier = Modifier
-            .fillMaxWidth()
-            .height(26.dp)
-            .align(Alignment.TopCenter)
-            .background(
-              Brush.verticalGradient(listOf(backdropTop, Color.Transparent))
+            .align(Alignment.BottomEnd)
+            .padding(end = 12.dp, bottom = 10.dp),
+          verticalArrangement = Arrangement.spacedBy(6.dp),
+          horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+          Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+              .minimumInteractiveComponentSize()
+              .size(38.dp)
+              .aurixCrystalGlassButton(
+                shape = CircleShape,
+                darkTheme = true,
+                tone = if (song.isFavorite) AurixCrystalTone.TINTED else AurixCrystalTone.NEUTRAL,
+                tintColor = HeartRed,
+                pressedScale = 0.88f,
+                onClick = onFavorite
+              )
+              .testTag("np_radial_favorite")
+          ) {
+            Icon(
+              imageVector = if (song.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+              contentDescription = stringResource(id = R.string.cd_favorite),
+              tint = if (song.isFavorite) HeartRed else Color.White.copy(alpha = 0.90f),
+              modifier = Modifier.size(18.dp)
             )
-        )
-        Box(
-          modifier = Modifier
-            .fillMaxWidth()
-            .height(30.dp)
-            .align(Alignment.BottomCenter)
-            .background(
-              Brush.verticalGradient(listOf(Color.Transparent, backdropBottom))
+          }
+
+          Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+              .minimumInteractiveComponentSize()
+              .size(38.dp)
+              .aurixCrystalGlassButton(
+                shape = CircleShape,
+                darkTheme = true,
+                tone = AurixCrystalTone.NEUTRAL,
+                pressedScale = 0.90f,
+                onClick = onOpenQueue
+              )
+              .testTag("np_radial_queue")
+          ) {
+            Icon(
+              imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
+              contentDescription = stringResource(id = R.string.up_next),
+              tint = Color.White.copy(alpha = 0.90f),
+              modifier = Modifier.size(18.dp)
             )
-        )
+          }
+
+          Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+              .minimumInteractiveComponentSize()
+              .size(38.dp)
+              .aurixCrystalGlassButton(
+                shape = CircleShape,
+                darkTheme = true,
+                tone = AurixCrystalTone.NEUTRAL,
+                pressedScale = 0.90f,
+                onClick = onOpenEqualizer
+              )
+              .testTag("np_radial_eq")
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.Equalizer,
+              contentDescription = stringResource(id = R.string.equalizer),
+              tint = Color.White.copy(alpha = 0.90f),
+              modifier = Modifier.size(18.dp)
+            )
+          }
+        }
       }
 
-      // 4. Bottom-Left Track Metadata + Bottom-Right Minimal Translucent Edge Controls
+      // 4. Spacious Bottom-Left Track Metadata + Bottom-Right Compact Prev / Play-Pause / Next
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .windowInsetsPadding(WindowInsets.navigationBars)
-          .padding(start = 22.dp, end = 16.dp, top = 8.dp, bottom = 14.dp),
+          .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+          .padding(start = 24.dp, end = 16.dp, top = 8.dp, bottom = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
       ) {
@@ -423,46 +523,23 @@ fun RadialArcLyricsPlayerStage(
               fontWeight = FontWeight.Medium,
               fontSize = 13.5.sp
             ),
-            color = Color.White.copy(alpha = 0.72f),
+            color = Color.White.copy(alpha = 0.74f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
           )
           Text(
             text = "${formatSkinTimeMs(displayedPositionMs)} / ${formatSkinTimeMs(safeDuration)}",
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-            color = Color.White.copy(alpha = 0.52f),
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
+            color = Color.White.copy(alpha = 0.56f),
             maxLines = 1
           )
         }
 
-        // Minimal Translucent Crystal Action Buttons
+        // Compact Translucent Crystal Transport Pills (Prev / Play-Pause / Next)
         Row(
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(4.dp)
+          horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-          Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-              .minimumInteractiveComponentSize()
-              .size(38.dp)
-              .aurixCrystalGlassButton(
-                shape = CircleShape,
-                darkTheme = true,
-                tone = if (song.isFavorite) AurixCrystalTone.TINTED else AurixCrystalTone.NEUTRAL,
-                tintColor = HeartRed,
-                pressedScale = 0.88f,
-                onClick = onFavorite
-              )
-              .testTag("np_radial_favorite")
-          ) {
-            Icon(
-              imageVector = if (song.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-              contentDescription = stringResource(id = R.string.cd_favorite),
-              tint = if (song.isFavorite) HeartRed else Color.White.copy(alpha = 0.88f),
-              modifier = Modifier.size(18.dp)
-            )
-          }
-
           Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
@@ -529,50 +606,6 @@ fun RadialArcLyricsPlayerStage(
               contentDescription = stringResource(id = R.string.cd_next_track),
               tint = Color.White,
               modifier = Modifier.size(20.dp)
-            )
-          }
-
-          Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-              .minimumInteractiveComponentSize()
-              .size(38.dp)
-              .aurixCrystalGlassButton(
-                shape = CircleShape,
-                darkTheme = true,
-                tone = AurixCrystalTone.NEUTRAL,
-                pressedScale = 0.90f,
-                onClick = onOpenQueue
-              )
-              .testTag("np_radial_queue")
-          ) {
-            Icon(
-              imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
-              contentDescription = stringResource(id = R.string.up_next),
-              tint = Color.White.copy(alpha = 0.90f),
-              modifier = Modifier.size(18.dp)
-            )
-          }
-
-          Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-              .minimumInteractiveComponentSize()
-              .size(38.dp)
-              .aurixCrystalGlassButton(
-                shape = CircleShape,
-                darkTheme = true,
-                tone = AurixCrystalTone.NEUTRAL,
-                pressedScale = 0.90f,
-                onClick = onOpenEqualizer
-              )
-              .testTag("np_radial_eq")
-          ) {
-            Icon(
-              imageVector = Icons.Rounded.Equalizer,
-              contentDescription = stringResource(id = R.string.equalizer),
-              tint = Color.White.copy(alpha = 0.90f),
-              modifier = Modifier.size(18.dp)
             )
           }
         }
@@ -668,23 +701,21 @@ private fun RadialArcTickScrubber(
   ) {
     Canvas(modifier = Modifier.fillMaxSize()) {
       if (size.width <= 4f || size.height <= 4f) return@Canvas
-      val w = size.width * 0.44f
-      val h = (size.height * 0.40f).coerceAtLeast(12f)
+      val w = size.width * 0.45f
+      val h = (size.height * 0.52f).coerceAtLeast(16f)
       val arcR = (w * w + h * h) / (2f * h)
       val thetaMax = asin((w / arcR).coerceIn(-0.99f, 0.99f))
-      val peakY = size.height * 0.34f
+      val peakY = size.height * 0.24f
       val cx = size.width * 0.5f
       val cy = peakY + arcR
 
-      val tickCount = 72
+      val tickCount = 60
       val clampedProgress = progress.coerceIn(0f, 1f)
       val activeIdx = (clampedProgress * (tickCount - 1)).roundToInt()
 
-      val minorLen = 8.dp.toPx()
-      val majorLen = 13.5.dp.toPx()
-      val activeHeadLen = 18.5.dp.toPx()
-      val baseStroke = 1.45.dp.toPx()
-      val majorStroke = 1.9.dp.toPx()
+      val uniformLen = 9.5.dp.toPx()
+      val activeHeadLen = 13.5.dp.toPx()
+      val uniformStroke = 1.5.dp.toPx()
 
       for (i in 0 until tickCount) {
         val t = i.toFloat() / (tickCount - 1).toFloat()
@@ -693,33 +724,32 @@ private fun RadialArcTickScrubber(
         val dirY = -cos(theta)
 
         val isPassed = i <= activeIdx
-        val isMajor = i % 6 == 0
         val distFromHead = abs(i - activeIdx)
 
-        val harmonicBeat = if (isPlaying && !reducedMotion && distFromHead <= 7) {
-          val falloff = 1f - (distFromHead / 8f)
-          val wave = sin((t * 16f + beatPulse * PI.toFloat())).coerceAtLeast(0f)
-          falloff * (0.28f * beatPulse + 0.22f * wave) * minorLen
+        val harmonicBeat = if (isPlaying && !reducedMotion && distFromHead <= 6) {
+          val falloff = 1f - (distFromHead / 7f)
+          val wave = sin((t * 14f + beatPulse * PI.toFloat())).coerceAtLeast(0f)
+          falloff * (0.24f * beatPulse + 0.18f * wave) * uniformLen
         } else {
           0f
         }
 
-        val tickLen = when {
-          distFromHead == 0 -> activeHeadLen + harmonicBeat * 0.6f
-          isMajor -> majorLen + harmonicBeat
-          else -> minorLen + harmonicBeat
+        val tickLen = if (distFromHead == 0) {
+          activeHeadLen + harmonicBeat * 0.45f
+        } else {
+          uniformLen + harmonicBeat
         }
 
-        val innerR = arcR - tickLen * 0.30f
-        val outerR = arcR + tickLen * 0.70f
+        val innerR = arcR - tickLen * 0.35f
+        val outerR = arcR + tickLen * 0.65f
 
         val start = Offset(cx + dirX * innerR, cy + dirY * innerR)
         val end = Offset(cx + dirX * outerR, cy + dirY * outerR)
 
         val tickColor = when {
           distFromHead == 0 -> Color.White
-          isPassed -> Color.White.copy(alpha = if (isMajor) 0.96f else 0.86f)
-          else -> Color.White.copy(alpha = if (isMajor) 0.38f else 0.24f)
+          isPassed -> Color.White.copy(alpha = 0.94f)
+          else -> Color.White.copy(alpha = 0.26f)
         }
 
         if (distFromHead == 0) {
@@ -736,9 +766,22 @@ private fun RadialArcTickScrubber(
           color = tickColor,
           start = start,
           end = end,
-          strokeWidth = if (distFromHead == 0) 2.5.dp.toPx() else if (isMajor) majorStroke else baseStroke,
+          strokeWidth = if (distFromHead == 0) 2.2.dp.toPx() else uniformStroke,
           cap = StrokeCap.Round
         )
+
+        if (distFromHead == 0) {
+          drawCircle(
+            color = accentGlow.copy(alpha = 0.48f),
+            radius = 6.dp.toPx(),
+            center = end
+          )
+          drawCircle(
+            color = Color.White,
+            radius = 3.5.dp.toPx(),
+            center = end
+          )
+        }
       }
     }
 
@@ -929,8 +972,8 @@ private fun RadialWordSyncedLyricsPane(
 
   LazyColumn(
     state = listState,
-    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 26.dp),
-    verticalArrangement = Arrangement.spacedBy(14.dp),
+    contentPadding = PaddingValues(start = 24.dp, end = 68.dp, top = 18.dp, bottom = 26.dp),
+    verticalArrangement = Arrangement.spacedBy(18.dp),
     modifier = modifier
   ) {
     if (khmerTranslationState.enabled && (khmerTranslationState.translationFailed || khmerTranslationState.allLinesAlreadyKhmer)) {
@@ -1034,11 +1077,11 @@ private fun RadialWordSyncedLyricsPane(
         Text(
           text = displayedAnnotated,
           style = MaterialTheme.typography.headlineSmall.copy(
-            fontSize = if (isActive) 22.5.sp else 17.5.sp,
-            fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.SemiBold,
-            lineHeight = if (isActive) 30.sp else 24.sp
+            fontSize = if (isActive) 26.sp else 19.5.sp,
+            fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Bold,
+            lineHeight = if (isActive) 34.sp else 27.sp
           ),
-          color = if (isActive) Color.White else Color.White.copy(alpha = 0.36f),
+          color = if (isActive) Color.White else Color.White.copy(alpha = 0.35f),
           modifier = Modifier.fillMaxWidth()
         )
         if (!khmerSub.isNullOrBlank()) {

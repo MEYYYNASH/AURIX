@@ -39,11 +39,14 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
@@ -1292,28 +1295,43 @@ fun FullBleedImmersivePlayerStage(
       .background(Brush.verticalGradient(listOf(deepBase, deepSecondary)))
       .testTag("np_skin_immersive_root")
   ) {
-    // Full-Bleed Edge-to-Edge Top Artwork fading cleanly into the deep color stage (Video 00:11)
+    // Full-Bleed Edge-to-Edge Top Artwork dissolving seamlessly into the background with zero seam
     if (!showLyrics) {
       Box(
         modifier = Modifier
           .fillMaxWidth()
-          .fillMaxHeight(0.62f)
+          .fillMaxHeight(0.64f)
       ) {
         AsyncImage(
           model = song.artworkUrl,
           contentDescription = song.title,
           contentScale = ContentScale.Crop,
-          modifier = Modifier.fillMaxSize()
+          modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithContent {
+              drawContent()
+              drawRect(
+                brush = Brush.verticalGradient(
+                  0.0f to Color.Black,
+                  0.42f to Color.Black,
+                  0.66f to Color.Black.copy(alpha = 0.62f),
+                  0.82f to Color.Black.copy(alpha = 0.22f),
+                  0.93f to Color.Black.copy(alpha = 0.04f),
+                  1.0f to Color.Transparent
+                ),
+                blendMode = BlendMode.DstIn
+              )
+            }
         )
         Box(
           modifier = Modifier
-            .fillMaxSize()
+            .fillMaxWidth()
+            .height(124.dp)
             .background(
               Brush.verticalGradient(
-                0.0f to Color.Black.copy(alpha = 0.34f),
-                0.28f to Color.Transparent,
-                0.65f to deepBase.copy(alpha = 0.55f),
-                1.0f to deepBase
+                0.0f to Color.Black.copy(alpha = 0.38f),
+                1.0f to Color.Transparent
               )
             )
         )
@@ -1336,7 +1354,7 @@ fun FullBleedImmersivePlayerStage(
       modifier = Modifier
         .fillMaxSize()
         .windowInsetsPadding(WindowInsets.safeDrawing)
-        .padding(horizontal = 22.dp, vertical = 10.dp)
+        .padding(horizontal = 22.dp, vertical = 12.dp)
     ) {
       // Top Frosted Header Bar
       DarkSkinTopHeaderBar(
@@ -2035,13 +2053,16 @@ private fun DarkSkinTopHeaderBar(
   onClose: () -> Unit
 ) {
   Row(
-    modifier = Modifier.fillMaxWidth(),
+    modifier = Modifier
+      .fillMaxWidth()
+      .padding(top = 6.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.SpaceBetween
   ) {
     IconButton(
       onClick = onClose,
       modifier = Modifier
+        .minimumInteractiveComponentSize()
         .size(42.dp)
         .clip(CircleShape)
         .background(Color.Black.copy(alpha = 0.28f))
@@ -2079,6 +2100,7 @@ private fun DarkSkinTopHeaderBar(
       IconButton(
         onClick = onToggleSideways,
         modifier = Modifier
+          .minimumInteractiveComponentSize()
           .size(42.dp)
           .clip(CircleShape)
           .background(Color.Black.copy(alpha = 0.28f))
@@ -2089,6 +2111,7 @@ private fun DarkSkinTopHeaderBar(
       IconButton(
         onClick = onOpenSkinPicker,
         modifier = Modifier
+          .minimumInteractiveComponentSize()
           .size(42.dp)
           .clip(CircleShape)
           .background(Color.Black.copy(alpha = 0.28f))
