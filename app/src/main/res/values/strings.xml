@@ -1204,5 +1204,7 @@
     <string name="np_vinyl_cd_paused">Paused vinyl record, tap to play</string>
     <string name="np_tonearm_cd_engaged">Turntable tonearm on record, tap to pause</string>
     <string name="np_tonearm_cd_parked">Turntable tonearm parked, tap to play</string>
+    <string name="finding_lyrics">Finding lyrics</string>
+    <string name="lyrics_retry_search">Search Lyrics</string>
 </resources>
 

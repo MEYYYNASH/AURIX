@@ -387,6 +387,9 @@ interface AurixDao {
   @Query("DELETE FROM lyrics_cache WHERE isReportedBad = 1")
   suspend fun clearReportedLyricsCache()
 
+  @Query("DELETE FROM lyrics_cache WHERE hasLyrics = 0 AND isReportedBad = 0")
+  suspend fun clearNegativeLyricsCache()
+
   @Query("SELECT songKey FROM bad_lyrics")
   fun observeBadLyricsKeys(): Flow<List<String>>
 

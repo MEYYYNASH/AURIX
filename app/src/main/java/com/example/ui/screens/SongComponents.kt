@@ -61,9 +61,11 @@ import coil.request.SuccessResult
 import com.example.R
 import com.example.model.APP_ICON_ARTWORK
 import com.example.model.Song
+import com.example.ui.glass.AurixCrystalTone
 import com.example.ui.glass.LocalAurixHazeState
 import com.example.ui.glass.LocalAurixLiquidGlass
 import com.example.ui.glass.LocalAurixReducedMotion
+import com.example.ui.glass.aurixCrystalGlass
 import com.example.ui.image.AurixImagePipeline
 import com.example.ui.image.rememberCrispArtworkRequest
 import dev.chrisbanes.haze.HazeStyle
@@ -1030,16 +1032,6 @@ fun OpenCloseGlassPill(
     ),
     label = "open_close_pill_scale"
   )
-  val bgColor = when {
-    !isOpen -> accentColor.copy(alpha = if (darkTheme) 0.20f else 0.14f)
-    darkTheme -> Color.White.copy(alpha = 0.08f)
-    else -> Color.White.copy(alpha = 0.80f)
-  }
-  val borderColor = when {
-    !isOpen -> accentColor.copy(alpha = 0.55f)
-    darkTheme -> Color.White.copy(alpha = 0.16f)
-    else -> Color.White
-  }
   val contentColor = if (!isOpen) accentColor else MaterialTheme.colorScheme.onSurfaceVariant
 
   Box(
@@ -1049,9 +1041,12 @@ fun OpenCloseGlassPill(
         scaleX = scale
         scaleY = scale
       }
-      .clip(CircleShape)
-      .background(bgColor)
-      .border(1.dp, borderColor, CircleShape)
+      .aurixCrystalGlass(
+        shape = CircleShape,
+        darkTheme = darkTheme,
+        tone = if (!isOpen) AurixCrystalTone.TINTED else AurixCrystalTone.NEUTRAL,
+        tintColor = accentColor
+      )
       .clickable(
         interactionSource = interactionSource,
         indication = LocalIndication.current

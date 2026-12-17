@@ -76,7 +76,7 @@ fun LyricsView(
       contentAlignment = Alignment.Center
     ) {
       StatusRow(
-        text = "Finding lyrics",
+        text = stringResource(id = R.string.finding_lyrics),
         runner = OrbiRunner.Music,
         outcome = OrbiStatusOutcome.Loading,
         reducedMotion = reducedMotion
@@ -137,11 +137,13 @@ fun LyricsView(
             shape = CircleShape,
             border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-            modifier = Modifier.testTag("lyrics_retry_button")
+            modifier = Modifier
+              .minimumInteractiveComponentSize()
+              .testTag("lyrics_retry_button")
           ) {
             Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(modifier = Modifier.width(6.dp))
-            Text("Retry")
+            Text(stringResource(id = R.string.lyrics_retry_search))
           }
           if (onShareLyrics != null) {
             OutlinedButton(
@@ -149,7 +151,9 @@ fun LyricsView(
               shape = CircleShape,
               border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
               colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-              modifier = Modifier.testTag("lyrics_empty_share_button")
+              modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .testTag("lyrics_empty_share_button")
             ) {
               Icon(Icons.Rounded.Share, contentDescription = "Share lyrics", modifier = Modifier.size(16.dp))
               Spacer(modifier = Modifier.width(6.dp))

@@ -70,9 +70,11 @@ import com.example.playback.AudioOutputRoute
 import com.example.playback.CrossfadeSettings
 import com.example.playback.EqPreset
 import com.example.playback.EqualizerUiState
+import com.example.ui.glass.AurixCrystalTone
 import com.example.ui.glass.GlassSegmented
 import com.example.ui.glass.LocalAurixHazeState
 import com.example.ui.glass.SegOption
+import com.example.ui.glass.aurixCrystalGlass
 import com.example.ui.glass.aurixGlassHazeStyle
 import com.example.ui.theme.*
 import dev.chrisbanes.haze.HazeState
@@ -337,45 +339,62 @@ fun SettingsScreen(
     // Live Settings Search Bar + Quick Launch Strip (v2.4.4)
     item {
       Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        OutlinedTextField(
-          value = searchQuery,
-          onValueChange = { searchQuery = it },
-          singleLine = true,
-          shape = RoundedCornerShape(18.dp),
-          leadingIcon = {
-            Icon(
-              imageVector = Icons.Rounded.Search,
-              contentDescription = null,
-              tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-          },
-          trailingIcon = {
-            if (searchQuery.isNotEmpty()) {
-              IconButton(
-                onClick = { searchQuery = "" },
-                modifier = Modifier
-                  .minimumInteractiveComponentSize()
-                  .testTag("settings_search_clear")
-              ) {
-                Icon(
-                  imageVector = Icons.Rounded.Close,
-                  contentDescription = stringResource(id = R.string.cd_close_sheet),
-                  tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-              }
-            }
-          },
-          placeholder = {
-            Text(
-              text = stringResource(id = R.string.settings_search_placeholder),
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis
-            )
-          },
+        Box(
           modifier = Modifier
             .fillMaxWidth()
-            .testTag("settings_search_input")
-        )
+            .aurixCrystalGlass(
+              shape = RoundedCornerShape(20.dp),
+              darkTheme = darkTheme,
+              tone = AurixCrystalTone.NEUTRAL,
+              cornerRadiusHint = 20.dp
+            )
+        ) {
+          TextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            singleLine = true,
+            colors = TextFieldDefaults.colors(
+              focusedContainerColor = Color.Transparent,
+              unfocusedContainerColor = Color.Transparent,
+              focusedIndicatorColor = Color.Transparent,
+              unfocusedIndicatorColor = Color.Transparent,
+              disabledIndicatorColor = Color.Transparent
+            ),
+            leadingIcon = {
+              Icon(
+                imageVector = Icons.Rounded.Search,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+              )
+            },
+            trailingIcon = {
+              if (searchQuery.isNotEmpty()) {
+                IconButton(
+                  onClick = { searchQuery = "" },
+                  modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("settings_search_clear")
+                ) {
+                  Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = stringResource(id = R.string.cd_close_sheet),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                  )
+                }
+              }
+            },
+            placeholder = {
+              Text(
+                text = stringResource(id = R.string.settings_search_placeholder),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+              )
+            },
+            modifier = Modifier
+              .fillMaxWidth()
+              .testTag("settings_search_input")
+          )
+        }
 
         if (normalizedQuery.isEmpty()) {
           Row(
@@ -390,17 +409,18 @@ fun SettingsScreen(
             )
             quickItems.forEach { (icon, label, tagAction) ->
               val (tag, action) = tagAction
-              Surface(
-                onClick = action,
-                shape = RoundedCornerShape(18.dp),
-                color = if (darkTheme) Color(0xFF131B2A).copy(alpha = 0.85f) else MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-                border = androidx.compose.foundation.BorderStroke(
-                  1.dp,
-                  MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
-                ),
+              Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
                   .weight(1f)
-                  .defaultMinSize(minHeight = 64.dp)
+                  .defaultMinSize(minHeight = 66.dp)
+                  .aurixCrystalGlass(
+                    shape = RoundedCornerShape(18.dp),
+                    darkTheme = darkTheme,
+                    tone = AurixCrystalTone.NEUTRAL,
+                    cornerRadiusHint = 18.dp
+                  )
+                  .clickable(onClick = action)
                   .testTag(tag)
               ) {
                 Column(

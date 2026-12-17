@@ -1470,14 +1470,15 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
           val activeMediaId = controller.currentMediaItem?.mediaId
           if (cur != null && activeMediaId == cur.id && realDurSec > 35L) {
             val prevFull = cur.fullDurationSeconds.coerceAtLeast(cur.durationSeconds)
+            val lyricsMissing = _lyrics.value?.let { it.synced.isNullOrEmpty() && it.plain.isNullOrBlank() } ?: true
             if (cur.durationSeconds <= 35L || kotlin.math.abs(prevFull - realDurSec) >= 5L) {
               val updated = cur.copy(
                 durationSeconds = realDurSec,
                 fullDurationSeconds = realDurSec
               )
               _rawCurrentSong.value = updated
-              if (_lyrics.value == null || kotlin.math.abs(prevFull - realDurSec) >= 5L) {
-                fetchLyrics(updated)
+              if (lyricsMissing || kotlin.math.abs(prevFull - realDurSec) >= 5L) {
+                fetchLyrics(updated, forceRetry = lyricsMissing)
               }
             }
           }
@@ -1666,6 +1667,14 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
         } ?: true
         if (autoCleanOn) {
           runStartupAutoLibraryClean()
+        }
+      }
+    }
+    viewModelScope.launch(Dispatchers.IO) {
+      runCatching {
+        if (prefsManager.getLyricsMatcherCacheVersion() < 2) {
+          dao.clearNegativeLyricsCache()
+          prefsManager.setLyricsMatcherCacheVersion(2)
         }
       }
     }
@@ -5646,12 +5655,13 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
   }
 
   fun ensureLyricsVerified(song: Song) {
-    if (song.id.isBlank() || song.title.isBlank() || song.artist.isBlank()) return
+    if (song.id.isBlank() || song.title.isBlank()) return
     if (song.id in verifiedLyricsIds.value) return
     val existingJob = inFlightLyricsChecks[song.id]
     if (existingJob != null && existingJob.isActive) return
     if (inFlightLyricsChecks.size >= 40) return
 
+    val negativeTtlMs = 6L * 60L * 60L * 1000L
     val job = viewModelScope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
       try {
         currentCoroutineContext().ensureActive()
@@ -5663,14 +5673,18 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
               runCatching { dao.insertLyricsCache(keyHit.copy(songId = song.id)) }
             }
           }
-        if (cached != null && !cached.isReportedBad) {
+        val cacheExpired = cached != null && !cached.hasLyrics &&
+          (System.currentTimeMillis() - cached.updatedAt) > negativeTtlMs
+        if (cached != null && !cached.isReportedBad && !cacheExpired) {
           return@launch
         }
 
         lyricsCheckSemaphore.withPermit {
           currentCoroutineContext().ensureActive()
           val latestCached = runCatching { dao.getLyricsCache(song.id) }.getOrNull()
-          if (latestCached != null && !latestCached.isReportedBad) {
+          val latestExpired = latestCached != null && !latestCached.hasLyrics &&
+            (System.currentTimeMillis() - latestCached.updatedAt) > negativeTtlMs
+          if (latestCached != null && !latestCached.isReportedBad && !latestExpired) {
             return@withPermit
           }
           val outcome = try {
@@ -5777,8 +5791,8 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
     _lyrics.value = null
     lyricsJob = viewModelScope.launch {
       val appContext = getApplication<Application>()
-      val noLyricsMsg = appContext.getString(R.string.no_lyrics_found)
       val songKey = LyricsMatcher.songIdentityKey(song)
+      val negativeTtlMs = 6L * 60L * 60L * 1000L
 
       try {
         // 1. Custom offline lyrics stored in Room ALWAYS take priority over LRCLIB
@@ -5795,7 +5809,7 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
           ?.takeIf { it.currentMediaItem?.mediaId == song.id && it.duration > 0L }
           ?.duration?.div(1000L) ?: 0L
 
-        // 2. Serve verified LRCLIB cache if available (reusing exact same result as LyricsTag)
+        // 2. Serve verified cache if available (reusing exact same result as LyricsTag)
         val cached = withContext(Dispatchers.IO) {
           dao.getLyricsCache(song.id) ?: dao.getLyricsCacheByKey(songKey)
         }
@@ -5809,13 +5823,16 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
               }
               return@launch
             }
-          } else if (!forceRetry && activeControllerDurSec <= 35L) {
-            _lyrics.value = LyricsResult(synced = null, plain = noLyricsMsg, rawLrc = null)
-            return@launch
+          } else {
+            val negativeExpired = (System.currentTimeMillis() - cached.updatedAt) > negativeTtlMs
+            if (!forceRetry && !negativeExpired && activeControllerDurSec <= 35L) {
+              _lyrics.value = LyricsResult(synced = null, plain = null, rawLrc = null)
+              return@launch
+            }
           }
         }
 
-        // 3. Query LRCLIB & strictly verify candidates with LyricsMatcher
+        // 3. Query local files, LRCLIB & fallback sources via LyricsMatcher
         val overrideDurSec = activeControllerDurSec.takeIf { it > 35L }?.toDouble()
         val outcome = LyricsMatcher.matchWithOutcome(
           song = song,
@@ -5852,17 +5869,17 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
                 )
               )
             }
-            _lyrics.value = LyricsResult(synced = null, plain = noLyricsMsg, rawLrc = null)
+            _lyrics.value = LyricsResult(synced = null, plain = null, rawLrc = null)
           }
           LyricsMatchOutcome.NetworkError -> {
             // Do NOT cache network errors so they retry later
-            _lyrics.value = LyricsResult(synced = null, plain = noLyricsMsg, rawLrc = null)
+            _lyrics.value = LyricsResult(synced = null, plain = null, rawLrc = null)
           }
         }
       } catch (ce: CancellationException) {
         throw ce
       } catch (_: Throwable) {
-        _lyrics.value = LyricsResult(synced = null, plain = noLyricsMsg, rawLrc = null)
+        _lyrics.value = LyricsResult(synced = null, plain = null, rawLrc = null)
       }
     }
   }

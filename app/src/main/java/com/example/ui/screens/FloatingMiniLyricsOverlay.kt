@@ -110,7 +110,11 @@ internal fun resolveFloatingLyricSnapshot(
   val plainLines = lyricsResult?.plain
     ?.lines()
     ?.map { it.trim() }
-    ?.filter { it.isNotBlank() && !it.startsWith("No lyrics found", ignoreCase = true) }
+    ?.filter {
+      it.isNotBlank() &&
+        !it.startsWith("No lyrics found", ignoreCase = true) &&
+        !it.startsWith("រកមិនឃើញទំនុកច្រៀង")
+    }
     .orEmpty()
 
   if (plainLines.isNotEmpty()) {

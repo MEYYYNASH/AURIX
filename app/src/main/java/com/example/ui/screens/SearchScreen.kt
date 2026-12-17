@@ -98,9 +98,11 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.StopCircle
 import androidx.compose.material.icons.rounded.Tune
+import com.example.ui.glass.AurixCrystalTone
 import com.example.ui.glass.GlassSegmented
 import com.example.ui.glass.LocalAurixHazeState
 import com.example.ui.glass.SegOption
+import com.example.ui.glass.aurixCrystalGlass
 import com.example.ui.glass.aurixGlassHazeStyle
 import dev.chrisbanes.haze.hazeChild
 import androidx.compose.material3.Button
@@ -428,13 +430,17 @@ fun SearchScreen(
             hasFailed -> Color(0xFFF59E0B)
             else -> Color(0xFF10B981)
           }
-          Surface(
-            onClick = onOpenDownloadQueue,
-            shape = CircleShape,
-            color = pillAccent.copy(alpha = if (darkTheme) 0.18f else 0.14f),
-            border = BorderStroke(1.dp, pillAccent.copy(alpha = 0.45f)),
+          Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
               .minimumInteractiveComponentSize()
+              .aurixCrystalGlass(
+                shape = CircleShape,
+                darkTheme = darkTheme,
+                tone = AurixCrystalTone.TINTED,
+                tintColor = pillAccent
+              )
+              .clickable(onClick = onOpenDownloadQueue)
               .testTag("open_download_queue_button")
           ) {
             Row(
@@ -765,35 +771,7 @@ private fun LiquidGlassSearchBar(
 ) {
   var isFocused by remember { mutableStateOf(false) }
 
-  val glassBrush = if (darkTheme) {
-    Brush.linearGradient(
-      colors = listOf(
-        (ambientPrimary ?: Color(0xFF23304B)).copy(alpha = if (ambientPrimary != null) 0.24f else 0.80f),
-        (ambientSecondary ?: Color(0xFF151F35)).copy(alpha = if (ambientSecondary != null) 0.16f else 0.72f),
-        Color(0xFF101829).copy(alpha = 0.78f)
-      )
-    )
-  } else {
-    Brush.linearGradient(
-      colors = listOf(
-        Color.White.copy(alpha = 0.94f),
-        (ambientPrimary ?: Color(0xFFF3F7FF)).copy(alpha = if (ambientPrimary != null) 0.14f else 0.82f),
-        Color.White.copy(alpha = 0.90f)
-      )
-    )
-  }
-
-  val borderColor by animateColorAsState(
-    targetValue = when {
-      isFocused -> (ambientPrimary ?: MaterialTheme.colorScheme.primary).copy(alpha = 0.84f)
-      ambientPrimary != null -> ambientPrimary.copy(alpha = if (darkTheme) 0.42f else 0.48f)
-      darkTheme -> Color.White.copy(alpha = 0.24f)
-      else -> Color.White
-    },
-    animationSpec = if (reducedMotion) snap() else tween(180),
-    label = "search_bar_border"
-  )
-  val topSpecular = Color.White.copy(alpha = if (darkTheme) 0.34f else 0.96f)
+  val effectiveTint = ambientPrimary ?: MaterialTheme.colorScheme.primary
 
   Box(
     modifier = Modifier
@@ -814,26 +792,13 @@ private fun LiquidGlassSearchBar(
           cornerRadius = CornerRadius(r, r)
         )
       }
-      .clip(CircleShape)
-      .background(glassBrush)
-      .border(width = if (isFocused) 1.4.dp else 1.dp, color = borderColor, shape = CircleShape)
-      .drawBehind {
-        val stroke = 1.2.dp.toPx()
-        if (size.width <= stroke || size.height <= stroke) return@drawBehind
-        val inset = stroke * 0.5f
-        val r = (size.height / 2f - inset).coerceAtLeast(0f)
-        drawRoundRect(
-          brush = Brush.verticalGradient(
-            colors = listOf(topSpecular, Color.Transparent),
-            startY = 0f,
-            endY = size.height * 0.45f
-          ),
-          topLeft = Offset(inset, inset),
-          size = Size(size.width - stroke, size.height - stroke),
-          cornerRadius = CornerRadius(r, r),
-          style = Stroke(width = stroke)
-        )
-      }
+      .aurixCrystalGlass(
+        shape = CircleShape,
+        darkTheme = darkTheme,
+        tone = if (ambientPrimary != null) AurixCrystalTone.TINTED else AurixCrystalTone.NEUTRAL,
+        tintColor = effectiveTint,
+        isFocused = isFocused
+      )
   ) {
     var textFieldValue by remember {
       mutableStateOf(TextFieldValue(query, TextRange(query.length)))
@@ -925,36 +890,20 @@ private fun GlassQuickTagChip(
     ),
     label = "quick_tag_spring_scale"
   )
-  val borderColor by animateColorAsState(
-    targetValue = when {
-      isPressed || isHovered -> MaterialTheme.colorScheme.primary.copy(alpha = 0.58f)
-      darkTheme -> Color.White.copy(alpha = 0.22f)
-      else -> Color.White
-    },
-    animationSpec = if (reducedMotion) snap() else spring(stiffness = Spring.StiffnessMediumLow),
-    label = "quick_tag_border"
-  )
-
-  val chipBrush = if (darkTheme) {
-    Brush.linearGradient(
-      colors = listOf(Color(0xFF222F4A).copy(alpha = 0.72f), Color(0xFF151E33).copy(alpha = 0.62f))
-    )
-  } else {
-    Brush.linearGradient(
-      colors = listOf(Color.White.copy(alpha = 0.92f), Color(0xFFF3F6FF).copy(alpha = 0.78f))
-    )
-  }
-
   Box(
     modifier = Modifier
+      .minimumInteractiveComponentSize()
       .defaultMinSize(minHeight = 40.dp)
       .graphicsLayer {
         scaleX = chipScale
         scaleY = chipScale
       }
-      .clip(CircleShape)
-      .background(chipBrush)
-      .border(1.dp, borderColor, CircleShape)
+      .aurixCrystalGlass(
+        shape = CircleShape,
+        darkTheme = darkTheme,
+        tone = AurixCrystalTone.NEUTRAL,
+        isFocused = isPressed || isHovered
+      )
       .hoverable(interactionSource)
       .clickable(
         interactionSource = interactionSource,
@@ -1676,23 +1625,23 @@ private fun PlaylistSelectionHeaderAndBar(
         }
       }
 
-      Surface(
-        onClick = onClearYoutubeResult,
-        shape = CircleShape,
-        color = if (darkTheme) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.78f),
-        border = BorderStroke(
-          1.dp,
-          if (darkTheme) Color.White.copy(alpha = 0.16f) else Color.White
-        ),
+      Box(
+        contentAlignment = Alignment.Center,
         modifier = Modifier
           .minimumInteractiveComponentSize()
+          .aurixCrystalGlass(
+            shape = CircleShape,
+            darkTheme = darkTheme,
+            tone = AurixCrystalTone.NEUTRAL
+          )
+          .clickable(onClick = onClearYoutubeResult)
           .testTag("playlist_clear_button")
       ) {
         Text(
           text = stringResource(id = R.string.search_quick_clear),
           style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
           color = MaterialTheme.colorScheme.onSurfaceVariant,
-          modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+          modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
         )
       }
     }
@@ -1723,12 +1672,13 @@ private fun PlaylistSelectionHeaderAndBar(
           modifier = Modifier
             .padding(top = 8.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(
-              if (darkTheme) Color(0xFF1A233E).copy(alpha = 0.80f)
-              else Color.White.copy(alpha = 0.85f)
+            .aurixCrystalGlass(
+              shape = RoundedCornerShape(18.dp),
+              darkTheme = darkTheme,
+              tone = AurixCrystalTone.TINTED,
+              tintColor = SelectButtonLightBlue,
+              cornerRadiusHint = 18.dp
             )
-            .border(1.dp, SelectButtonLightBlue.copy(alpha = 0.30f), RoundedCornerShape(18.dp))
             .padding(horizontal = 12.dp, vertical = 8.dp),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1748,35 +1698,43 @@ private fun PlaylistSelectionHeaderAndBar(
               }
             )
           }
-          Surface(
-            onClick = onSelectAllPlaylistTracks,
-            shape = CircleShape,
-            color = SelectButtonLightBlue.copy(alpha = 0.16f),
-            border = BorderStroke(1.dp, SelectButtonLightBlue.copy(alpha = 0.40f)),
+          Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
               .minimumInteractiveComponentSize()
+              .aurixCrystalGlass(
+                shape = CircleShape,
+                darkTheme = darkTheme,
+                tone = AurixCrystalTone.TINTED,
+                tintColor = SelectButtonLightBlue
+              )
+              .clickable(onClick = onSelectAllPlaylistTracks)
               .testTag("playlist_select_all_button")
           ) {
             Text(
               text = stringResource(id = R.string.playlist_select_all),
               style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
               color = SelectButtonLightBlue,
-              modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+              modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
             )
           }
-          Surface(
-            onClick = onClearPlaylistTrackSelection,
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+          Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
               .minimumInteractiveComponentSize()
+              .aurixCrystalGlass(
+                shape = CircleShape,
+                darkTheme = darkTheme,
+                tone = AurixCrystalTone.NEUTRAL
+              )
+              .clickable(onClick = onClearPlaylistTrackSelection)
               .testTag("playlist_clear_selection_button")
           ) {
             Text(
               text = stringResource(id = R.string.playlist_clear_selection),
               style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
               color = MaterialTheme.colorScheme.onSurfaceVariant,
-              modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+              modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
             )
           }
         }
@@ -2326,32 +2284,22 @@ fun SearchResultsArea(
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-              Surface(
-                onClick = onToggleDynamicBlur,
-                shape = CircleShape,
-                color = if (dynamicBlurGlass) {
-                  (if (useDynamicArt) activeArtPair.first else AurixTealAccent).copy(alpha = if (darkTheme) 0.22f else 0.14f)
-                } else if (darkTheme) {
-                  Color.White.copy(alpha = 0.08f)
-                } else {
-                  Color.White.copy(alpha = 0.78f)
-                },
-                border = BorderStroke(
-                  1.dp,
-                  if (dynamicBlurGlass) {
-                    (if (useDynamicArt) activeArtPair.first else AurixTealAccent).copy(alpha = 0.55f)
-                  } else if (darkTheme) {
-                    Color.White.copy(alpha = 0.16f)
-                  } else {
-                    Color.White
-                  }
-                ),
+              val blurTintAccent = if (useDynamicArt) activeArtPair.first else AurixTealAccent
+              Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
                   .minimumInteractiveComponentSize()
+                  .aurixCrystalGlass(
+                    shape = CircleShape,
+                    darkTheme = darkTheme,
+                    tone = if (dynamicBlurGlass) AurixCrystalTone.TINTED else AurixCrystalTone.NEUTRAL,
+                    tintColor = blurTintAccent
+                  )
+                  .clickable(onClick = onToggleDynamicBlur)
                   .testTag("search_blur_toggle_button")
               ) {
                 Row(
-                  modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
                   verticalAlignment = Alignment.CenterVertically,
                   horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
@@ -2360,11 +2308,7 @@ fun SearchResultsArea(
                     contentDescription = stringResource(
                       id = if (dynamicBlurGlass) R.string.search_results_blur_on else R.string.search_results_blur_off
                     ),
-                    tint = if (dynamicBlurGlass) {
-                      if (useDynamicArt) activeArtPair.first else AurixTealAccent
-                    } else {
-                      MaterialTheme.colorScheme.onSurfaceVariant
-                    },
+                    tint = if (dynamicBlurGlass) blurTintAccent else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(14.dp)
                   )
                 }
@@ -2383,20 +2327,19 @@ fun SearchResultsArea(
                 )
               )
 
-              Surface(
-                shape = CircleShape,
-                color = if (darkTheme) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.78f),
-                border = BorderStroke(
-                  1.dp,
-                  if (darkTheme) Color.White.copy(alpha = 0.16f) else Color.White
-                ),
+              Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
                   .minimumInteractiveComponentSize()
                   .graphicsLayer {
                     scaleX = clearScale
                     scaleY = clearScale
                   }
-                  .clip(CircleShape)
+                  .aurixCrystalGlass(
+                    shape = CircleShape,
+                    darkTheme = darkTheme,
+                    tone = AurixCrystalTone.NEUTRAL
+                  )
                   .clickable(
                     interactionSource = clearInteractionSource,
                     indication = LocalIndication.current
@@ -2407,7 +2350,7 @@ fun SearchResultsArea(
                   text = stringResource(id = R.string.search_quick_clear),
                   style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
-                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
                 )
               }
             }

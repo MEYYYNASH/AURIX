@@ -37,12 +37,14 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
 import com.example.model.LyricsResult
 import com.example.model.Song
 import kotlinx.coroutines.flow.StateFlow
@@ -1157,7 +1159,9 @@ private fun DesktopRightMusicEngineInspector(
 
           DesktopInspectorTab.LYRICS -> {
             val synced = lyricsResult?.synced.orEmpty()
-            val plain = lyricsResult?.plain.orEmpty()
+            val plain = lyricsResult?.plain
+              ?.takeIf { !it.startsWith("No lyrics found", ignoreCase = true) && !it.startsWith("រកមិនឃើញទំនុកច្រៀង") }
+              .orEmpty()
             if (synced.isNotEmpty()) {
               val adjustedPos = livePositionMs + lyricOffsetMs
               val activeIdx = remember(synced, adjustedPos) {
@@ -1205,7 +1209,11 @@ private fun DesktopRightMusicEngineInspector(
             } else {
               Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
-                  text = if (currentSong != null) "No synced lyrics for \"${currentSong.title}\"" else "Play a song to view synced lyrics",
+                  text = when {
+                    currentSong == null -> "Play a song to view synced lyrics"
+                    lyricsResult == null -> stringResource(id = R.string.finding_lyrics)
+                    else -> stringResource(id = R.string.no_lyrics_found)
+                  },
                   style = MaterialTheme.typography.bodySmall,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
                   textAlign = TextAlign.Center

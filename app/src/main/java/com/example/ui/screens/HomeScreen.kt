@@ -67,9 +67,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.model.Song
 import com.example.recommendation.*
+import com.example.ui.glass.AurixCrystalTone
 import com.example.ui.glass.GlassSegmented
 import com.example.ui.glass.LocalAurixHazeState
 import com.example.ui.glass.SegOption
+import com.example.ui.glass.aurixCrystalGlass
 import com.example.ui.glass.aurixGlassHazeStyle
 import com.example.ui.theme.HeartRed
 import com.example.viewmodel.DailyFeedCategory
@@ -243,17 +245,16 @@ fun HomeScreen(
           }
 
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val iconBg = if (darkTheme) Color(0xFF151F30) else Color.White.copy(alpha = 0.88f)
-            val iconBorder = if (darkTheme) Color(0xFF273348) else Color.Black.copy(alpha = 0.08f)
-
             IconButton(
               onClick = { showHomeSkinPicker = true },
               modifier = Modifier
                 .minimumInteractiveComponentSize()
                 .size(44.dp)
-                .clip(CircleShape)
-                .background(iconBg)
-                .border(1.dp, iconBorder, CircleShape)
+                .aurixCrystalGlass(
+                  shape = CircleShape,
+                  darkTheme = darkTheme,
+                  tone = AurixCrystalTone.NEUTRAL
+                )
                 .testTag("home_skin_picker_header_button")
             ) {
               Icon(
@@ -274,9 +275,11 @@ fun HomeScreen(
               modifier = Modifier
                 .minimumInteractiveComponentSize()
                 .size(44.dp)
-                .clip(CircleShape)
-                .background(iconBg)
-                .border(1.dp, iconBorder, CircleShape)
+                .aurixCrystalGlass(
+                  shape = CircleShape,
+                  darkTheme = darkTheme,
+                  tone = AurixCrystalTone.NEUTRAL
+                )
                 .testTag("home_refresh_feed_button")
             ) {
               if (isLoadingFeatured) {
@@ -772,21 +775,22 @@ private fun TrendingMusicHeader(
         animationSpec = if (reducedMotion) snap() else spring(stiffness = Spring.StiffnessMediumLow),
         label = "see_all_scale"
       )
-      val pillBg = if (darkTheme) Color.White.copy(alpha = 0.07f) else Color.Black.copy(alpha = 0.05f)
-      val pillBorder = if (darkTheme) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.09f)
 
       Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp),
         modifier = Modifier
+          .minimumInteractiveComponentSize()
           .graphicsLayer {
             scaleX = seeAllScale
             scaleY = seeAllScale
           }
-          .heightIn(min = 34.dp)
-          .clip(CircleShape)
-          .background(pillBg)
-          .border(1.dp, pillBorder, CircleShape)
+          .heightIn(min = 36.dp)
+          .aurixCrystalGlass(
+            shape = CircleShape,
+            darkTheme = darkTheme,
+            tone = AurixCrystalTone.NEUTRAL
+          )
           .clickable(
             interactionSource = seeAllInteraction,
             indication = null,
@@ -821,15 +825,15 @@ private fun TrendingCategoryFilterBar(
   darkTheme: Boolean,
   reducedMotion: Boolean
 ) {
-  val railBg = if (darkTheme) Color(0xFF111927).copy(alpha = 0.78f) else Color.White.copy(alpha = 0.75f)
-  val railBorder = if (darkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
-
   Box(
     modifier = Modifier
       .fillMaxWidth()
-      .clip(RoundedCornerShape(18.dp))
-      .background(railBg)
-      .border(1.dp, railBorder, RoundedCornerShape(18.dp))
+      .aurixCrystalGlass(
+        shape = RoundedCornerShape(20.dp),
+        darkTheme = darkTheme,
+        tone = AurixCrystalTone.NEUTRAL,
+        cornerRadiusHint = 20.dp
+      )
       .padding(horizontal = 5.dp, vertical = 5.dp)
   ) {
     Row(
@@ -874,30 +878,10 @@ private fun TrendingCategoryFilterBar(
           label = "chip_icon_scale_${category.id}"
         )
 
-        val chipBg by animateColorAsState(
-          targetValue = when {
-            selected -> AurixTealAccent
-            darkTheme -> Color.White.copy(alpha = 0.04f)
-            else -> Color.Black.copy(alpha = 0.04f)
-          },
-          animationSpec = if (reducedMotion) snap() else tween(220),
-          label = "chip_bg_${category.id}"
-        )
-
-        val chipBorder by animateColorAsState(
-          targetValue = when {
-            selected -> Color.White.copy(alpha = 0.32f)
-            darkTheme -> Color.White.copy(alpha = 0.07f)
-            else -> Color.Black.copy(alpha = 0.06f)
-          },
-          animationSpec = if (reducedMotion) snap() else tween(220),
-          label = "chip_border_${category.id}"
-        )
-
         val chipTextColor by animateColorAsState(
           targetValue = when {
-            selected -> Color(0xFF041E1A)
-            darkTheme -> Color.White.copy(alpha = 0.86f)
+            selected -> Color(0xFF0F172A)
+            darkTheme -> Color.White.copy(alpha = 0.88f)
             else -> Color(0xFF1E293B)
           },
           animationSpec = if (reducedMotion) snap() else tween(200),
@@ -905,25 +889,28 @@ private fun TrendingCategoryFilterBar(
         )
 
         val iconTint by animateColorAsState(
-          targetValue = if (selected) Color(0xFF041E1A) else AurixTealAccent,
+          targetValue = if (selected) Color(0xFF0F172A) else AurixTealAccent,
           animationSpec = if (reducedMotion) snap() else tween(200),
           label = "chip_icon_tint_${category.id}"
         )
 
-        val chipShape = RoundedCornerShape(13.dp)
+        val chipShape = CircleShape
 
         Row(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(6.dp),
           modifier = Modifier
+            .minimumInteractiveComponentSize()
             .graphicsLayer {
               scaleX = chipScale
               scaleY = chipScale
             }
             .heightIn(min = 36.dp)
-            .clip(chipShape)
-            .background(chipBg)
-            .border(1.dp, chipBorder, chipShape)
+            .aurixCrystalGlass(
+              shape = chipShape,
+              darkTheme = darkTheme,
+              tone = if (selected) AurixCrystalTone.MILKY_PEARL else AurixCrystalTone.NEUTRAL
+            )
             .clickable(
               interactionSource = chipInteraction,
               indication = null

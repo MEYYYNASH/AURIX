@@ -27,8 +27,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material3.minimumInteractiveComponentSize
 import coil.compose.AsyncImage
 import com.example.model.Song
+import com.example.ui.glass.AurixCrystalTone
+import com.example.ui.glass.aurixCrystalGlass
 import com.example.viewmodel.DailyFeedCategory
 
 /**
@@ -128,8 +131,6 @@ fun VideoHomeTabPills(
   modifier: Modifier = Modifier
 ) {
   val accent = MaterialTheme.colorScheme.primary
-  val inactiveBg = if (darkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f)
-  val inactiveBorder = if (darkTheme) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.09f)
 
   Row(
     modifier = modifier.fillMaxWidth(),
@@ -137,35 +138,34 @@ fun VideoHomeTabPills(
   ) {
     listOf("For You", "Community & Mixes").forEachIndexed { index, label ->
       val selected = selectedTab == index
-      val bg by animateColorAsState(
-        targetValue = if (selected) accent else inactiveBg,
-        animationSpec = tween(220),
-        label = "home_pill_bg_$index"
-      )
       val contentColor = if (selected) {
-        if (accent.red * 0.299f + accent.green * 0.587f + accent.blue * 0.114f > 0.62f) Color(0xFF0B0D12) else Color.White
+        if (darkTheme) Color.White else Color(0xFF0F172A)
       } else {
         MaterialTheme.colorScheme.onSurface
       }
-      Surface(
-        onClick = { onSelectTab(index) },
-        shape = RoundedCornerShape(14.dp),
-        color = bg,
-        border = if (selected) null else BorderStroke(1.dp, inactiveBorder),
+      Box(
+        contentAlignment = Alignment.Center,
         modifier = Modifier
           .weight(1f)
-          .height(42.dp)
+          .minimumInteractiveComponentSize()
+          .height(44.dp)
+          .aurixCrystalGlass(
+            shape = CircleShape,
+            darkTheme = darkTheme,
+            tone = if (selected) AurixCrystalTone.TINTED else AurixCrystalTone.NEUTRAL,
+            tintColor = accent,
+            isFocused = selected
+          )
+          .clickable { onSelectTab(index) }
           .testTag("home_video_tab_$index")
       ) {
-        Box(contentAlignment = Alignment.Center) {
-          Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-            color = contentColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-          )
-        }
+        Text(
+          text = label,
+          style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+          color = contentColor,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis
+        )
       }
     }
   }
@@ -188,8 +188,6 @@ fun VideoHomeQuickPlaylistGrid(
   onCreateOrImportPlaylist: () -> Unit,
   modifier: Modifier = Modifier
 ) {
-  val cardBg = if (darkTheme) Color.White.copy(alpha = 0.07f) else Color.White.copy(alpha = 0.92f)
-  val cardBorder = if (darkTheme) Color.White.copy(alpha = 0.11f) else Color.Black.copy(alpha = 0.07f)
   val accent = MaterialTheme.colorScheme.primary
 
   Column(
@@ -203,8 +201,7 @@ fun VideoHomeQuickPlaylistGrid(
       VideoQuickGridTile(
         title = "Liked Songs",
         subtitle = "$favoritesCount tracks",
-        cardBg = cardBg,
-        cardBorder = cardBorder,
+        darkTheme = darkTheme,
         onClick = onOpenLikedSongs,
         modifier = Modifier.weight(1f).testTag("home_video_liked_tile"),
         leadingIcon = {
@@ -230,8 +227,7 @@ fun VideoHomeQuickPlaylistGrid(
       VideoQuickGridTile(
         title = "My Songs",
         subtitle = "$localSongsCount offline",
-        cardBg = cardBg,
-        cardBorder = cardBorder,
+        darkTheme = darkTheme,
         onClick = onOpenMySongs,
         modifier = Modifier.weight(1f).testTag("home_video_mysongs_tile"),
         leadingIcon = {
@@ -262,8 +258,7 @@ fun VideoHomeQuickPlaylistGrid(
       VideoQuickGridTile(
         title = "Recently Played",
         subtitle = "Jump back in",
-        cardBg = cardBg,
-        cardBorder = cardBorder,
+        darkTheme = darkTheme,
         onClick = onOpenRecent,
         modifier = Modifier.weight(1f).testTag("home_video_recent_tile"),
         leadingIcon = {
@@ -298,8 +293,7 @@ fun VideoHomeQuickPlaylistGrid(
       VideoQuickGridTile(
         title = "Create playlist",
         subtitle = "Or import link",
-        cardBg = cardBg,
-        cardBorder = cardBorder,
+        darkTheme = darkTheme,
         onClick = onCreateOrImportPlaylist,
         modifier = Modifier.weight(1f).testTag("home_video_create_playlist_tile"),
         leadingIcon = {
@@ -327,18 +321,21 @@ fun VideoHomeQuickPlaylistGrid(
 private fun VideoQuickGridTile(
   title: String,
   subtitle: String,
-  cardBg: Color,
-  cardBorder: Color,
+  darkTheme: Boolean,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
   leadingIcon: @Composable () -> Unit
 ) {
-  Surface(
-    onClick = onClick,
-    shape = RoundedCornerShape(15.dp),
-    color = cardBg,
-    border = BorderStroke(1.dp, cardBorder),
-    modifier = modifier.height(60.dp)
+  Box(
+    modifier = modifier
+      .height(62.dp)
+      .aurixCrystalGlass(
+        shape = RoundedCornerShape(18.dp),
+        darkTheme = darkTheme,
+        tone = AurixCrystalTone.NEUTRAL,
+        cornerRadiusHint = 18.dp
+      )
+      .clickable(onClick = onClick)
   ) {
     Row(
       modifier = Modifier
@@ -386,14 +383,16 @@ fun VideoThemeAndSkinQuickStrip(
 ) {
   val activeSkin = remember(activePlayerSkinId) { AurixPlayerSkin.fromId(activePlayerSkinId) }
   val accent = MaterialTheme.colorScheme.primary
-  val stripBg = if (darkTheme) Color.White.copy(alpha = 0.05f) else Color.White.copy(alpha = 0.85f)
-  val stripBorder = if (darkTheme) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.07f)
 
-  Surface(
-    shape = RoundedCornerShape(18.dp),
-    color = stripBg,
-    border = BorderStroke(1.dp, stripBorder),
-    modifier = modifier.fillMaxWidth()
+  Box(
+    modifier = modifier
+      .fillMaxWidth()
+      .aurixCrystalGlass(
+        shape = RoundedCornerShape(22.dp),
+        darkTheme = darkTheme,
+        tone = AurixCrystalTone.NEUTRAL,
+        cornerRadiusHint = 22.dp
+      )
   ) {
     Column(
       modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -431,17 +430,24 @@ fun VideoThemeAndSkinQuickStrip(
             overflow = TextOverflow.Ellipsis
           )
         }
-        Surface(
-          onClick = onOpenPlayerSkinPicker,
-          shape = CircleShape,
-          color = accent.copy(alpha = 0.16f),
-          modifier = Modifier.testTag("home_open_skin_picker_chip")
+        Box(
+          contentAlignment = Alignment.Center,
+          modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .aurixCrystalGlass(
+              shape = CircleShape,
+              darkTheme = darkTheme,
+              tone = AurixCrystalTone.TINTED,
+              tintColor = accent
+            )
+            .clickable(onClick = onOpenPlayerSkinPicker)
+            .testTag("home_open_skin_picker_chip")
         ) {
           Text(
             text = "All 6",
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
             color = accent,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
           )
         }
       }
@@ -454,18 +460,22 @@ fun VideoThemeAndSkinQuickStrip(
       ) {
         AurixVideoThemePresets.forEach { preset ->
           val isSelected = activePlayerSkinId == preset.playerSkinId
-          Surface(
-            onClick = { onApplyPreset(preset) },
-            shape = CircleShape,
-            color = if (isSelected) accent.copy(alpha = 0.18f) else Color.Transparent,
-            border = BorderStroke(
-              width = if (isSelected) 1.4.dp else 1.dp,
-              color = if (isSelected) accent else stripBorder
-            ),
-            modifier = Modifier.testTag("home_theme_preset_${preset.id}")
+          Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+              .minimumInteractiveComponentSize()
+              .aurixCrystalGlass(
+                shape = CircleShape,
+                darkTheme = darkTheme,
+                tone = if (isSelected) AurixCrystalTone.TINTED else AurixCrystalTone.NEUTRAL,
+                tintColor = accent,
+                isFocused = isSelected
+              )
+              .clickable { onApplyPreset(preset) }
+              .testTag("home_theme_preset_${preset.id}")
           ) {
             Row(
-              modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+              modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
@@ -545,22 +555,23 @@ fun VideoRankedTrendingChartSection(
       Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         feedOptions.forEach { (cat, label) ->
           val active = selectedFeed == cat
-          val activeTextColor = if (accent.red * 0.299f + accent.green * 0.587f + accent.blue * 0.114f > 0.62f) {
-            Color(0xFF0B0D12)
-          } else {
-            Color.White
-          }
-          Surface(
-            onClick = { onSelectFeed(cat) },
-            shape = CircleShape,
-            color = if (active) accent else chipInactiveBg,
-            modifier = Modifier.testTag("home_trending_period_${label.lowercase()}")
+          Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+              .minimumInteractiveComponentSize()
+              .aurixCrystalGlass(
+                shape = CircleShape,
+                darkTheme = darkTheme,
+                tone = if (active) AurixCrystalTone.MILKY_PEARL else AurixCrystalTone.NEUTRAL
+              )
+              .clickable { onSelectFeed(cat) }
+              .testTag("home_trending_period_${label.lowercase()}")
           ) {
             Text(
               text = label,
               style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-              color = if (active) activeTextColor else MaterialTheme.colorScheme.onSurfaceVariant,
-              modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+              color = if (active) Color(0xFF0F172A) else MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
             )
           }
         }

@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -70,6 +71,8 @@ import com.example.model.LyricLine
 import com.example.model.LyricsResult
 import com.example.model.Song
 import com.example.ui.theme.HeartRed
+import com.example.ui.theme.KhmerLyricsFont
+import com.example.ui.theme.rememberKhmerLyricsText
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToLong
@@ -212,11 +215,13 @@ fun GlowingSyncedLyricsPane(
   khmerTranslationState: com.example.viewmodel.LyricsKhmerTranslationState = com.example.viewmodel.LyricsKhmerTranslationState(),
   onToggleKhmerTranslation: (() -> Unit)? = null,
   onRetryKhmerTranslation: (() -> Unit)? = null,
+  khmerLyricsFont: KhmerLyricsFont = KhmerLyricsFont.KANTUMRUY_PRO,
   compactMode: Boolean = false,
   modifier: Modifier = Modifier
 ) {
   val syncedLines: List<LyricLine> = lyricsResult?.synced.orEmpty()
   val plainText = lyricsResult?.plain.orEmpty()
+  val noLyricsLocalized = stringResource(id = R.string.no_lyrics_found)
   val effectivePos = (currentPositionMs + lyricOffsetMs).coerceAtLeast(0L)
   val activeIndex = remember(syncedLines, effectivePos) {
     if (syncedLines.isEmpty()) -1
@@ -249,7 +254,39 @@ fun GlowingSyncedLyricsPane(
       ?: khmerTranslationState.translationsByOriginalLine[trimmed]?.takeIf { it.isNotBlank() }
   }
 
-  if (syncedLines.isEmpty() && plainText.isBlank()) {
+  if (lyricsResult == null) {
+    Box(
+      modifier = modifier.fillMaxSize(),
+      contentAlignment = Alignment.Center
+    ) {
+      Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.padding(24.dp)
+      ) {
+        CircularProgressIndicator(
+          modifier = Modifier.size(28.dp),
+          strokeWidth = 2.5.dp,
+          color = if (isPop) PopInk else glowColor
+        )
+        Text(
+          text = stringResource(id = R.string.finding_lyrics),
+          style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+          color = if (isPop) PopInk else Color.White,
+          textAlign = TextAlign.Center
+        )
+      }
+    }
+    return
+  }
+
+  val isMissingLyrics = syncedLines.isEmpty() && (
+    plainText.isBlank() ||
+      plainText.startsWith("No lyrics found", ignoreCase = true) ||
+      plainText == noLyricsLocalized
+    )
+
+  if (isMissingLyrics) {
     Box(
       modifier = modifier.fillMaxSize(),
       contentAlignment = Alignment.Center
@@ -266,9 +303,10 @@ fun GlowingSyncedLyricsPane(
           modifier = Modifier.size(34.dp)
         )
         Text(
-          text = "No synced lyrics yet",
+          text = noLyricsLocalized,
           style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-          color = if (isPop) PopInk else Color.White
+          color = if (isPop) PopInk else Color.White,
+          textAlign = TextAlign.Center
         )
         OutlinedButton(
           onClick = onRetryLyrics,
@@ -276,10 +314,11 @@ fun GlowingSyncedLyricsPane(
             if (isPop) 2.dp else 1.dp,
             if (isPop) PopInk else Color.White.copy(alpha = 0.35f)
           ),
-          shape = RoundedCornerShape(14.dp)
+          shape = RoundedCornerShape(14.dp),
+          modifier = Modifier.minimumInteractiveComponentSize()
         ) {
           Text(
-            text = "Search Lyrics",
+            text = stringResource(id = R.string.lyrics_retry_search),
             color = if (isPop) PopInk else Color.White,
             fontWeight = FontWeight.Bold
           )
@@ -349,14 +388,22 @@ fun GlowingSyncedLyricsPane(
         ) {
           itemsIndexed(plainLines) { idx, line ->
             val khmerLine = translatedKhmerFor(idx, line)
+            val plainSize = if (compactMode) 16.sp else 19.sp
+            val styledLine = rememberKhmerLyricsText(
+              text = line,
+              khmerLyricsFont = khmerLyricsFont,
+              baseFontSize = plainSize,
+              isBold = false,
+              fontWeight = FontWeight.SemiBold
+            )
             Column(
               modifier = Modifier.fillMaxWidth(),
               verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
               Text(
-                text = line,
+                text = styledLine,
                 style = MaterialTheme.typography.titleMedium.copy(
-                  fontSize = if (compactMode) 16.sp else 19.sp,
+                  fontSize = plainSize,
                   fontWeight = FontWeight.SemiBold,
                   lineHeight = if (compactMode) 24.sp else 28.sp
                 ),
@@ -365,10 +412,18 @@ fun GlowingSyncedLyricsPane(
                 modifier = Modifier.fillMaxWidth()
               )
               if (!khmerLine.isNullOrBlank()) {
-                Text(
+                val khmerPlainSize = if (compactMode) 13.5.sp else 15.sp
+                val styledKhmerLine = rememberKhmerLyricsText(
                   text = khmerLine,
+                  khmerLyricsFont = khmerLyricsFont,
+                  baseFontSize = khmerPlainSize,
+                  isBold = false,
+                  fontWeight = FontWeight.Medium
+                )
+                Text(
+                  text = styledKhmerLine,
                   style = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = if (compactMode) 13.5.sp else 15.sp,
+                    fontSize = khmerPlainSize,
                     fontWeight = FontWeight.Medium,
                     lineHeight = if (compactMode) 20.sp else 23.sp
                   ),

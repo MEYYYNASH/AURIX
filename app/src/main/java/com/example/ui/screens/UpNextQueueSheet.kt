@@ -31,6 +31,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -48,6 +49,7 @@ import com.example.R
 import com.example.model.Song
 import com.example.recommendation.SmartPlaylistEngine
 import com.example.recommendation.TrackMetadataClassifier
+import com.example.ui.glass.LocalAurixLiquidGlass
 
 private data class QueuedTrackEntry(
   val queueIndex: Int,
@@ -80,17 +82,31 @@ fun UpNextQueueSheet(
   val djCyan = Color(0xFF43C7F4)
   val haptics = LocalHapticFeedback.current
   val density = LocalDensity.current
+  val liquidGlass = LocalAurixLiquidGlass.current
+  val clampedOpacity = liquidGlass.surfaceOpacity.coerceIn(0.05f, 0.80f)
+  val opacityScale = (clampedOpacity / 0.30f).coerceIn(0.35f, 2.0f)
 
-  val sheetFill = when {
-    isAmoled -> Color(0xFF0A0E17).copy(alpha = 0.96f)
-    isDark -> surfaceColor.copy(alpha = 0.94f)
-    else -> surfaceColor.copy(alpha = 0.97f)
+  val sheetBaseColor = when {
+    isAmoled -> Color(0xFF0A0D16)
+    isDark -> lerp(Color(0xFF101624), surfaceColor, 0.45f)
+    else -> lerp(Color(0xFFF6F9FF), surfaceColor, 0.45f)
   }
+  val sheetAlpha = if (isDark) {
+    (0.84f + clampedOpacity * 0.20f).coerceIn(0.82f, 0.98f)
+  } else {
+    (0.90f + clampedOpacity * 0.12f).coerceIn(0.88f, 0.99f)
+  }
+  val sheetBrush = Brush.verticalGradient(
+    colors = listOf(
+      lerp(sheetBaseColor, Color.White, if (isDark) 0.06f else 0.35f).copy(alpha = sheetAlpha),
+      sheetBaseColor.copy(alpha = (sheetAlpha + 0.03f).coerceAtMost(0.99f))
+    )
+  )
   val topBorderBrush = Brush.verticalGradient(
     colors = if (isDark) {
-      listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.04f))
+      listOf(Color.White.copy(alpha = (0.30f * opacityScale.coerceIn(0.6f, 1.3f)).coerceIn(0.16f, 0.48f)), Color.White.copy(alpha = 0.06f))
     } else {
-      listOf(Color.White.copy(alpha = 0.95f), Color.Black.copy(alpha = 0.06f))
+      listOf(Color.White.copy(alpha = 0.98f), Color(0xFF94A3B8).copy(alpha = 0.18f))
     }
   )
   val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
@@ -117,7 +133,7 @@ fun UpNextQueueSheet(
     shape = sheetShape,
     containerColor = Color.Transparent,
     contentColor = MaterialTheme.colorScheme.onSurface,
-    scrimColor = Color.Black.copy(alpha = 0.54f),
+    scrimColor = Color.Black.copy(alpha = 0.62f),
     tonalElevation = 0.dp,
     dragHandle = null
   ) {
@@ -126,14 +142,14 @@ fun UpNextQueueSheet(
         .fillMaxWidth()
         .heightIn(max = 680.dp)
         .clip(sheetShape)
-        .background(sheetFill)
+        .background(sheetBrush)
         .background(
           Brush.radialGradient(
             colors = listOf(
-              (if (djAutoMixEnabled) djCyan else accent).copy(alpha = if (isDark) 0.16f else 0.09f),
+              (if (djAutoMixEnabled) djCyan else accent).copy(alpha = if (isDark) 0.16f else 0.08f),
               Color.Transparent
             ),
-            center = Offset(260f, 100f),
+            center = Offset(260f, 90f),
             radius = 700f
           )
         )
@@ -236,17 +252,20 @@ fun UpNextQueueSheet(
         Spacer(modifier = Modifier.height(12.dp))
 
         // DJ Auto-Mix Live Control Strip
+        val djStripFill = if (djAutoMixEnabled) {
+          lerp(if (isDark) Color(0xFF172235) else Color.White, djCyan, if (isDark) 0.20f else 0.14f)
+            .copy(alpha = if (isDark) 0.86f else 0.94f)
+        } else {
+          if (isDark) Color(0xFF192133).copy(alpha = (0.72f * opacityScale).coerceIn(0.54f, 0.92f))
+          else Color.White.copy(alpha = (0.86f * opacityScale).coerceIn(0.68f, 0.98f))
+        }
         Surface(
           shape = RoundedCornerShape(18.dp),
-          color = if (djAutoMixEnabled) {
-            djCyan.copy(alpha = if (isDark) 0.14f else 0.10f)
-          } else {
-            if (isDark) Color.White.copy(alpha = 0.05f) else Color.Black.copy(alpha = 0.035f)
-          },
+          color = djStripFill,
           border = BorderStroke(
             1.dp,
-            if (djAutoMixEnabled) djCyan.copy(alpha = 0.45f)
-            else if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.07f)
+            if (djAutoMixEnabled) djCyan.copy(alpha = 0.52f)
+            else if (isDark) Color.White.copy(alpha = 0.16f) else Color.White
           ),
           modifier = Modifier
             .fillMaxWidth()
@@ -290,9 +309,17 @@ fun UpNextQueueSheet(
                   onOptimizeQueueForDj()
                 },
                 shape = CircleShape,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                contentPadding = PaddingValues(horizontal = 11.dp, vertical = 6.dp),
+                border = BorderStroke(
+                  1.dp,
+                  if (isDark) Color.White.copy(alpha = 0.24f) else accent.copy(alpha = 0.35f)
+                ),
+                colors = ButtonDefaults.outlinedButtonColors(
+                  containerColor = if (isDark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.80f),
+                  contentColor = if (isDark) Color.White else accent
+                ),
                 modifier = Modifier
-                  .defaultMinSize(minHeight = 40.dp)
+                  .minimumInteractiveComponentSize()
                   .testTag("queue_dj_bpm_sort_button")
               ) {
                 Icon(
@@ -334,8 +361,17 @@ fun UpNextQueueSheet(
           Spacer(modifier = Modifier.height(6.dp))
           Surface(
             shape = RoundedCornerShape(18.dp),
-            color = accent.copy(alpha = if (isDark) 0.14f else 0.08f),
-            border = BorderStroke(1.dp, accent.copy(alpha = 0.42f)),
+            color = lerp(if (isDark) Color(0xFF151E32) else Color.White, accent, if (isDark) 0.22f else 0.10f)
+              .copy(alpha = if (isDark) 0.88f else 0.95f),
+            border = BorderStroke(
+              1.dp,
+              Brush.verticalGradient(
+                listOf(
+                  lerp(accent, Color.White, 0.35f).copy(alpha = 0.68f),
+                  accent.copy(alpha = 0.32f)
+                )
+              )
+            ),
             modifier = Modifier
               .fillMaxWidth()
               .testTag("queue_now_playing_card")
@@ -446,8 +482,21 @@ fun UpNextQueueSheet(
             }
           }
         } else {
-          val cardFill = if (isDark) Color.White.copy(alpha = 0.05f) else Color.Black.copy(alpha = 0.035f)
-          val cardBorder = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.07f)
+          val cardFill = if (isDark) {
+            Color(0xFF1A2234).copy(alpha = (0.86f * opacityScale.coerceIn(0.85f, 1.15f)).coerceIn(0.76f, 0.96f))
+          } else {
+            Color.White.copy(alpha = (0.90f * opacityScale.coerceIn(0.85f, 1.15f)).coerceIn(0.82f, 0.98f))
+          }
+          val draggedCardFill = lerp(
+            if (isDark) Color(0xFF1F2940) else Color.White,
+            accent,
+            if (isDark) 0.28f else 0.16f
+          ).copy(alpha = 0.96f)
+          val cardBorder = if (isDark) {
+            Color.White.copy(alpha = (0.18f * opacityScale.coerceIn(0.7f, 1.25f)).coerceIn(0.12f, 0.30f))
+          } else {
+            Color.White
+          }
 
           LazyColumn(
             modifier = Modifier
@@ -531,51 +580,53 @@ fun UpNextQueueSheet(
                   enableDismissFromStartToEnd = false,
                   enableDismissFromEndToStart = draggedQueueIndex == null,
                   backgroundContent = {
-                    val bgColorAnim by animateColorAsState(
-                      targetValue = if (dismissState.targetValue == SwipeToDismissBoxValue.EndToStart) {
-                        MaterialTheme.colorScheme.error.copy(alpha = 0.88f)
-                      } else {
-                        MaterialTheme.colorScheme.error.copy(alpha = 0.25f)
-                      },
-                      label = "queue_swipe_bg"
-                    )
-                    Box(
-                      modifier = Modifier
-                        .fillMaxSize()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(bgColorAnim)
-                        .padding(horizontal = 18.dp),
-                      contentAlignment = Alignment.CenterEnd
-                    ) {
-                      Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    val isSwipingToRemove = dismissState.dismissDirection == SwipeToDismissBoxValue.EndToStart ||
+                      dismissState.targetValue == SwipeToDismissBoxValue.EndToStart
+                    if (isSwipingToRemove) {
+                      val bgColorAnim by animateColorAsState(
+                        targetValue = if (dismissState.targetValue == SwipeToDismissBoxValue.EndToStart) {
+                          MaterialTheme.colorScheme.error.copy(alpha = 0.92f)
+                        } else {
+                          MaterialTheme.colorScheme.error.copy(alpha = 0.65f)
+                        },
+                        label = "queue_swipe_bg"
+                      )
+                      Box(
+                        modifier = Modifier
+                          .fillMaxSize()
+                          .clip(RoundedCornerShape(16.dp))
+                          .background(bgColorAnim)
+                          .padding(horizontal = 18.dp),
+                        contentAlignment = Alignment.CenterEnd
                       ) {
-                        Text(
-                          text = stringResource(id = R.string.queue_swipe_remove_label),
-                          style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                          color = Color.White
-                        )
-                        Icon(
-                          imageVector = Icons.Rounded.DeleteOutline,
-                          contentDescription = stringResource(id = R.string.queue_remove_cd),
-                          tint = Color.White,
-                          modifier = Modifier.size(20.dp)
-                        )
+                        Row(
+                          verticalAlignment = Alignment.CenterVertically,
+                          horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                          Text(
+                            text = stringResource(id = R.string.queue_swipe_remove_label),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = Color.White
+                          )
+                          Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = stringResource(id = R.string.queue_remove_cd),
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                          )
+                        }
                       }
+                    } else {
+                      Box(modifier = Modifier.fillMaxSize())
                     }
                   }
                 ) {
                   Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = if (isBeingDragged) {
-                      accent.copy(alpha = if (isDark) 0.24f else 0.14f)
-                    } else {
-                      cardFill
-                    },
+                    color = if (isBeingDragged) draggedCardFill else cardFill,
                     border = BorderStroke(
-                      width = if (isBeingDragged) 1.5.dp else 1.dp,
-                      color = if (isBeingDragged) accent.copy(alpha = 0.72f) else cardBorder
+                      width = if (isBeingDragged) 1.4.dp else 1.dp,
+                      color = if (isBeingDragged) accent.copy(alpha = 0.78f) else cardBorder
                     ),
                     modifier = Modifier
                       .fillMaxWidth()

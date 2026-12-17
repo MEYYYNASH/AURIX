@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.PlayCircle
@@ -52,6 +53,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -61,10 +63,12 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -132,7 +136,7 @@ val LocalAurixLiquidGlass = compositionLocalOf { AurixLiquidGlassConfig() }
 fun aurixGlassHazeStyle(
   darkTheme: Boolean,
   backgroundColor: Color,
-  blurRadiusDp: Float = 24f
+  blurRadiusDp: Float = 28f
 ): HazeStyle {
   val safeBg = backgroundColor.takeOrElse {
     if (darkTheme) Color(0xFF07060D) else Color(0xFFEAF0FF)
@@ -143,6 +147,182 @@ fun aurixGlassHazeStyle(
     blurRadius = blurRadiusDp.coerceIn(0f, 40f).dp,
     noiseFactor = 0f
   )
+}
+
+enum class AurixCrystalTone {
+  NEUTRAL,
+  MILKY_PEARL,
+  TINTED
+}
+
+/**
+ * Default Crystal Liquid Glass ("ដំកញ្ចក់") surface modifier synchronized live with
+ * Settings > System Liquid Glass & Blur (LocalAurixLiquidGlass: blurRadiusDp + surfaceOpacity)
+ * and Android 12+ optical Haze backdrop blur.
+ */
+@Composable
+fun Modifier.aurixCrystalGlass(
+  shape: Shape = CircleShape,
+  darkTheme: Boolean,
+  tone: AurixCrystalTone = AurixCrystalTone.NEUTRAL,
+  tintColor: Color = MaterialTheme.colorScheme.primary,
+  borderWidth: Dp = 1.dp,
+  enableBackdropBlur: Boolean = true,
+  isFocused: Boolean = false,
+  cornerRadiusHint: Dp = 24.dp
+): Modifier {
+  val liquidGlass = LocalAurixLiquidGlass.current
+  val hazeState = LocalAurixHazeState.current
+  val reducedMotion = rememberGlassReducedMotion()
+  val effectiveBlurDp = if (reducedMotion) {
+    liquidGlass.blurRadiusDp.coerceIn(0f, 10f)
+  } else {
+    liquidGlass.blurRadiusDp.coerceIn(0f, 40f)
+  }
+  val supportsBlur = enableBackdropBlur &&
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+    hazeState != null &&
+    effectiveBlurDp > 0.5f
+  val opacityScale = (liquidGlass.surfaceOpacity / 0.30f).coerceIn(0.22f, 2.35f)
+  val borderScale = opacityScale.coerceIn(0.55f, 1.35f)
+  val bgColor = MaterialTheme.colorScheme.background
+  val crystalHazeStyle = remember(darkTheme, bgColor, effectiveBlurDp) {
+    aurixGlassHazeStyle(
+      darkTheme = darkTheme,
+      backgroundColor = bgColor,
+      blurRadiusDp = effectiveBlurDp
+    )
+  }
+
+  val fillBrush = when (tone) {
+    AurixCrystalTone.MILKY_PEARL -> {
+      if (darkTheme) {
+        val topA = ((if (supportsBlur) 0.58f else 0.72f) * opacityScale).coerceIn(0.24f, 0.94f)
+        val midA = ((if (supportsBlur) 0.44f else 0.58f) * opacityScale).coerceIn(0.18f, 0.90f)
+        val botA = ((if (supportsBlur) 0.52f else 0.66f) * opacityScale).coerceIn(0.22f, 0.92f)
+        Brush.verticalGradient(
+          listOf(
+            Color.White.copy(alpha = topA),
+            Color(0xFFE6ECF7).copy(alpha = midA),
+            Color(0xFFD9E1EE).copy(alpha = botA)
+          )
+        )
+      } else {
+        val topA = ((if (supportsBlur) 0.92f else 0.97f) * opacityScale).coerceIn(0.45f, 0.99f)
+        val botA = ((if (supportsBlur) 0.82f else 0.90f) * opacityScale).coerceIn(0.38f, 0.97f)
+        Brush.verticalGradient(
+          listOf(
+            Color.White.copy(alpha = topA),
+            lerp(Color.White, tintColor, 0.10f).copy(alpha = botA)
+          )
+        )
+      }
+    }
+    AurixCrystalTone.TINTED -> {
+      if (darkTheme) {
+        val top = lerp(Color(0xFF1A2236), tintColor, 0.46f)
+        val bot = lerp(Color(0xFF111827), tintColor, 0.34f)
+        val topA = ((if (supportsBlur) 0.30f else 0.44f) * opacityScale).coerceIn(0.12f, 0.76f)
+        val botA = ((if (supportsBlur) 0.22f else 0.36f) * opacityScale).coerceIn(0.08f, 0.68f)
+        Brush.verticalGradient(listOf(top.copy(alpha = topA), bot.copy(alpha = botA)))
+      } else {
+        val top = lerp(Color.White, tintColor, 0.18f)
+        val bot = lerp(Color.White, tintColor, 0.28f)
+        val topA = ((if (supportsBlur) 0.56f else 0.72f) * opacityScale).coerceIn(0.24f, 0.90f)
+        val botA = ((if (supportsBlur) 0.44f else 0.62f) * opacityScale).coerceIn(0.18f, 0.84f)
+        Brush.verticalGradient(listOf(top.copy(alpha = topA), bot.copy(alpha = botA)))
+      }
+    }
+    AurixCrystalTone.NEUTRAL -> {
+      if (darkTheme) {
+        val topA = ((if (supportsBlur) 0.36f else 0.56f) * opacityScale).coerceIn(0.10f, 0.88f)
+        val midA = ((if (supportsBlur) 0.26f else 0.46f) * opacityScale).coerceIn(0.07f, 0.84f)
+        val botA = ((if (supportsBlur) 0.32f else 0.52f) * opacityScale).coerceIn(0.09f, 0.86f)
+        Brush.verticalGradient(
+          listOf(
+            Color(0xFF1F283D).copy(alpha = topA),
+            Color(0xFF131928).copy(alpha = midA),
+            Color(0xFF0E1320).copy(alpha = botA)
+          )
+        )
+      } else {
+        val topA = ((if (supportsBlur) 0.72f else 0.88f) * opacityScale).coerceIn(0.28f, 0.97f)
+        val botA = ((if (supportsBlur) 0.56f else 0.76f) * opacityScale).coerceIn(0.22f, 0.94f)
+        Brush.verticalGradient(
+          listOf(
+            Color.White.copy(alpha = topA),
+            Color(0xFFF1F5FF).copy(alpha = botA)
+          )
+        )
+      }
+    }
+  }
+
+  val borderBrush = when {
+    isFocused -> Brush.verticalGradient(
+      listOf(
+        tintColor.copy(alpha = 0.88f),
+        tintColor.copy(alpha = 0.44f)
+      )
+    )
+    tone == AurixCrystalTone.TINTED -> Brush.verticalGradient(
+      listOf(
+        lerp(tintColor, Color.White, if (darkTheme) 0.28f else 0.45f).copy(alpha = (0.72f * borderScale).coerceIn(0.28f, 0.95f)),
+        tintColor.copy(alpha = (0.34f * borderScale).coerceIn(0.14f, 0.68f))
+      )
+    )
+    tone == AurixCrystalTone.MILKY_PEARL -> Brush.verticalGradient(
+      listOf(
+        Color.White.copy(alpha = (0.94f * borderScale).coerceIn(0.45f, 1.0f)),
+        Color.White.copy(alpha = (0.42f * borderScale).coerceIn(0.18f, 0.72f))
+      )
+    )
+    darkTheme -> Brush.verticalGradient(
+      listOf(
+        Color.White.copy(alpha = (0.34f * borderScale).coerceIn(0.12f, 0.56f)),
+        Color.White.copy(alpha = (0.14f * borderScale).coerceIn(0.05f, 0.28f)),
+        Color.White.copy(alpha = (0.08f * borderScale).coerceIn(0.03f, 0.18f))
+      )
+    )
+    else -> Brush.verticalGradient(
+      listOf(
+        Color.White.copy(alpha = (0.96f * borderScale).coerceIn(0.48f, 1.0f)),
+        Color(0xFF94A3B8).copy(alpha = (0.26f * borderScale).coerceIn(0.12f, 0.42f))
+      )
+    )
+  }
+
+  val topSheenAlpha = when {
+    tone == AurixCrystalTone.MILKY_PEARL -> if (darkTheme) 0.34f else 0.62f
+    darkTheme -> (0.15f * borderScale).coerceIn(0.04f, 0.28f)
+    else -> (0.46f * borderScale).coerceIn(0.16f, 0.78f)
+  }
+
+  return this
+    .clip(shape)
+    .then(
+      if (supportsBlur) {
+        Modifier.hazeChild(state = hazeState!!, style = crystalHazeStyle)
+      } else {
+        Modifier
+      }
+    )
+    .background(fillBrush)
+    .drawBehind {
+      if (size.width <= 2f || size.height <= 2f) return@drawBehind
+      val maxR = minOf(size.width, size.height) * 0.5f
+      val rPx = if (shape == CircleShape) maxR else cornerRadiusHint.toPx().coerceAtMost(maxR)
+      val cr = CornerRadius(rPx, rPx)
+      drawRoundRect(
+        brush = Brush.verticalGradient(
+          colors = listOf(Color.White.copy(alpha = topSheenAlpha), Color.Transparent),
+          startY = 0f,
+          endY = size.height * 0.48f
+        ),
+        cornerRadius = cr
+      )
+    }
+    .border(width = if (isFocused) 1.35.dp else borderWidth, brush = borderBrush, shape = shape)
 }
 
 @Immutable
@@ -528,18 +708,19 @@ fun GlassSegmented(
   }
   val supportsBackdropBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && effectiveBlurDp > 0.5f
   val opacityScale = (liquidGlass.surfaceOpacity / 0.30f).coerceIn(0.25f, 2.2f)
+  val borderScale = opacityScale.coerceIn(0.55f, 1.35f)
   val trackFill = if (supportsBackdropBlur) {
-    Color.White.copy(alpha = ((if (darkTheme) 0.08f else 0.40f) * opacityScale).coerceIn(0.03f, 0.78f))
+    Color.White.copy(alpha = ((if (darkTheme) 0.11f else 0.44f) * opacityScale).coerceIn(0.04f, 0.80f))
   } else {
-    Color.White.copy(alpha = ((if (darkTheme) 0.12f else 0.48f) * opacityScale).coerceIn(0.05f, 0.84f))
+    Color.White.copy(alpha = ((if (darkTheme) 0.15f else 0.54f) * opacityScale).coerceIn(0.06f, 0.86f))
   }
-  val trackBorder = Color.White.copy(alpha = if (darkTheme) 0.18f else 0.68f)
+  val trackBorder = Color.White.copy(alpha = ((if (darkTheme) 0.24f else 0.72f) * borderScale).coerceIn(0.10f, 0.94f))
 
-  val thumbTopColor = Color.White.copy(alpha = if (darkTheme) 0.24f else 0.94f)
-  val thumbBottomColor = Color.White.copy(alpha = if (darkTheme) 0.14f else 0.80f)
-  val thumbBorderTop = Color.White.copy(alpha = if (darkTheme) 0.44f else 0.98f)
-  val thumbBorderBottom = Color.White.copy(alpha = if (darkTheme) 0.18f else 0.60f)
-  val specularColor = Color.White.copy(alpha = if (darkTheme) 0.30f else 0.62f)
+  val thumbTopColor = Color.White.copy(alpha = ((if (darkTheme) 0.28f else 0.95f) * borderScale).coerceIn(0.14f, 0.99f))
+  val thumbBottomColor = Color.White.copy(alpha = ((if (darkTheme) 0.16f else 0.82f) * borderScale).coerceIn(0.08f, 0.94f))
+  val thumbBorderTop = Color.White.copy(alpha = ((if (darkTheme) 0.52f else 0.99f) * borderScale).coerceIn(0.24f, 1.0f))
+  val thumbBorderBottom = Color.White.copy(alpha = ((if (darkTheme) 0.22f else 0.62f) * borderScale).coerceIn(0.10f, 0.84f))
+  val specularColor = Color.White.copy(alpha = ((if (darkTheme) 0.34f else 0.64f) * borderScale).coerceIn(0.14f, 0.85f))
 
   // Pre-remembered draw objects to guarantee 0 allocations per 120Hz frame
   val thumbGradientColors = remember(thumbTopColor, thumbBottomColor) {

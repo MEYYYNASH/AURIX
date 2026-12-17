@@ -75,6 +75,14 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Whatshot
 import androidx.compose.material3.*
+import androidx.compose.material3.minimumInteractiveComponentSize
+import com.example.ui.glass.AurixCrystalTone
+import com.example.ui.glass.GlassSegmented
+import com.example.ui.glass.LocalAurixHazeState
+import com.example.ui.glass.LocalAurixLiquidGlass
+import com.example.ui.glass.SegOption
+import com.example.ui.glass.aurixCrystalGlass
+import com.example.ui.glass.aurixGlassHazeStyle
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -105,10 +113,6 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import com.example.ui.glass.GlassSegmented
-import com.example.ui.glass.LocalAurixHazeState
-import com.example.ui.glass.SegOption
-import com.example.ui.glass.aurixGlassHazeStyle
 import dev.chrisbanes.haze.hazeChild
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -398,38 +402,43 @@ fun LibraryScreen(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
       ) {
-        // Circular Sync / Refresh button
-        Surface(
-          onClick = { triggerLibrarySync(720L) },
-          shape = CircleShape,
-          color = if (darkTheme) Color.White.copy(alpha = 0.08f) else Color(0xFF94A3B8).copy(alpha = 0.16f),
-          border = BorderStroke(
-            0.9.dp,
-            if (darkTheme) Color.White.copy(alpha = 0.14f) else Color(0xFF64748B).copy(alpha = 0.16f)
-          ),
+        // Circular Sync / Refresh button (Crystal Liquid Glass)
+        Box(
+          contentAlignment = Alignment.Center,
           modifier = Modifier
-            .size(38.dp)
+            .minimumInteractiveComponentSize()
+            .size(40.dp)
+            .aurixCrystalGlass(
+              shape = CircleShape,
+              darkTheme = darkTheme,
+              tone = AurixCrystalTone.NEUTRAL
+            )
+            .clickable(role = Role.Button) { triggerLibrarySync(720L) }
             .testTag("library_sync_button")
         ) {
-          Box(contentAlignment = Alignment.Center) {
-            Icon(
-              imageVector = Icons.Rounded.Sync,
-              contentDescription = "Sync library",
-              tint = if (isSyncingLibrary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-              modifier = Modifier.size(18.dp)
-            )
-          }
+          Icon(
+            imageVector = Icons.Rounded.Sync,
+            contentDescription = "Sync library",
+            tint = if (isSyncingLibrary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(18.dp)
+          )
         }
 
-        // Single primary contextual action button
+        // Single primary contextual action button (Milky Pearl Crystal Glass matching Library screenshot)
         when {
           selectedTab == 0 -> {
-            Surface(
-              onClick = { audioLauncher.launch(arrayOf("audio/*")) },
-              shape = CircleShape,
-              color = MaterialTheme.colorScheme.primary,
+            val ctaInk = Color(0xFF0F172A)
+            Box(
+              contentAlignment = Alignment.Center,
               modifier = Modifier
-                .height(38.dp)
+                .minimumInteractiveComponentSize()
+                .height(40.dp)
+                .aurixCrystalGlass(
+                  shape = CircleShape,
+                  darkTheme = darkTheme,
+                  tone = AurixCrystalTone.MILKY_PEARL
+                )
+                .clickable(role = Role.Button) { audioLauncher.launch(arrayOf("audio/*")) }
                 .testTag("library_add_local_button")
             ) {
               Row(
@@ -440,13 +449,13 @@ fun LibraryScreen(
                 Icon(
                   Icons.Rounded.Add,
                   contentDescription = null,
-                  tint = MaterialTheme.colorScheme.onPrimary,
+                  tint = ctaInk,
                   modifier = Modifier.size(17.dp)
                 )
                 Text(
                   text = stringResource(id = R.string.library_add_local_short),
                   style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                  color = MaterialTheme.colorScheme.onPrimary,
+                  color = ctaInk,
                   maxLines = 1,
                   softWrap = false
                 )
@@ -454,12 +463,18 @@ fun LibraryScreen(
             }
           }
           selectedTab == 3 -> {
-            Surface(
-              onClick = { showCreateAlbumDialog = true },
-              shape = CircleShape,
-              color = MaterialTheme.colorScheme.primary,
+            val ctaInk = Color(0xFF0F172A)
+            Box(
+              contentAlignment = Alignment.Center,
               modifier = Modifier
-                .height(38.dp)
+                .minimumInteractiveComponentSize()
+                .height(40.dp)
+                .aurixCrystalGlass(
+                  shape = CircleShape,
+                  darkTheme = darkTheme,
+                  tone = AurixCrystalTone.MILKY_PEARL
+                )
+                .clickable(role = Role.Button) { showCreateAlbumDialog = true }
                 .testTag("library_create_album_button")
             ) {
               Row(
@@ -470,13 +485,13 @@ fun LibraryScreen(
                 Icon(
                   Icons.Rounded.Add,
                   contentDescription = null,
-                  tint = MaterialTheme.colorScheme.onPrimary,
+                  tint = ctaInk,
                   modifier = Modifier.size(17.dp)
                 )
                 Text(
                   text = stringResource(id = R.string.album_new_button),
                   style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                  color = MaterialTheme.colorScheme.onPrimary,
+                  color = ctaInk,
                   maxLines = 1,
                   softWrap = false
                 )
@@ -484,24 +499,39 @@ fun LibraryScreen(
             }
           }
           selectedTab == 2 && recentlyPlayed.isNotEmpty() -> {
-            OutlinedButton(
-              onClick = onClearRecentHistory,
-              shape = CircleShape,
-              contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
-              border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
-              colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            Box(
+              contentAlignment = Alignment.Center,
               modifier = Modifier
-                .height(38.dp)
+                .minimumInteractiveComponentSize()
+                .height(40.dp)
+                .aurixCrystalGlass(
+                  shape = CircleShape,
+                  darkTheme = darkTheme,
+                  tone = AurixCrystalTone.TINTED,
+                  tintColor = MaterialTheme.colorScheme.error
+                )
+                .clickable(role = Role.Button) { onClearRecentHistory() }
                 .testTag("library_clear_recent_button")
             ) {
-              Icon(Icons.Rounded.DeleteSweep, contentDescription = null, modifier = Modifier.size(16.dp))
-              Spacer(modifier = Modifier.width(4.dp))
-              Text(
-                stringResource(id = R.string.library_clear),
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                maxLines = 1,
-                softWrap = false
-              )
+              Row(
+                modifier = Modifier.padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+              ) {
+                Icon(
+                  Icons.Rounded.DeleteSweep,
+                  contentDescription = null,
+                  tint = MaterialTheme.colorScheme.error,
+                  modifier = Modifier.size(16.dp)
+                )
+                Text(
+                  stringResource(id = R.string.library_clear),
+                  style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                  color = MaterialTheme.colorScheme.error,
+                  maxLines = 1,
+                  softWrap = false
+                )
+              }
             }
           }
         }
@@ -510,7 +540,7 @@ fun LibraryScreen(
 
     Spacer(modifier = Modifier.height(10.dp))
 
-    // Tier 2: Compact Horizontally-Scrollable Quick Tools Strip (Studio, Spotify, Select, Cleaner, Insights)
+    // Tier 2: Compact Horizontally-Scrollable Quick Tools Strip (Crystal Liquid Glass pills)
     Row(
       modifier = Modifier
         .fillMaxWidth()
@@ -518,30 +548,36 @@ fun LibraryScreen(
       horizontalArrangement = Arrangement.spacedBy(8.dp),
       verticalAlignment = Alignment.CenterVertically
     ) {
-      Surface(
-        onClick = onOpenStudioHub,
-        shape = CircleShape,
-        color = Color(0xFF8B5CF6).copy(alpha = if (darkTheme) 0.20f else 0.14f),
-        border = BorderStroke(1.dp, Color(0xFF8B5CF6).copy(alpha = 0.50f)),
+      val studioViolet = Color(0xFF8B5CF6)
+      Box(
+        contentAlignment = Alignment.Center,
         modifier = Modifier
-          .height(34.dp)
+          .minimumInteractiveComponentSize()
+          .height(36.dp)
+          .aurixCrystalGlass(
+            shape = CircleShape,
+            darkTheme = darkTheme,
+            tone = AurixCrystalTone.TINTED,
+            tintColor = studioViolet
+          )
+          .clickable(role = Role.Button) { onOpenStudioHub() }
           .testTag("library_studio_hub_button")
       ) {
         Row(
-          modifier = Modifier.padding(horizontal = 12.dp),
+          modifier = Modifier.padding(horizontal = 13.dp),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
           Icon(
             imageVector = Icons.Rounded.AutoAwesome,
             contentDescription = stringResource(id = R.string.studio_hub_title),
-            tint = Color(0xFFA78BFA),
+            tint = if (darkTheme) Color(0xFFC4B5FD) else studioViolet,
             modifier = Modifier.size(15.dp)
           )
           Text(
             text = stringResource(id = R.string.studio_short_label),
             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-            color = if (darkTheme) Color(0xFFE9D5FF) else Color(0xFF6D28D9),
+            color = if (darkTheme) Color(0xFFF3E8FF) else Color(0xFF5B21B6),
             maxLines = 1,
             softWrap = false
           )
@@ -549,17 +585,22 @@ fun LibraryScreen(
       }
 
       if (selectedTab == 0 && onOpenSpotifyOrLinkImporter != null) {
-        Surface(
-          onClick = onOpenSpotifyOrLinkImporter,
-          shape = CircleShape,
-          color = SpotifyBrandGreen.copy(alpha = if (darkTheme) 0.18f else 0.14f),
-          border = BorderStroke(1.dp, SpotifyBrandGreen.copy(alpha = 0.50f)),
+        Box(
+          contentAlignment = Alignment.Center,
           modifier = Modifier
-            .height(34.dp)
+            .minimumInteractiveComponentSize()
+            .height(36.dp)
+            .aurixCrystalGlass(
+              shape = CircleShape,
+              darkTheme = darkTheme,
+              tone = AurixCrystalTone.TINTED,
+              tintColor = SpotifyBrandGreen
+            )
+            .clickable(role = Role.Button) { onOpenSpotifyOrLinkImporter() }
             .testTag("library_spotify_import_button")
         ) {
           Row(
-            modifier = Modifier.padding(horizontal = 12.dp),
+            modifier = Modifier.padding(horizontal = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
           ) {
@@ -581,30 +622,24 @@ fun LibraryScreen(
       }
 
       if (selectedTab in 0..2) {
-        Surface(
-          onClick = {
-            multiSelectMode = !multiSelectMode
-            if (!multiSelectMode) selectedSongIds = emptySet()
-          },
-          shape = CircleShape,
-          color = if (multiSelectMode) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
-          } else if (darkTheme) {
-            Color.White.copy(alpha = 0.08f)
-          } else {
-            Color(0xFF94A3B8).copy(alpha = 0.16f)
-          },
-          border = BorderStroke(
-            0.9.dp,
-            if (multiSelectMode) MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
-            else if (darkTheme) Color.White.copy(alpha = 0.14f) else Color(0xFF64748B).copy(alpha = 0.16f)
-          ),
+        Box(
+          contentAlignment = Alignment.Center,
           modifier = Modifier
-            .height(34.dp)
+            .minimumInteractiveComponentSize()
+            .height(36.dp)
+            .aurixCrystalGlass(
+              shape = CircleShape,
+              darkTheme = darkTheme,
+              tone = if (multiSelectMode) AurixCrystalTone.TINTED else AurixCrystalTone.NEUTRAL
+            )
+            .clickable(role = Role.Button) {
+              multiSelectMode = !multiSelectMode
+              if (!multiSelectMode) selectedSongIds = emptySet()
+            }
             .testTag("library_multiselect_toggle_button")
         ) {
           Row(
-            modifier = Modifier.padding(horizontal = 12.dp),
+            modifier = Modifier.padding(horizontal = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
           ) {
@@ -630,32 +665,21 @@ fun LibraryScreen(
           LibraryCleanerEngine.scanLibrary(localSongs)
         }
         val issueCount = quickReport.missingFileTracks.size + quickReport.duplicateTracks.size
-        Surface(
-          onClick = { showLibraryCleanerSheet = true },
-          shape = CircleShape,
-          color = if (quickReport.hasIssues) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-          } else if (darkTheme) {
-            Color.White.copy(alpha = 0.08f)
-          } else {
-            Color(0xFF94A3B8).copy(alpha = 0.16f)
-          },
-          border = BorderStroke(
-            0.9.dp,
-            if (quickReport.hasIssues) {
-              MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-            } else if (darkTheme) {
-              Color.White.copy(alpha = 0.14f)
-            } else {
-              Color(0xFF64748B).copy(alpha = 0.16f)
-            }
-          ),
+        Box(
+          contentAlignment = Alignment.Center,
           modifier = Modifier
-            .height(34.dp)
+            .minimumInteractiveComponentSize()
+            .height(36.dp)
+            .aurixCrystalGlass(
+              shape = CircleShape,
+              darkTheme = darkTheme,
+              tone = if (quickReport.hasIssues) AurixCrystalTone.TINTED else AurixCrystalTone.NEUTRAL
+            )
+            .clickable(role = Role.Button) { showLibraryCleanerSheet = true }
             .testTag("library_cleaner_button")
         ) {
           Row(
-            modifier = Modifier.padding(horizontal = 12.dp),
+            modifier = Modifier.padding(horizontal = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
           ) {
@@ -677,20 +701,21 @@ fun LibraryScreen(
       }
 
       if (selectedTab == 2 && recentlyPlayed.isNotEmpty()) {
-        Surface(
-          onClick = onOpenInsights,
-          shape = CircleShape,
-          color = if (darkTheme) Color.White.copy(alpha = 0.08f) else Color(0xFF94A3B8).copy(alpha = 0.16f),
-          border = BorderStroke(
-            0.9.dp,
-            if (darkTheme) Color.White.copy(alpha = 0.14f) else Color(0xFF64748B).copy(alpha = 0.16f)
-          ),
+        Box(
+          contentAlignment = Alignment.Center,
           modifier = Modifier
-            .height(34.dp)
+            .minimumInteractiveComponentSize()
+            .height(36.dp)
+            .aurixCrystalGlass(
+              shape = CircleShape,
+              darkTheme = darkTheme,
+              tone = AurixCrystalTone.NEUTRAL
+            )
+            .clickable(role = Role.Button) { onOpenInsights() }
             .testTag("library_open_insights_button")
         ) {
           Row(
-            modifier = Modifier.padding(horizontal = 12.dp),
+            modifier = Modifier.padding(horizontal = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
           ) {
@@ -708,24 +733,16 @@ fun LibraryScreen(
 
     Spacer(modifier = Modifier.height(10.dp))
 
-    // Library Search Bar + Last 5 Recent Search History section when tapped/focused
-    val searchBorderColor = when {
-      isSearchFocused -> MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
-      darkTheme -> Color.White.copy(alpha = 0.14f)
-      else -> Color(0xFF64748B).copy(alpha = 0.18f)
-    }
-    val searchBgColor = if (darkTheme) {
-      Color(0xFF151E32).copy(alpha = 0.72f)
-    } else {
-      Color.White.copy(alpha = 0.82f)
-    }
-
-    Surface(
-      shape = RoundedCornerShape(18.dp),
-      color = searchBgColor,
-      border = BorderStroke(1.dp, searchBorderColor),
+    // Library Search Bar (Crystal Liquid Glass pill)
+    Box(
       modifier = Modifier
         .fillMaxWidth()
+        .aurixCrystalGlass(
+          shape = CircleShape,
+          darkTheme = darkTheme,
+          tone = AurixCrystalTone.NEUTRAL,
+          isFocused = isSearchFocused
+        )
         .testTag("library_search_bar_container")
     ) {
       Row(
@@ -831,16 +848,16 @@ fun LibraryScreen(
       enter = if (effectiveReducedMotion) fadeIn(snap()) else expandVertically(tween(220)) + fadeIn(tween(180)),
       exit = if (effectiveReducedMotion) fadeOut(snap()) else shrinkVertically(tween(180)) + fadeOut(tween(140))
     ) {
-      Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = if (darkTheme) Color(0xFF131B2E).copy(alpha = 0.88f) else Color.White.copy(alpha = 0.92f),
-        border = BorderStroke(
-          1.dp,
-          if (darkTheme) Color.White.copy(alpha = 0.12f) else Color(0xFF64748B).copy(alpha = 0.16f)
-        ),
+      Box(
         modifier = Modifier
           .fillMaxWidth()
           .padding(top = 6.dp)
+          .aurixCrystalGlass(
+            shape = RoundedCornerShape(22.dp),
+            darkTheme = darkTheme,
+            tone = AurixCrystalTone.NEUTRAL,
+            cornerRadiusHint = 22.dp
+          )
           .testTag("library_recent_searches_section")
       ) {
         Column(
@@ -967,11 +984,8 @@ fun LibraryScreen(
 
     Spacer(modifier = Modifier.height(10.dp))
 
-    val hazeState = LocalAurixHazeState.current
-    val glassHazeStyle = aurixGlassHazeStyle(
-      darkTheme = darkTheme,
-      backgroundColor = MaterialTheme.colorScheme.background
-    )
+    val liquidGlass = LocalAurixLiquidGlass.current
+    val opacityScale = (liquidGlass.surfaceOpacity / 0.30f).coerceIn(0.25f, 2.2f)
     val tabOptions = listOf(
       SegOption(
         label = stringResource(id = R.string.library_tab_my_songs),
@@ -1009,23 +1023,16 @@ fun LibraryScreen(
       }
     }
 
-    val trackShape = CircleShape
-    val trackBorder = if (darkTheme) Color.White.copy(alpha = 0.16f) else Color(0xFF64748B).copy(alpha = 0.18f)
-    val trackBg = if (darkTheme) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.72f)
-    val accentPrimary = MaterialTheme.colorScheme.primary
-    val accentSecondary = MaterialTheme.colorScheme.secondary
-
+    val borderScale = opacityScale.coerceIn(0.55f, 1.35f)
     Box(
       modifier = Modifier
         .fillMaxWidth()
-        .height(46.dp)
-        .clip(trackShape)
-        .then(
-          if (hazeState != null) Modifier.hazeChild(state = hazeState, style = glassHazeStyle)
-          else Modifier
+        .height(48.dp)
+        .aurixCrystalGlass(
+          shape = CircleShape,
+          darkTheme = darkTheme,
+          tone = AurixCrystalTone.NEUTRAL
         )
-        .background(trackBg)
-        .border(1.dp, trackBorder, trackShape)
     ) {
       LazyRow(
         state = tabsListState,
@@ -1037,41 +1044,47 @@ fun LibraryScreen(
         itemsIndexed(tabOptions) { idx, option ->
           val isSelected = selectedTab.coerceIn(0, tabOptions.lastIndex) == idx
           val pillBgBrush = if (isSelected) {
-            Brush.horizontalGradient(
+            Brush.verticalGradient(
               colors = if (darkTheme) {
                 listOf(
-                  accentPrimary.copy(alpha = 0.34f),
-                  accentSecondary.copy(alpha = 0.28f)
+                  Color.White.copy(alpha = (0.24f * opacityScale).coerceIn(0.12f, 0.48f)),
+                  Color.White.copy(alpha = (0.14f * opacityScale).coerceIn(0.06f, 0.34f))
                 )
               } else {
                 listOf(
-                  accentPrimary.copy(alpha = 0.20f),
-                  accentSecondary.copy(alpha = 0.16f)
+                  Color.White.copy(alpha = (0.96f * borderScale).coerceIn(0.52f, 1.0f)),
+                  Color(0xFFEEF3FF).copy(alpha = (0.86f * borderScale).coerceIn(0.42f, 0.96f))
                 )
               }
             )
           } else {
-            Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
+            Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
           }
-          val pillBorderColor = if (isSelected) {
-            if (darkTheme) Color.White.copy(alpha = 0.34f) else accentPrimary.copy(alpha = 0.42f)
+          val pillBorderBrush = if (isSelected) {
+            Brush.verticalGradient(
+              listOf(
+                Color.White.copy(alpha = ((if (darkTheme) 0.50f else 1.0f) * borderScale).coerceIn(0.24f, 1.0f)),
+                Color.White.copy(alpha = ((if (darkTheme) 0.18f else 0.48f) * borderScale).coerceIn(0.10f, 0.72f))
+              )
+            )
           } else {
-            Color.Transparent
+            Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
           }
 
           Box(
             modifier = Modifier
+              .minimumInteractiveComponentSize()
               .fillMaxHeight()
               .clip(CircleShape)
               .background(pillBgBrush)
-              .border(if (isSelected) 1.dp else 0.dp, pillBorderColor, CircleShape)
+              .border(if (isSelected) 1.dp else 0.dp, pillBorderBrush, CircleShape)
               .clickable(role = Role.Tab) {
                 if (idx != selectedTab) {
                   haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                   onTabSelected(idx)
                 }
               }
-              .padding(horizontal = 14.dp)
+              .padding(horizontal = 15.dp)
               .then(if (option.testTag != null) Modifier.testTag(option.testTag) else Modifier),
             contentAlignment = Alignment.Center
           ) {
@@ -1082,7 +1095,7 @@ fun LibraryScreen(
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
               ),
               color = if (isSelected) {
-                if (darkTheme) Color.White else accentPrimary
+                MaterialTheme.colorScheme.onSurface
               } else {
                 MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (darkTheme) 0.85f else 0.90f)
               },
@@ -2543,40 +2556,22 @@ private fun LibraryGenreFilterBar(
     ) {
       item(key = "genre_group_toggle") {
         val groupActive = groupByGenre
-        val chipShape = CircleShape
-        val bgBrush = if (groupActive) {
-          Brush.horizontalGradient(
-            listOf(
-              primaryAccent.copy(alpha = 0.28f),
-              lightAccent.copy(alpha = 0.18f)
-            )
-          )
-        } else {
-          Brush.horizontalGradient(
-            listOf(
-              if (darkTheme) Color(0xFF151221).copy(alpha = 0.86f) else Color.White.copy(alpha = 0.82f),
-              if (darkTheme) Color(0xFF100E1A).copy(alpha = 0.86f) else Color(0xFFF3F6FF).copy(alpha = 0.82f)
-            )
-          )
-        }
-        val borderColor = if (groupActive) {
-          lightAccent.copy(alpha = 0.72f)
-        } else {
-          Color.White.copy(alpha = if (darkTheme) 0.10f else 0.75f)
-        }
         val contentColor = if (groupActive) {
           if (darkTheme) Color(0xFFF4F2FB) else primaryAccent
         } else {
-          if (darkTheme) Color(0xFF8F8AA6) else MaterialTheme.colorScheme.onSurfaceVariant
+          MaterialTheme.colorScheme.onSurfaceVariant
         }
 
         Row(
           modifier = Modifier
-            .clip(chipShape)
-            .background(bgBrush)
-            .border(1.dp, borderColor, chipShape)
+            .minimumInteractiveComponentSize()
+            .aurixCrystalGlass(
+              shape = CircleShape,
+              darkTheme = darkTheme,
+              tone = if (groupActive) AurixCrystalTone.TINTED else AurixCrystalTone.NEUTRAL
+            )
             .clickable { onToggleGroupByGenre() }
-            .padding(horizontal = 11.dp, vertical = 7.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
             .testTag("library_genre_group_toggle"),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -2637,17 +2632,13 @@ private fun LibraryGenreFilterBar(
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .clip(RoundedCornerShape(14.dp))
-          .background(
-            if (darkTheme) Color(0xFF13101E).copy(alpha = 0.88f)
-            else primaryAccent.copy(alpha = 0.08f)
+          .aurixCrystalGlass(
+            shape = RoundedCornerShape(16.dp),
+            darkTheme = darkTheme,
+            tone = AurixCrystalTone.TINTED,
+            cornerRadiusHint = 16.dp
           )
-          .border(
-            1.dp,
-            primaryAccent.copy(alpha = if (darkTheme) 0.36f else 0.24f),
-            RoundedCornerShape(14.dp)
-          )
-          .padding(horizontal = 11.dp, vertical = 6.dp)
+          .padding(horizontal = 11.dp, vertical = 7.dp)
           .testTag("library_active_genre_banner"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
@@ -2669,7 +2660,7 @@ private fun LibraryGenreFilterBar(
               fontWeight = FontWeight.SemiBold,
               fontSize = 12.sp
             ),
-            color = if (darkTheme) Color(0xFFF4F2FB) else MaterialTheme.colorScheme.onSurface,
+            color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
           )
@@ -2682,11 +2673,14 @@ private fun LibraryGenreFilterBar(
           if (filteredCount > 0) {
             Row(
               modifier = Modifier
-                .clip(CircleShape)
-                .background(primaryAccent.copy(alpha = 0.22f))
-                .border(0.8.dp, lightAccent.copy(alpha = 0.55f), CircleShape)
+                .minimumInteractiveComponentSize()
+                .aurixCrystalGlass(
+                  shape = CircleShape,
+                  darkTheme = darkTheme,
+                  tone = AurixCrystalTone.TINTED
+                )
                 .clickable { onPlayFilteredGenre() }
-                .padding(horizontal = 9.dp, vertical = 4.dp)
+                .padding(horizontal = 10.dp, vertical = 5.dp)
                 .testTag("library_genre_play_all_button"),
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(3.dp)
@@ -2707,11 +2701,14 @@ private fun LibraryGenreFilterBar(
 
           Row(
             modifier = Modifier
-              .clip(CircleShape)
-              .background(Color.White.copy(alpha = if (darkTheme) 0.08f else 0.72f))
-              .border(0.8.dp, Color.White.copy(alpha = if (darkTheme) 0.14f else 0.9f), CircleShape)
+              .minimumInteractiveComponentSize()
+              .aurixCrystalGlass(
+                shape = CircleShape,
+                darkTheme = darkTheme,
+                tone = AurixCrystalTone.NEUTRAL
+              )
               .clickable { onClearGenreFilter() }
-              .padding(horizontal = 8.dp, vertical = 4.dp)
+              .padding(horizontal = 9.dp, vertical = 5.dp)
               .testTag("library_genre_clear_filter_button"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(3.dp)
@@ -2719,13 +2716,13 @@ private fun LibraryGenreFilterBar(
             Icon(
               imageVector = Icons.Rounded.Close,
               contentDescription = stringResource(id = R.string.library_genre_clear_filter),
-              tint = if (darkTheme) Color(0xFF8F8AA6) else MaterialTheme.colorScheme.onSurfaceVariant,
+              tint = MaterialTheme.colorScheme.onSurfaceVariant,
               modifier = Modifier.size(13.dp)
             )
             Text(
               text = stringResource(id = R.string.library_genre_all),
               style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-              color = if (darkTheme) Color(0xFF8F8AA6) else MaterialTheme.colorScheme.onSurfaceVariant
+              color = MaterialTheme.colorScheme.onSurfaceVariant
             )
           }
         }
@@ -2746,49 +2743,32 @@ private fun LibraryGenreFilterChip(
   onClick: () -> Unit,
   modifier: Modifier = Modifier
 ) {
-  val chipShape = CircleShape
-  val bgBrush = if (selected) {
-    Brush.horizontalGradient(
-      colors = listOf(
-        primaryAccent,
-        androidx.compose.ui.graphics.lerp(primaryAccent, lightAccent, 0.55f)
-      )
-    )
-  } else {
-    Brush.horizontalGradient(
-      colors = listOf(
-        if (darkTheme) Color(0xFF141120).copy(alpha = 0.84f) else Color.White.copy(alpha = 0.84f),
-        if (darkTheme) Color(0xFF0E0C17).copy(alpha = 0.84f) else Color(0xFFF3F6FF).copy(alpha = 0.84f)
-      )
-    )
-  }
-  val borderColor = if (selected) {
-    lightAccent.copy(alpha = 0.82f)
-  } else {
-    Color.White.copy(alpha = if (darkTheme) 0.08f else 0.78f)
-  }
+  val selectedInk = Color(0xFF0F172A)
   val textColor = if (selected) {
-    Color.White
+    selectedInk
   } else if (darkTheme) {
-    if (count > 0) Color(0xFFF4F2FB) else Color(0xFF8F8AA6)
+    if (count > 0) Color(0xFFF4F2FB) else Color(0xFF9CA3AF)
   } else {
     if (count > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
   }
 
   Row(
     modifier = modifier
-      .clip(chipShape)
-      .background(bgBrush)
-      .border(1.dp, borderColor, chipShape)
+      .minimumInteractiveComponentSize()
+      .aurixCrystalGlass(
+        shape = CircleShape,
+        darkTheme = darkTheme,
+        tone = if (selected) AurixCrystalTone.MILKY_PEARL else AurixCrystalTone.NEUTRAL
+      )
       .clickable { onClick() }
-      .padding(horizontal = 11.dp, vertical = 7.dp),
+      .padding(horizontal = 12.dp, vertical = 8.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(5.dp)
   ) {
     Icon(
       imageVector = icon,
       contentDescription = null,
-      tint = if (selected) Color.White else if (count > 0) primaryAccent else textColor.copy(alpha = 0.7f),
+      tint = if (selected) selectedInk else if (count > 0) MaterialTheme.colorScheme.onSurface else textColor.copy(alpha = 0.7f),
       modifier = Modifier.size(14.dp)
     )
     Text(
@@ -2805,8 +2785,8 @@ private fun LibraryGenreFilterChip(
         modifier = Modifier
           .clip(CircleShape)
           .background(
-            if (selected) Color.Black.copy(alpha = 0.24f)
-            else primaryAccent.copy(alpha = if (darkTheme) 0.18f else 0.12f)
+            if (selected) Color(0xFF0F172A).copy(alpha = 0.14f)
+            else Color.White.copy(alpha = if (darkTheme) 0.14f else 0.70f)
           )
           .padding(horizontal = 6.dp, vertical = 1.dp),
         contentAlignment = Alignment.Center
@@ -2817,7 +2797,7 @@ private fun LibraryGenreFilterChip(
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold
           ),
-          color = if (selected) Color.White else if (darkTheme) lightAccent else primaryAccent
+          color = if (selected) selectedInk else MaterialTheme.colorScheme.onSurfaceVariant
         )
       }
     }
@@ -2836,33 +2816,17 @@ private fun LibraryGenreCategoryHeader(
 ) {
   val primaryAccent = MaterialTheme.colorScheme.primary
   val lightAccent = androidx.compose.ui.graphics.lerp(primaryAccent, Color.White, 0.32f)
-  val headerShape = RoundedCornerShape(18.dp)
 
   Row(
     modifier = modifier
       .fillMaxWidth()
       .padding(top = 4.dp, bottom = 2.dp)
-      .clip(headerShape)
-      .background(
-        Brush.horizontalGradient(
-          colors = if (darkTheme) {
-            listOf(
-              Color(0xFF151223).copy(alpha = 0.90f),
-              Color(0xFF0E0B18).copy(alpha = 0.86f)
-            )
-          } else {
-            listOf(
-              Color.White.copy(alpha = 0.90f),
-              primaryAccent.copy(alpha = 0.08f)
-            )
-          }
-        )
-      )
-      .border(
-        width = 1.dp,
-        color = if (isFocused) lightAccent.copy(alpha = 0.55f)
-        else Color.White.copy(alpha = if (darkTheme) 0.09f else 0.78f),
-        shape = headerShape
+      .aurixCrystalGlass(
+        shape = RoundedCornerShape(20.dp),
+        darkTheme = darkTheme,
+        tone = if (isFocused) AurixCrystalTone.TINTED else AurixCrystalTone.NEUTRAL,
+        isFocused = isFocused,
+        cornerRadiusHint = 20.dp
       )
       .clickable { onFilterToggle() }
       .padding(horizontal = 12.dp, vertical = 9.dp),
@@ -2897,12 +2861,12 @@ private fun LibraryGenreCategoryHeader(
             fontWeight = FontWeight.Bold,
             fontSize = 14.sp
           ),
-          color = if (darkTheme) Color(0xFFF4F2FB) else MaterialTheme.colorScheme.onSurface
+          color = MaterialTheme.colorScheme.onSurface
         )
         Text(
           text = stringResource(id = R.string.mix_tracks_count, trackCount),
           style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-          color = if (darkTheme) Color(0xFF8F8AA6) else MaterialTheme.colorScheme.onSurfaceVariant
+          color = MaterialTheme.colorScheme.onSurfaceVariant
         )
       }
     }
@@ -2913,11 +2877,14 @@ private fun LibraryGenreCategoryHeader(
     ) {
       Box(
         modifier = Modifier
-          .clip(CircleShape)
-          .background(primaryAccent.copy(alpha = if (darkTheme) 0.22f else 0.14f))
-          .border(0.8.dp, lightAccent.copy(alpha = 0.45f), CircleShape)
+          .minimumInteractiveComponentSize()
+          .aurixCrystalGlass(
+            shape = CircleShape,
+            darkTheme = darkTheme,
+            tone = AurixCrystalTone.TINTED
+          )
           .clickable { onPlayCategory() }
-          .padding(horizontal = 10.dp, vertical = 5.dp),
+          .padding(horizontal = 11.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center
       ) {
         Row(

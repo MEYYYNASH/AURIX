@@ -40,6 +40,15 @@ class PreferencesManager(private val context: Context) {
     }
   }
 
+  fun getLyricsMatcherCacheVersion(): Int =
+    runCatching { onboardingSyncPrefs.getInt("lyrics_matcher_cache_version", 0) }.getOrDefault(0)
+
+  fun setLyricsMatcherCacheVersion(version: Int) {
+    runCatching {
+      onboardingSyncPrefs.edit().putInt("lyrics_matcher_cache_version", version).apply()
+    }
+  }
+
   companion object {
     const val DEFAULT_DYNAMIC_BG_DIM = 0.40f
     const val DEFAULT_DYNAMIC_BG_GLASS = 0.50f

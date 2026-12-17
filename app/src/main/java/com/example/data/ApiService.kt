@@ -5,8 +5,10 @@ import com.squareup.moshi.JsonClass
 import com.squareup.moshi.Moshi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONObject
 import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
 import retrofit2.http.GET
@@ -297,5 +299,36 @@ object NetworkClient {
       }
     }
     null
+  }
+
+  suspend fun fetchPlainLyricsFallback(artist: String, track: String): String? = withContext(Dispatchers.IO) {
+    val cleanArtist = artist.trim()
+    val cleanTrack = track.trim()
+    if (cleanArtist.isBlank() || cleanTrack.isBlank()) return@withContext null
+
+    val url = HttpUrl.Builder()
+      .scheme("https")
+      .host("api.lyrics.ovh")
+      .addPathSegment("v1")
+      .addPathSegment(cleanArtist)
+      .addPathSegment(cleanTrack)
+      .build()
+
+    val req = Request.Builder()
+      .url(url)
+      .header("User-Agent", "AURIX-Android")
+      .build()
+
+    runCatching {
+      fastStreamClient.newCall(req).execute().use { resp ->
+        if (!resp.isSuccessful) return@use null
+        val body = resp.body?.string().orEmpty()
+        if (body.isBlank()) return@use null
+        val raw = JSONObject(body).optString("lyrics", "").trim()
+        val normalized = raw.replace("\r\n", "\n").replace('\r', '\n').trim()
+        val lines = normalized.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        if (lines.size >= 2 || normalized.length >= 25) normalized else null
+      }
+    }.getOrNull()
   }
 }

@@ -1101,5 +1101,7 @@
     <string name="np_vinyl_cd_paused">ថាសវីនីលត្រូវបានផ្អាក ចុចដើម្បីចាក់</string>
     <string name="np_tonearm_cd_engaged">ម្ជុលចាក់នៅលើថាស ចុចដើម្បីផ្អាក</string>
     <string name="np_tonearm_cd_parked">ម្ជុលចាក់សម្រាក ចុចដើម្បីចាក់</string>
+    <string name="finding_lyrics">កំពុងស្វែងរកទំនុកច្រៀង</string>
+    <string name="lyrics_retry_search">ស្វែងរកទំនុកច្រៀង</string>
 </resources>
 
