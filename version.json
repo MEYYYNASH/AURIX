@@ -2,9 +2,9 @@
   "versionName": "2.8.2",
   "versionCode": 20802,
   "releaseDate": "2026-12-16",
-  "releaseTimestampMs": 1797421800000,
+  "releaseTimestampMs": 1797471996000,
   "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.8.2/AURIX-v2.8.2.apk",
-  "sha256": "",
+  "sha256": "a441f2d9acf7d254373501e14f8cf1592d12dfd5d5cd1750b9ee796942584423",
   "mandatory": false,
   "notes": [
     "TikTok Link Audio & Song Downloader (v2.8.2): Paste or share any TikTok link (including vt.tiktok.com / vm.tiktok.com short links, video, photo, and sound URLs) in Search > Link to automatically expand redirects, preview cover art and track info, stream audio instantly, or download original TikTok MP3 / HD audio directly into My Songs & Music/AURIX with YouTube full-track matching fallback",
