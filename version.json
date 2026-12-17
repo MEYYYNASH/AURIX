@@ -2,9 +2,9 @@
   "versionName": "2.8.4",
   "versionCode": 20804,
   "releaseDate": "2026-12-16",
-  "releaseTimestampMs": 1797488606000,
+  "releaseTimestampMs": 1797489241000,
   "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.8.4/AURIX-v2.8.4.apk",
-  "sha256": "17232a5da8f32fb23126cc25d30db1277eb16f0c3a55004c46a72e18c24a005e",
+  "sha256": "3a6e1dfe37bc1a06b1f128a22835232225746c31697454516ce307e2d134b7f0",
   "mandatory": false,
   "notes": [
     "120Hz Crystal Liquid Glass Tactile Touch Animations (v2.8.4): Added silky GPU-accelerated spring squish, organic bounce-back, luminous crystal specular touch bloom, subtle haptic ticks, and smooth animated tab pill transitions when tapping or pressing across Library, Home, Search, Settings, quick-launch tiles, song rows, and Up Next queue cards while honoring Reduced Motion and 48dp accessible touch targets",
