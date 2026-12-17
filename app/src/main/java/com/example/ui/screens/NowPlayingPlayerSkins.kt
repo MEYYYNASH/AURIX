@@ -166,6 +166,18 @@ enum class AurixPlayerSkin(
     supportsAmbientGlow = true,
     glowSupportBadge = "Edge Aura · Widget Glow",
     glowSupportDetail = "Matte obsidian typography with subtle top-edge album aura + full widget ambient glow"
+  ),
+  RADIAL(
+    id = "radial",
+    title = "Radial Arc",
+    subtitle = "Cover melt, radial tick dial & word-glow lyrics",
+    badge = "LYRIC",
+    themeMode = "dark",
+    accentHex = "#67E8F9",
+    supportsDynamicBg = true,
+    supportsAmbientGlow = true,
+    glowSupportBadge = "Dynamic BG · Ambient Glow",
+    glowSupportDetail = "Cover palette melt, scrubbable radial tick dial & word-by-word lyrics across app & widgets"
   );
 
   companion object {
@@ -2190,6 +2202,9 @@ fun PlayerSkinPickerBottomSheet(
                 .testTag("skin_card_${skin.id}")
             )
           }
+          if (rowSkins.size == 1) {
+            Spacer(modifier = Modifier.weight(1f))
+          }
         }
       }
 
@@ -2260,6 +2275,7 @@ private fun PlayerSkinPreviewCard(
               AurixPlayerSkin.CLASSIC -> Brush.verticalGradient(listOf(Color(0xFF1B2B4B), Color(0xFF0A0F1C)))
               AurixPlayerSkin.VINYL -> Brush.verticalGradient(listOf(Color(0xFF332314), Color(0xFF100E0C)))
               AurixPlayerSkin.EDITORIAL -> Brush.verticalGradient(listOf(Color(0xFF1B1D24), Color(0xFF090A0D)))
+              AurixPlayerSkin.RADIAL -> Brush.verticalGradient(listOf(Color(0xFF3C576F), Color(0xFF1B2735)))
             }
           )
           .padding(9.dp)
@@ -2421,6 +2437,65 @@ private fun PlayerSkinPreviewCard(
                     .align(Alignment.CenterHorizontally)
                     .clip(RoundedCornerShape(3.dp))
                     .background(Color.White)
+                )
+              }
+            }
+          }
+          AurixPlayerSkin.RADIAL -> {
+            Column(
+              modifier = Modifier.fillMaxSize(),
+              verticalArrangement = Arrangement.SpaceBetween
+            ) {
+              Box(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .height(30.dp)
+                  .clip(RoundedCornerShape(6.dp))
+                  .background(
+                    Brush.verticalGradient(
+                      listOf(Color(0xFF93C5FD), Color(0xFF3C576F))
+                    )
+                  )
+              )
+              Canvas(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .height(14.dp)
+              ) {
+                val ticks = 15
+                val cx = size.width * 0.5f
+                val r = size.width * 0.72f
+                val cy = r + 3.dp.toPx()
+                for (i in 0 until ticks) {
+                  val frac = i.toFloat() / (ticks - 1).toFloat()
+                  val theta = -0.45f + 0.90f * frac
+                  val dx = sin(theta)
+                  val dy = -cos(theta)
+                  val start = Offset(cx + dx * r, cy + dy * r)
+                  val end = Offset(cx + dx * (r + 5.dp.toPx()), cy + dy * (r + 5.dp.toPx()))
+                  drawLine(
+                    color = if (i <= 7) Color.White else Color.White.copy(alpha = 0.30f),
+                    start = start,
+                    end = end,
+                    strokeWidth = 1.3.dp.toPx(),
+                    cap = StrokeCap.Round
+                  )
+                }
+              }
+              Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Box(
+                  modifier = Modifier
+                    .fillMaxWidth(0.74f)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.92f))
+                )
+                Box(
+                  modifier = Modifier
+                    .fillMaxWidth(0.50f)
+                    .height(3.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF67E8F9).copy(alpha = 0.75f))
                 )
               }
             }

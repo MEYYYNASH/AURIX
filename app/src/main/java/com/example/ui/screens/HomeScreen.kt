@@ -25,6 +25,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -53,6 +54,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -72,6 +75,7 @@ import com.example.ui.glass.GlassSegmented
 import com.example.ui.glass.LocalAurixHazeState
 import com.example.ui.glass.SegOption
 import com.example.ui.glass.aurixCrystalGlass
+import com.example.ui.glass.aurixCrystalGlassButton
 import com.example.ui.glass.aurixGlassHazeStyle
 import com.example.ui.glass.aurixLiquidTouch
 import com.example.ui.theme.HeartRed
@@ -784,32 +788,17 @@ private fun TrendingMusicHeader(
     }
 
     if (!actionLabel.isNullOrBlank() && onActionClick != null) {
-      val seeAllInteraction = remember { MutableInteractionSource() }
-      val isPressed by seeAllInteraction.collectIsPressedAsState()
-      val seeAllScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.94f else 1f,
-        animationSpec = if (reducedMotion) snap() else spring(stiffness = Spring.StiffnessMediumLow),
-        label = "see_all_scale"
-      )
-
       Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp),
         modifier = Modifier
           .minimumInteractiveComponentSize()
-          .graphicsLayer {
-            scaleX = seeAllScale
-            scaleY = seeAllScale
-          }
           .heightIn(min = 36.dp)
-          .aurixCrystalGlass(
+          .aurixCrystalGlassButton(
             shape = CircleShape,
             darkTheme = darkTheme,
-            tone = AurixCrystalTone.NEUTRAL
-          )
-          .clickable(
-            interactionSource = seeAllInteraction,
-            indication = null,
+            tone = AurixCrystalTone.NEUTRAL,
+            pressedScale = 0.93f,
             onClick = onActionClick
           )
           .then(if (actionTestTag != null) Modifier.testTag(actionTestTag) else Modifier)
@@ -852,6 +841,7 @@ private fun TrendingCategoryFilterBar(
       )
       .padding(horizontal = 5.dp, vertical = 5.dp)
   ) {
+    val haptic = LocalHapticFeedback.current
     Row(
       modifier = Modifier
         .fillMaxWidth()
@@ -862,24 +852,6 @@ private fun TrendingCategoryFilterBar(
       DailyFeedCategory.entries.forEach { category ->
         val selected = category == selectedFeed
         val chipInteraction = remember { MutableInteractionSource() }
-        val isPressed by chipInteraction.collectIsPressedAsState()
-
-        val chipScale by animateFloatAsState(
-          targetValue = when {
-            isPressed -> 0.94f
-            selected -> 1.0f
-            else -> 0.98f
-          },
-          animationSpec = if (reducedMotion) {
-            snap()
-          } else {
-            spring(
-              dampingRatio = Spring.DampingRatioMediumBouncy,
-              stiffness = Spring.StiffnessMedium
-            )
-          },
-          label = "chip_scale_${category.id}"
-        )
 
         val iconScale by animateFloatAsState(
           targetValue = if (selected) 1.12f else 1f,
@@ -917,11 +889,12 @@ private fun TrendingCategoryFilterBar(
           horizontalArrangement = Arrangement.spacedBy(6.dp),
           modifier = Modifier
             .minimumInteractiveComponentSize()
-            .graphicsLayer {
-              scaleX = chipScale
-              scaleY = chipScale
-            }
             .heightIn(min = 36.dp)
+            .aurixLiquidTouch(
+              interactionSource = chipInteraction,
+              pressedScale = 0.93f,
+              glowShape = chipShape
+            )
             .aurixCrystalGlass(
               shape = chipShape,
               darkTheme = darkTheme,
@@ -929,8 +902,11 @@ private fun TrendingCategoryFilterBar(
             )
             .clickable(
               interactionSource = chipInteraction,
-              indication = null
-            ) { onSelectFeed(category) }
+              indication = LocalIndication.current
+            ) {
+              haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+              onSelectFeed(category)
+            }
             .testTag("home_feed_chip_${category.id}")
             .padding(horizontal = 13.dp, vertical = 7.dp)
         ) {

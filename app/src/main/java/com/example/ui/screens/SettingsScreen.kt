@@ -22,6 +22,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -40,12 +41,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -73,6 +79,7 @@ import com.example.playback.EqPreset
 import com.example.playback.EqualizerUiState
 import com.example.ui.glass.AurixCrystalTone
 import com.example.ui.glass.GlassSegmented
+import com.example.ui.glass.LocalAurixCrystalShimmerPhase
 import com.example.ui.glass.LocalAurixHazeState
 import com.example.ui.glass.SegOption
 import com.example.ui.glass.aurixCrystalGlass
@@ -342,6 +349,7 @@ fun SettingsScreen(
     // Live Settings Search Bar + Quick Launch Strip (v2.4.4)
     item {
       Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        var isSettingsSearchFocused by remember { mutableStateOf(false) }
         Box(
           modifier = Modifier
             .fillMaxWidth()
@@ -349,6 +357,7 @@ fun SettingsScreen(
               shape = RoundedCornerShape(20.dp),
               darkTheme = darkTheme,
               tone = AurixCrystalTone.NEUTRAL,
+              isFocused = isSettingsSearchFocused,
               cornerRadiusHint = 20.dp
             )
         ) {
@@ -395,6 +404,7 @@ fun SettingsScreen(
             },
             modifier = Modifier
               .fillMaxWidth()
+              .onFocusChanged { isSettingsSearchFocused = it.isFocused }
               .testTag("settings_search_input")
           )
         }
@@ -934,6 +944,25 @@ fun SettingsScreen(
           }
 
           // Live Optical Liquid Glass Preview Strip
+          val orbDrift = if (reducedMotion) {
+            0f
+          } else {
+            val orbTransition = rememberInfiniteTransition(label = "settings_glass_orb_drift")
+            val driftVal by orbTransition.animateFloat(
+              initialValue = -1f,
+              targetValue = 1f,
+              animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 3600, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+              ),
+              label = "settings_glass_orb_phase"
+            )
+            driftVal
+          }
+          val previewShimmerPhase = LocalAurixCrystalShimmerPhase.current.value
+          val previewHaptic = LocalHapticFeedback.current
+          val previewPillInteraction = remember { MutableInteractionSource() }
+
           Box(
             modifier = Modifier
               .fillMaxWidth()
@@ -965,6 +994,10 @@ fun SettingsScreen(
                   .size(64.dp)
                   .align(Alignment.CenterStart)
                   .padding(start = 14.dp)
+                  .graphicsLayer {
+                    translationX = orbDrift * 22.dp.toPx()
+                    translationY = orbDrift * 4.dp.toPx()
+                  }
                   .clip(CircleShape)
                   .background(Color(0xFF8B5CF6).copy(alpha = 0.85f))
               )
@@ -973,6 +1006,10 @@ fun SettingsScreen(
                   .size(56.dp)
                   .align(Alignment.CenterEnd)
                   .padding(end = 18.dp)
+                  .graphicsLayer {
+                    translationX = -orbDrift * 20.dp.toPx()
+                    translationY = -orbDrift * 5.dp.toPx()
+                  }
                   .clip(CircleShape)
                   .background(Color(0xFF22D3EE).copy(alpha = 0.85f))
               )
@@ -981,12 +1018,16 @@ fun SettingsScreen(
                   .size(44.dp)
                   .align(Alignment.TopCenter)
                   .padding(top = 6.dp)
+                  .graphicsLayer {
+                    translationX = orbDrift * 14.dp.toPx()
+                    translationY = orbDrift * 6.dp.toPx()
+                  }
                   .clip(CircleShape)
                   .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.75f))
               )
             }
 
-            // Floating Liquid Glass Pill Preview directly responding to both sliders
+            // Floating Liquid Glass Pill Preview directly responding to both sliders + living shimmer & touch
             val previewSheen = remember(darkTheme, clampedOpacity) {
               val opacityScale = (clampedOpacity / 0.30f).coerceIn(0.25f, 2.2f)
               if (darkTheme) {
@@ -1009,7 +1050,13 @@ fun SettingsScreen(
               modifier = Modifier
                 .padding(horizontal = 16.dp)
                 .fillMaxWidth()
+                .minimumInteractiveComponentSize()
                 .height(44.dp)
+                .aurixLiquidTouch(
+                  interactionSource = previewPillInteraction,
+                  pressedScale = 0.95f,
+                  glowShape = CircleShape
+                )
                 .clip(CircleShape)
                 .then(
                   if (canBlurPreview) {
@@ -1027,6 +1074,24 @@ fun SettingsScreen(
                   }
                 )
                 .background(previewSheen)
+                .drawBehind {
+                  if (!reducedMotion && size.width > 4f && size.height > 4f) {
+                    val sweepX = size.width * previewShimmerPhase
+                    val bandHalf = (size.width * 0.24f).coerceIn(32f, 160f)
+                    drawRoundRect(
+                      brush = Brush.linearGradient(
+                        colors = listOf(
+                          Color.Transparent,
+                          Color.White.copy(alpha = if (darkTheme) 0.16f else 0.26f),
+                          Color.Transparent
+                        ),
+                        start = Offset(sweepX - bandHalf, 0f),
+                        end = Offset(sweepX + bandHalf, size.height)
+                      ),
+                      cornerRadius = CornerRadius(size.height * 0.5f, size.height * 0.5f)
+                    )
+                  }
+                }
                 .border(
                   width = 1.dp,
                   brush = Brush.verticalGradient(
@@ -1037,6 +1102,12 @@ fun SettingsScreen(
                   ),
                   shape = CircleShape
                 )
+                .clickable(
+                  interactionSource = previewPillInteraction,
+                  indication = LocalIndication.current
+                ) {
+                  previewHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
                 .padding(horizontal = 14.dp),
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.SpaceBetween

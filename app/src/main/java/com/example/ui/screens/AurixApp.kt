@@ -15,8 +15,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -76,6 +81,7 @@ import com.example.data.UpdateStage
 import com.example.model.YoutubeFormatSheetState
 import com.example.recommendation.MoodCategory
 import com.example.ui.glass.AurixLiquidGlassConfig
+import com.example.ui.glass.LocalAurixCrystalShimmerPhase
 import com.example.ui.glass.LocalAurixHazeState
 import com.example.ui.glass.LocalAurixLiquidGlass
 import com.example.ui.glass.LocalAurixReducedMotion
@@ -729,13 +735,28 @@ private fun AurixMainShell(
       blurRadiusDp = effectiveGlassBlur
     )
   }
+  val crystalShimmerPhaseState: State<Float> = if (effectiveReducedMotion) {
+    remember { mutableFloatStateOf(0.32f) }
+  } else {
+    val shimmerTransition = rememberInfiniteTransition(label = "aurix_crystal_shimmer")
+    shimmerTransition.animateFloat(
+      initialValue = -0.35f,
+      targetValue = 1.35f,
+      animationSpec = infiniteRepeatable(
+        animation = tween(durationMillis = 4200, easing = LinearEasing),
+        repeatMode = RepeatMode.Restart
+      ),
+      label = "aurix_crystal_shimmer_phase"
+    )
+  }
 
   CompositionLocalProvider(
     LocalDynamicBgCustomization provides dynamicBgCustomization,
     LocalAurixHazeState provides appHazeState,
     LocalHazeStyle provides appHazeStyle,
     LocalAurixReducedMotion provides effectiveReducedMotion,
-    LocalAurixLiquidGlass provides liquidGlassConfig
+    LocalAurixLiquidGlass provides liquidGlassConfig,
+    LocalAurixCrystalShimmerPhase provides crystalShimmerPhaseState
   ) {
   Box(
     modifier = Modifier

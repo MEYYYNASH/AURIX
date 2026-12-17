@@ -140,6 +140,7 @@ data class AurixLiquidGlassConfig(
 val LocalAurixHazeState = compositionLocalOf<HazeState?> { null }
 val LocalAurixReducedMotion = compositionLocalOf { false }
 val LocalAurixLiquidGlass = compositionLocalOf { AurixLiquidGlassConfig() }
+val LocalAurixCrystalShimmerPhase = compositionLocalOf<State<Float>> { mutableFloatStateOf(0.32f) }
 
 fun aurixGlassHazeStyle(
   darkTheme: Boolean,
@@ -166,7 +167,7 @@ enum class AurixCrystalTone {
 /**
  * Default Crystal Liquid Glass ("ដំកញ្ចក់") surface modifier synchronized live with
  * Settings > System Liquid Glass & Blur (LocalAurixLiquidGlass: blurRadiusDp + surfaceOpacity)
- * and Android 12+ optical Haze backdrop blur.
+ * and Android 12+ optical Haze backdrop blur, with animated focus, tint, and prism shimmer.
  */
 @Composable
 fun Modifier.aurixCrystalGlass(
@@ -177,11 +178,31 @@ fun Modifier.aurixCrystalGlass(
   borderWidth: Dp = 1.dp,
   enableBackdropBlur: Boolean = true,
   isFocused: Boolean = false,
-  cornerRadiusHint: Dp = 24.dp
+  cornerRadiusHint: Dp = 24.dp,
+  enableShimmer: Boolean = true
 ): Modifier {
   val liquidGlass = LocalAurixLiquidGlass.current
   val hazeState = LocalAurixHazeState.current
   val reducedMotion = rememberGlassReducedMotion()
+  val shimmerPhase = LocalAurixCrystalShimmerPhase.current.value
+  val focusProgress by animateFloatAsState(
+    targetValue = if (isFocused) 1f else 0f,
+    animationSpec = if (reducedMotion) {
+      snap()
+    } else {
+      spring(dampingRatio = 0.70f, stiffness = 420f)
+    },
+    label = "aurix_crystal_focus_progress"
+  )
+  val animatedTint by animateColorAsState(
+    targetValue = tintColor,
+    animationSpec = if (reducedMotion) {
+      snap()
+    } else {
+      tween(durationMillis = 220, easing = FastOutSlowInEasing)
+    },
+    label = "aurix_crystal_tint"
+  )
   val effectiveBlurDp = if (reducedMotion) {
     liquidGlass.blurRadiusDp.coerceIn(0f, 10f)
   } else {
@@ -221,21 +242,21 @@ fun Modifier.aurixCrystalGlass(
         Brush.verticalGradient(
           listOf(
             Color.White.copy(alpha = topA),
-            lerp(Color.White, tintColor, 0.10f).copy(alpha = botA)
+            lerp(Color.White, animatedTint, 0.10f).copy(alpha = botA)
           )
         )
       }
     }
     AurixCrystalTone.TINTED -> {
       if (darkTheme) {
-        val top = lerp(Color(0xFF1A2236), tintColor, 0.46f)
-        val bot = lerp(Color(0xFF111827), tintColor, 0.34f)
+        val top = lerp(Color(0xFF1A2236), animatedTint, 0.46f)
+        val bot = lerp(Color(0xFF111827), animatedTint, 0.34f)
         val topA = ((if (supportsBlur) 0.30f else 0.44f) * opacityScale).coerceIn(0.12f, 0.76f)
         val botA = ((if (supportsBlur) 0.22f else 0.36f) * opacityScale).coerceIn(0.08f, 0.68f)
         Brush.verticalGradient(listOf(top.copy(alpha = topA), bot.copy(alpha = botA)))
       } else {
-        val top = lerp(Color.White, tintColor, 0.18f)
-        val bot = lerp(Color.White, tintColor, 0.28f)
+        val top = lerp(Color.White, animatedTint, 0.18f)
+        val bot = lerp(Color.White, animatedTint, 0.28f)
         val topA = ((if (supportsBlur) 0.56f else 0.72f) * opacityScale).coerceIn(0.24f, 0.90f)
         val botA = ((if (supportsBlur) 0.44f else 0.62f) * opacityScale).coerceIn(0.18f, 0.84f)
         Brush.verticalGradient(listOf(top.copy(alpha = topA), bot.copy(alpha = botA)))
@@ -267,16 +288,10 @@ fun Modifier.aurixCrystalGlass(
   }
 
   val borderBrush = when {
-    isFocused -> Brush.verticalGradient(
-      listOf(
-        tintColor.copy(alpha = 0.88f),
-        tintColor.copy(alpha = 0.44f)
-      )
-    )
     tone == AurixCrystalTone.TINTED -> Brush.verticalGradient(
       listOf(
-        lerp(tintColor, Color.White, if (darkTheme) 0.28f else 0.45f).copy(alpha = (0.72f * borderScale).coerceIn(0.28f, 0.95f)),
-        tintColor.copy(alpha = (0.34f * borderScale).coerceIn(0.14f, 0.68f))
+        lerp(animatedTint, Color.White, if (darkTheme) 0.28f else 0.45f).copy(alpha = (0.72f * borderScale).coerceIn(0.28f, 0.95f)),
+        animatedTint.copy(alpha = (0.34f * borderScale).coerceIn(0.14f, 0.68f))
       )
     )
     tone == AurixCrystalTone.MILKY_PEARL -> Brush.verticalGradient(
@@ -329,15 +344,63 @@ fun Modifier.aurixCrystalGlass(
         ),
         cornerRadius = cr
       )
+      if (enableShimmer && !reducedMotion) {
+        val sweepX = size.width * shimmerPhase
+        val bandHalfW = (size.width * 0.24f).coerceIn(32f, 160f)
+        val shimmerAlpha = when (tone) {
+          AurixCrystalTone.MILKY_PEARL -> if (darkTheme) 0.14f else 0.22f
+          AurixCrystalTone.TINTED -> if (darkTheme) 0.11f else 0.16f
+          AurixCrystalTone.NEUTRAL -> if (darkTheme) 0.09f else 0.18f
+        } * borderScale
+        val shimmerTint = if (tone == AurixCrystalTone.TINTED) {
+          lerp(Color.White, animatedTint, 0.24f)
+        } else {
+          Color.White
+        }
+        drawRoundRect(
+          brush = Brush.linearGradient(
+            colors = listOf(
+              Color.Transparent,
+              shimmerTint.copy(alpha = shimmerAlpha.coerceIn(0.03f, 0.26f)),
+              Color.Transparent
+            ),
+            start = Offset(sweepX - bandHalfW, 0f),
+            end = Offset(sweepX + bandHalfW, size.height)
+          ),
+          cornerRadius = cr
+        )
+      }
+      if (focusProgress > 0.01f) {
+        drawRoundRect(
+          brush = Brush.verticalGradient(
+            colors = listOf(
+              animatedTint.copy(alpha = 0.20f * focusProgress),
+              Color.Transparent,
+              animatedTint.copy(alpha = 0.09f * focusProgress)
+            )
+          ),
+          cornerRadius = cr
+        )
+        drawRoundRect(
+          brush = Brush.verticalGradient(
+            colors = listOf(
+              animatedTint.copy(alpha = 0.88f * focusProgress),
+              animatedTint.copy(alpha = 0.44f * focusProgress)
+            )
+          ),
+          cornerRadius = cr,
+          style = Stroke(width = 1.4.dp.toPx() * focusProgress)
+        )
+      }
     }
-    .border(width = if (isFocused) 1.35.dp else borderWidth, brush = borderBrush, shape = shape)
+    .border(width = borderWidth, brush = borderBrush, shape = shape)
 }
 
 /**
  * 120Hz Crystal Liquid Glass tactile touch modifier ("ពេល ប៉ះ").
  * Applies GPU-backed spring squish (`scaleX`/`scaleY`), gentle pointer hover lift,
- * and a subtle luminous crystal specular bloom clipped cleanly to [glowShape] while
- * strictly honoring Reduced Motion settings.
+ * a diagonal luminous caustic crystal sweep on press, and a subtle specular bloom clipped
+ * cleanly to [glowShape] while strictly honoring Reduced Motion settings.
  */
 @Composable
 fun Modifier.aurixLiquidTouch(
@@ -351,6 +414,18 @@ fun Modifier.aurixLiquidTouch(
   val reducedMotion = rememberGlassReducedMotion()
   val isPressed by interactionSource.collectIsPressedAsState()
   val isHovered by interactionSource.collectIsHoveredAsState()
+  val pressSweepProgress = remember { Animatable(0f) }
+  LaunchedEffect(isPressed, reducedMotion, enabled) {
+    if (!enabled || reducedMotion) {
+      pressSweepProgress.snapTo(0f)
+    } else if (isPressed) {
+      pressSweepProgress.snapTo(0f)
+      pressSweepProgress.animateTo(
+        targetValue = 1f,
+        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing)
+      )
+    }
+  }
   val targetScale = when {
     !enabled -> 1f
     isPressed -> pressedScale
@@ -389,14 +464,39 @@ fun Modifier.aurixLiquidTouch(
     }
     .drawWithContent {
       drawContent()
+      val cachedOutline = if (glowShape != null && (glowAlpha > 0.002f || (!reducedMotion && pressSweepProgress.value in 0.01f..0.99f))) {
+        glowShape.createOutline(size, layoutDirection, this)
+      } else {
+        null
+      }
       if (glowAlpha > 0.002f) {
-        if (glowShape != null) {
+        if (cachedOutline != null) {
           drawOutline(
-            outline = glowShape.createOutline(size, layoutDirection, this),
+            outline = cachedOutline,
             color = Color.White.copy(alpha = glowAlpha)
           )
         } else {
           drawRect(color = Color.White.copy(alpha = glowAlpha))
+        }
+      }
+      val sweepT = pressSweepProgress.value
+      if (!reducedMotion && sweepT > 0.01f && sweepT < 0.99f && size.width > 4f && size.height > 4f) {
+        val envelope = 1f - abs(sweepT * 2f - 1f)
+        val sweepCenter = (-size.width * 0.25f) + (size.width * 1.50f) * sweepT
+        val bandHalf = (size.width * 0.28f).coerceIn(36f, 160f)
+        val sweepBrush = Brush.linearGradient(
+          colors = listOf(
+            Color.Transparent,
+            Color.White.copy(alpha = (0.34f * envelope).coerceIn(0f, 0.36f)),
+            Color.Transparent
+          ),
+          start = Offset(sweepCenter - bandHalf, 0f),
+          end = Offset(sweepCenter + bandHalf, size.height)
+        )
+        if (cachedOutline != null) {
+          drawOutline(outline = cachedOutline, brush = sweepBrush)
+        } else {
+          drawRect(brush = sweepBrush)
         }
       }
     }
@@ -404,7 +504,7 @@ fun Modifier.aurixLiquidTouch(
 
 /**
  * Interactive Crystal Liquid Glass surface + 120Hz spring tactile press/hover animation,
- * specular highlight bloom, ripple indication, and optional crisp haptic tick.
+ * caustic touch sweep, specular highlight bloom, ripple indication, and optional crisp haptic tick.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -417,6 +517,7 @@ fun Modifier.aurixCrystalGlassButton(
   enableBackdropBlur: Boolean = true,
   isFocused: Boolean = false,
   cornerRadiusHint: Dp = 24.dp,
+  enableShimmer: Boolean = true,
   enabled: Boolean = true,
   pressedScale: Float = 0.94f,
   hoveredScale: Float = 1.02f,
@@ -445,7 +546,8 @@ fun Modifier.aurixCrystalGlassButton(
       borderWidth = borderWidth,
       enableBackdropBlur = enableBackdropBlur,
       isFocused = isFocused,
-      cornerRadiusHint = cornerRadiusHint
+      cornerRadiusHint = cornerRadiusHint,
+      enableShimmer = enableShimmer
     )
     .combinedClickable(
       interactionSource = interactionSource,

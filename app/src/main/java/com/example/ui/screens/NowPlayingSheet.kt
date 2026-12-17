@@ -432,6 +432,35 @@ fun NowPlayingSheet(
         onToggleKhmerTranslation = onToggleKhmerTranslation,
         onRetryKhmerTranslation = onRetryKhmerTranslation
       )
+    } else if (activeSkin == AurixPlayerSkin.RADIAL) {
+      RadialArcLyricsPlayerStage(
+        song = song,
+        isPlaying = isPlaying,
+        currentPositionMs = currentPositionMs,
+        durationMs = durationMs,
+        lyricsResult = lyricsResult,
+        lyricOffsetMs = lyricOffsetMs,
+        dynamicBg = dynamicBg,
+        c1 = c1,
+        c2 = c2,
+        reducedMotion = reducedMotion,
+        onPlayPause = onPlayPause,
+        onNext = onNext,
+        onPrevious = onPrevious,
+        onSeek = onSeek,
+        onFavorite = onFavorite,
+        onLineClick = onLineClick,
+        onRetryLyrics = onRetryLyrics,
+        onOpenSkinPicker = { showSkinPicker = true },
+        onOpenQueue = { showQueue = true },
+        onOpenEqualizer = { showEqualizer = true },
+        onOpenDetails = { showDetails = true },
+        onClose = onClose,
+        khmerLyricsFont = khmerLyricsFont,
+        khmerTranslationState = khmerTranslationState,
+        onToggleKhmerTranslation = onToggleKhmerTranslation,
+        onRetryKhmerTranslation = onRetryKhmerTranslation
+      )
     } else {
     // Isolated 120Hz GPU backdrop (downsampled 160px art + graphicsLayer-only drift — 0 recompositions of NowPlayingSheet)
     NowPlayingDynamicBackdrop(

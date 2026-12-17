@@ -1,12 +1,13 @@
 {
-  "versionName": "2.8.4",
-  "versionCode": 20804,
+  "versionName": "2.8.5",
+  "versionCode": 20805,
   "releaseDate": "2026-12-16",
-  "releaseTimestampMs": 1797489241000,
-  "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.8.4/AURIX-v2.8.4.apk",
-  "sha256": "3a6e1dfe37bc1a06b1f128a22835232225746c31697454516ce307e2d134b7f0",
+  "releaseTimestampMs": 1797489600000,
+  "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.8.5/AURIX-v2.8.5.apk",
+  "sha256": "17232a5da8f32fb23126cc25d30db1277eb16f0c3a55004c46a72e18c24a005e",
   "mandatory": false,
   "notes": [
+    "Radial Arc Lyrics Player Skin & Living Crystal Liquid Glass (\u178a\u17c6\u1780\u1789\u17d2\u1785\u1780\u17cb) Animations (v2.8.5): Added the Radial Arc Lyrics Now Playing skin featuring an edge-to-edge album cover palette melt, interactive scrubbable curved radial tick-mark dial with beat pulse, word-by-word glowing synced lyrics with inline Khmer subtitles, and minimal translucent edge controls; plus a shared root Crystal Liquid Glass shimmer sweep, diagonal caustic touch ripple on press, animated Settings Liquid Glass orb preview, and animated focus rims across Library, Home, Search, and Settings",
     "120Hz Crystal Liquid Glass Tactile Touch Animations (v2.8.4): Added silky GPU-accelerated spring squish, organic bounce-back, luminous crystal specular touch bloom, subtle haptic ticks, and smooth animated tab pill transitions when tapping or pressing across Library, Home, Search, Settings, quick-launch tiles, song rows, and Up Next queue cards while honoring Reduced Motion and 48dp accessible touch targets",
     "Crystal Liquid Glass (\u178a\u17c6\u1780\u1789\u17d2\u1785\u1780\u17cb) Default Design, Universal Lyrics & Up Next Queue Fix (v2.8.3): Made translucent frosted Crystal Liquid Glass the default finish across Library, Home, Search, Settings, floating cards, pills, search bars, segmented rails, Mini-Player, and dock\u2014all synced live to Settings > System Liquid Glass & Blur (0\u201340dp backdrop blur & 5\u201380% glass opacity); fixed Up Next queue swipe-to-remove bleed-through and overlapping song rows with high-contrast Crystal Liquid Glass cards; and expanded automatic lyrics matching and fallback across YouTube, TikTok links, imported Spotify/Apple Music/Deezer/SoundCloud playlists, and local tracks on every player skin",
     "TikTok Link Audio & Song Downloader (v2.8.2): Paste or share any TikTok link (including vt.tiktok.com / vm.tiktok.com short links, video, photo, and sound URLs) in Search > Link to automatically expand redirects, preview cover art and track info, stream audio instantly, or download original TikTok MP3 / HD audio directly into My Songs & Music/AURIX with YouTube full-track matching fallback",
@@ -40,5 +41,5 @@
     "Proportional Widget Lyrics & Reliable Release Verification (v2.1.6): Calibrated Home Screen Lyrics widget text sizes and launcher column widths for balanced 1:1 proportions across Small, Wide, and Large widgets (plus live preview); fixed OTA release APK SHA-256 verification against GitHub Release checksum assets",
     "Bundled Full-Unicode Khmer Fonts & Redesigned Glass Widgets (v2.1.5): Real full-Unicode Khmer & Latin .ttf fonts (Dangrek, Kantumruy Pro, Koulen, Noto Sans Khmer, Outfit, Inter) across app & widgets, fixed Khmer line-height clipping, and redesigned AURIX cosmic glass widgets"
   ],
-  "releasePageUrl": "https://github.com/MEYYYNASH/AURIX/releases/tag/v2.8.4"
+  "releasePageUrl": "https://github.com/MEYYYNASH/AURIX/releases/tag/v2.8.5"
 }

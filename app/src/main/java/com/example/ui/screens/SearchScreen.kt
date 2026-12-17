@@ -147,9 +147,11 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -880,38 +882,31 @@ private fun GlassQuickTagChip(
   val interactionSource = remember { MutableInteractionSource() }
   val isPressed by interactionSource.collectIsPressedAsState()
   val isHovered by interactionSource.collectIsHoveredAsState()
+  val haptic = LocalHapticFeedback.current
 
-  val chipScale by animateFloatAsState(
-    targetValue = when {
-      isPressed -> 0.945f
-      isHovered -> 1.03f
-      else -> 1f
-    },
-    animationSpec = if (reducedMotion) snap() else spring(
-      dampingRatio = 0.68f,
-      stiffness = Spring.StiffnessMedium
-    ),
-    label = "quick_tag_spring_scale"
-  )
   Box(
     modifier = Modifier
       .minimumInteractiveComponentSize()
       .defaultMinSize(minHeight = 40.dp)
-      .graphicsLayer {
-        scaleX = chipScale
-        scaleY = chipScale
-      }
+      .aurixLiquidTouch(
+        interactionSource = interactionSource,
+        pressedScale = 0.935f,
+        hoveredScale = 1.03f,
+        glowShape = CircleShape
+      )
       .aurixCrystalGlass(
         shape = CircleShape,
         darkTheme = darkTheme,
         tone = AurixCrystalTone.NEUTRAL,
         isFocused = isPressed || isHovered
       )
-      .hoverable(interactionSource)
       .clickable(
         interactionSource = interactionSource,
         indication = LocalIndication.current
-      ) { onClick() }
+      ) {
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        onClick()
+      }
       .padding(horizontal = 15.dp, vertical = 9.dp),
     contentAlignment = Alignment.Center
   ) {
@@ -2271,13 +2266,6 @@ fun SearchResultsArea(
             .padding(bottom = if (showResultsList) 0.dp else centerBottomPadding)
             .testTag("search_results_glass_panel")
         ) {
-          val clearInteractionSource = remember { MutableInteractionSource() }
-          val isClearPressed by clearInteractionSource.collectIsPressedAsState()
-          val clearScale by animateFloatAsState(
-            targetValue = if (isClearPressed) 0.93f else 1f,
-            animationSpec = if (isStill) snap() else spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMedium),
-            label = "clear_pill_spring"
-          )
 
           Row(
             modifier = Modifier
@@ -2341,14 +2329,17 @@ fun SearchResultsArea(
                 )
               )
 
+              val clearInteractionSource = remember { MutableInteractionSource() }
+              val hapticClear = LocalHapticFeedback.current
               Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                   .minimumInteractiveComponentSize()
-                  .graphicsLayer {
-                    scaleX = clearScale
-                    scaleY = clearScale
-                  }
+                  .aurixLiquidTouch(
+                    interactionSource = clearInteractionSource,
+                    pressedScale = 0.92f,
+                    glowShape = CircleShape
+                  )
                   .aurixCrystalGlass(
                     shape = CircleShape,
                     darkTheme = darkTheme,
@@ -2357,7 +2348,10 @@ fun SearchResultsArea(
                   .clickable(
                     interactionSource = clearInteractionSource,
                     indication = LocalIndication.current
-                  ) { onClearSearch() }
+                  ) {
+                    hapticClear.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClearSearch()
+                  }
                   .testTag("search_close_results_button")
               ) {
                 Text(

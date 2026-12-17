@@ -121,6 +121,17 @@ val AurixVideoThemePresets: List<VideoThemePreset> = listOf(
     previewAccent = Color(0xFFE5E7EB),
     supportsDynamicBg = false,
     supportsAmbientGlow = true
+  ),
+  VideoThemePreset(
+    id = "radial_arc",
+    label = "Radial Arc",
+    themeMode = AurixPlayerSkin.RADIAL.themeMode,
+    accentHex = AurixPlayerSkin.RADIAL.accentHex,
+    playerSkinId = AurixPlayerSkin.RADIAL.id,
+    previewBg = Color(0xFF1F2D3D),
+    previewAccent = Color(0xFF67E8F9),
+    supportsDynamicBg = true,
+    supportsAmbientGlow = true
   )
 )
 

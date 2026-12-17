@@ -620,6 +620,7 @@ fun GlassSegmentedBar(
           .border(0.9.dp, pillBorderBrush, CircleShape)
       )
 
+      val tabHaptic = LocalHapticFeedback.current
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(gap),
@@ -628,6 +629,7 @@ fun GlassSegmentedBar(
         options.forEachIndexed { index, (label, icon) ->
           val selected = clampedIndex == index
           val tag = testTags.getOrNull(index)
+          val tabInteraction = remember(index) { MutableInteractionSource() }
           val animatedContentColor by animateColorAsState(
             targetValue = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             animationSpec = colorSpec,
@@ -648,8 +650,19 @@ fun GlassSegmentedBar(
             modifier = Modifier
               .weight(1f)
               .defaultMinSize(minHeight = 48.dp)
+              .aurixLiquidTouch(
+                interactionSource = tabInteraction,
+                pressedScale = 0.94f,
+                glowShape = CircleShape
+              )
               .clip(CircleShape)
-              .clickable { onSelect(index) }
+              .clickable(
+                interactionSource = tabInteraction,
+                indication = LocalIndication.current
+              ) {
+                tabHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onSelect(index)
+              }
               .then(if (tag != null) Modifier.testTag(tag) else Modifier)
               .graphicsLayer {
                 scaleX = itemScale
@@ -1027,24 +1040,17 @@ fun OpenCloseGlassPill(
   modifier: Modifier = Modifier
 ) {
   val interactionSource = remember { MutableInteractionSource() }
-  val isPressed by interactionSource.collectIsPressedAsState()
-  val scale by animateFloatAsState(
-    targetValue = if (isPressed) 0.92f else 1f,
-    animationSpec = if (reducedMotion) snap() else spring(
-      dampingRatio = 0.68f,
-      stiffness = Spring.StiffnessMedium
-    ),
-    label = "open_close_pill_scale"
-  )
+  val haptic = LocalHapticFeedback.current
   val contentColor = if (!isOpen) accentColor else MaterialTheme.colorScheme.onSurfaceVariant
 
   Box(
     modifier = modifier
       .minimumInteractiveComponentSize()
-      .graphicsLayer {
-        scaleX = scale
-        scaleY = scale
-      }
+      .aurixLiquidTouch(
+        interactionSource = interactionSource,
+        pressedScale = 0.92f,
+        glowShape = CircleShape
+      )
       .aurixCrystalGlass(
         shape = CircleShape,
         darkTheme = darkTheme,
@@ -1054,7 +1060,10 @@ fun OpenCloseGlassPill(
       .clickable(
         interactionSource = interactionSource,
         indication = LocalIndication.current
-      ) { onToggle() }
+      ) {
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        onToggle()
+      }
       .testTag(testTag),
     contentAlignment = Alignment.Center
   ) {
