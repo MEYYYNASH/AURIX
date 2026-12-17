@@ -181,6 +181,18 @@ enum class AurixPlayerSkin(
     supportsAmbientGlow = true,
     glowSupportBadge = "Dynamic BG · Ambient Glow",
     glowSupportDetail = "Cover palette melt, scrubbable radial tick dial & word-by-word lyrics across app & widgets"
+  ),
+  CINEMATIC_BLUE(
+    id = "cinematic_blue",
+    title = "Cinematic Blue",
+    subtitle = "Periwinkle curve, radial ruler ticks & video lyrics",
+    badge = "K-LYRIC",
+    themeMode = "dark",
+    accentHex = "#7B95D6",
+    supportsDynamicBg = true,
+    supportsAmbientGlow = true,
+    glowSupportBadge = "Video BG · Periwinkle",
+    glowSupportDetail = "Cool steel-blue grade, curved concentric tick dial, oversized karaoke swell & custom video backdrop"
   );
 
   companion object {
@@ -2154,7 +2166,7 @@ fun PlayerSkinPickerBottomSheet(
     ) {
       Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
-          text = "6 Themes & Player Styles",
+          text = "8 Themes & Player Styles",
           style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Black)
         )
         Text(
@@ -2299,6 +2311,7 @@ private fun PlayerSkinPreviewCard(
               AurixPlayerSkin.VINYL -> Brush.verticalGradient(listOf(Color(0xFF332314), Color(0xFF100E0C)))
               AurixPlayerSkin.EDITORIAL -> Brush.verticalGradient(listOf(Color(0xFF1B1D24), Color(0xFF090A0D)))
               AurixPlayerSkin.RADIAL -> Brush.verticalGradient(listOf(Color(0xFF3C576F), Color(0xFF1B2735)))
+              AurixPlayerSkin.CINEMATIC_BLUE -> Brush.verticalGradient(listOf(Color(0xFF5673B3), Color(0xFF0A142B)))
             }
           )
           .padding(9.dp)
@@ -2520,6 +2533,75 @@ private fun PlayerSkinPreviewCard(
                     .clip(CircleShape)
                     .background(Color(0xFF67E8F9).copy(alpha = 0.75f))
                 )
+              }
+            }
+          }
+          AurixPlayerSkin.CINEMATIC_BLUE -> {
+            Box(modifier = Modifier.fillMaxSize()) {
+              Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.SpaceBetween
+              ) {
+                Box(
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .height(28.dp)
+                    .clip(RoundedCornerShape(bottomStart = 20.dp, topStart = 6.dp, topEnd = 6.dp))
+                    .background(
+                      Brush.linearGradient(
+                        listOf(Color(0xFF8FA8E8), Color(0xFF456099))
+                      )
+                    )
+                )
+                Canvas(
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .height(10.dp)
+                ) {
+                  val count = 11
+                  for (i in 0 until count) {
+                    val x = size.width * (i.toFloat() / (count - 1).toFloat())
+                    val yTop = (1f - i.toFloat() / count.toFloat()) * 4.dp.toPx()
+                    val len = if (i % 5 == 0) 6.dp.toPx() else 3.5.dp.toPx()
+                    drawLine(
+                      color = Color.White.copy(alpha = 0.85f),
+                      start = Offset(x, yTop),
+                      end = Offset(x, yTop + len),
+                      strokeWidth = 1.2.dp.toPx(),
+                      cap = StrokeCap.Round
+                    )
+                  }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                  Box(
+                    modifier = Modifier
+                      .fillMaxWidth(0.62f)
+                      .height(5.dp)
+                      .clip(CircleShape)
+                      .background(Color.White)
+                  )
+                  Box(
+                    modifier = Modifier
+                      .fillMaxWidth(0.54f)
+                      .height(5.dp)
+                      .clip(CircleShape)
+                      .background(Color.White.copy(alpha = 0.30f))
+                  )
+                }
+              }
+              Column(
+                modifier = Modifier.align(Alignment.BottomEnd),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+              ) {
+                repeat(4) {
+                  Box(
+                    modifier = Modifier
+                      .width(10.dp)
+                      .height(7.dp)
+                      .clip(CircleShape)
+                      .background(Color.White.copy(alpha = 0.25f))
+                  )
+                }
               }
             }
           }

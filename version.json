@@ -1,13 +1,16 @@
 {
-  "versionName": "2.8.6",
-  "versionCode": 20806,
-  "releaseDate": "2026-12-16",
-  "releaseTimestampMs": 1797493868000,
-  "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.8.6/AURIX-v2.8.6.apk",
-  "sha256": "f5dd13840cf11f23881a4d4d017b8721d7e8590eb339d874922ed07849c15cb9",
+  "versionName": "2.8.7",
+  "versionCode": 20807,
+  "releaseDate": "2026-12-17",
+  "releaseTimestampMs": 1797496000000,
+  "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.8.7/AURIX-v2.8.7.apk",
+  "sha256": "17232a5da8f32fb23126cc25d30db1277eb16f0c3a55004c46a72e18c24a005e",
   "mandatory": false,
   "notes": [
-    "120Hz Crystal Liquid Glass Tactile Touch Animations (v2.8.6): Added silky GPU-accelerated spring squish, organic bounce-back, luminous crystal specular touch bloom, subtle haptic ticks, and smooth animated tab pill transitions when tapping or pressing across Library, Home, Search, Settings, quick-launch tiles, song rows, and Up Next queue cards while honoring Reduced Motion and 48dp accessible touch targets",
+    "Cinematic Blue Lyric-Video Player Skin (v2.8.7): Added a new full-screen 9:16 Korean lyric-video inspired skin (Cinematic Blue / K-LYRIC) featuring cool periwinkle & steel-blue color grading, a giant curved sharp top photo/video stage with soft drop shadow melting into a blurred deep-navy lower stage, an interactive concentric radial ruler dial where every 5th tick is longer and scrolls smoothly with playback, an inner playhead arc with glowing dot and rotated tangent timestamps, Outfit karaoke lyrics with ~1.7x sung-word swell and soft-blurred next line, 4 right-edge frosted stadium control pills (Heart, Rewind, Pause, Fast-Forward), minimalist bottom-left Artist/Title footer, and a top-right frosted menu with Speed, Repeat, Volume, and Load Video Background",
+    "Seamless Full-Bleed Cover Melt & Showcase-Matched Radial Arc Lyrics Skin (v2.8.6): Eliminated the horizontal bottom cover-edge seam in Full-Bleed Immersive and Radial Arc Now Playing skins using smooth alpha-masked gradient dissolving; refined the Radial Arc Lyrics player skin to match the editorial showcase with a 60-tick curved dial + glowing playhead dot, edge-safe header spacing, hero 26sp word-glowing lyrics, right-edge vertical Favorite/Queue/EQ glass rail, and spacious bottom track metadata",
+    "Radial Arc Lyrics Player Skin & Living Crystal Liquid Glass (\u178a\u17c6\u1780\u1789\u17d2\u1785\u1780\u17cb) Animations (v2.8.5): Added the Radial Arc Lyrics Now Playing skin featuring an edge-to-edge album cover palette melt, interactive scrubbable curved radial tick-mark dial with beat pulse, word-by-word glowing synced lyrics with inline Khmer subtitles, and minimal translucent edge controls; plus a shared root Crystal Liquid Glass shimmer sweep, diagonal caustic touch ripple on press, animated Settings Liquid Glass orb preview, and animated focus rims across Library, Home, Search, and Settings",
+    "120Hz Crystal Liquid Glass Tactile Touch Animations (v2.8.4): Added silky GPU-accelerated spring squish, organic bounce-back, luminous crystal specular touch bloom, subtle haptic ticks, and smooth animated tab pill transitions when tapping or pressing across Library, Home, Search, Settings, quick-launch tiles, song rows, and Up Next queue cards while honoring Reduced Motion and 48dp accessible touch targets",
     "Crystal Liquid Glass (\u178a\u17c6\u1780\u1789\u17d2\u1785\u1780\u17cb) Default Design, Universal Lyrics & Up Next Queue Fix (v2.8.3): Made translucent frosted Crystal Liquid Glass the default finish across Library, Home, Search, Settings, floating cards, pills, search bars, segmented rails, Mini-Player, and dock\u2014all synced live to Settings > System Liquid Glass & Blur (0\u201340dp backdrop blur & 5\u201380% glass opacity); fixed Up Next queue swipe-to-remove bleed-through and overlapping song rows with high-contrast Crystal Liquid Glass cards; and expanded automatic lyrics matching and fallback across YouTube, TikTok links, imported Spotify/Apple Music/Deezer/SoundCloud playlists, and local tracks on every player skin",
     "TikTok Link Audio & Song Downloader (v2.8.2): Paste or share any TikTok link (including vt.tiktok.com / vm.tiktok.com short links, video, photo, and sound URLs) in Search > Link to automatically expand redirects, preview cover art and track info, stream audio instantly, or download original TikTok MP3 / HD audio directly into My Songs & Music/AURIX with YouTube full-track matching fallback",
     "Khmer (\u1781\u17d2\u1798\u17c2\u179a) Lyrics Translate on Every Player Skin & Spinning Vinyl Record Animation (v2.8.1): Fixed missing \u1781\u17d2\u1798\u17c2\u179a Translate button and inline Khmer lyrics subtitles across all 7 Now Playing skins (Pop Sticker, Full-Bleed Immersive, Arc Halo, Vinyl Turntable, Editorial Mono, Classic Glass, and Sideways Landscape) for both synced and plain lyrics with exact line matching; added a physics-driven Spinning Vinyl Record animation with smooth motor spin-up/coast-down inertia, playback-speed responsiveness, world-fixed studio light reflection, spinning album-art center label, and a spring-animated tonearm that tracks song progress",
@@ -40,5 +43,5 @@
     "Proportional Widget Lyrics & Reliable Release Verification (v2.1.6): Calibrated Home Screen Lyrics widget text sizes and launcher column widths for balanced 1:1 proportions across Small, Wide, and Large widgets (plus live preview); fixed OTA release APK SHA-256 verification against GitHub Release checksum assets",
     "Bundled Full-Unicode Khmer Fonts & Redesigned Glass Widgets (v2.1.5): Real full-Unicode Khmer & Latin .ttf fonts (Dangrek, Kantumruy Pro, Koulen, Noto Sans Khmer, Outfit, Inter) across app & widgets, fixed Khmer line-height clipping, and redesigned AURIX cosmic glass widgets"
   ],
-  "releasePageUrl": "https://github.com/MEYYYNASH/AURIX/releases/tag/v2.8.6"
+  "releasePageUrl": "https://github.com/MEYYYNASH/AURIX/releases/tag/v2.8.7"
 }

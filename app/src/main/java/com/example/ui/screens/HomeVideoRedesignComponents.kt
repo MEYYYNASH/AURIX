@@ -132,6 +132,17 @@ val AurixVideoThemePresets: List<VideoThemePreset> = listOf(
     previewAccent = Color(0xFF67E8F9),
     supportsDynamicBg = true,
     supportsAmbientGlow = true
+  ),
+  VideoThemePreset(
+    id = "cinematic_blue",
+    label = "Cinematic Blue",
+    themeMode = AurixPlayerSkin.CINEMATIC_BLUE.themeMode,
+    accentHex = AurixPlayerSkin.CINEMATIC_BLUE.accentHex,
+    playerSkinId = AurixPlayerSkin.CINEMATIC_BLUE.id,
+    previewBg = Color(0xFF0A142B),
+    previewAccent = Color(0xFF7B95D6),
+    supportsDynamicBg = true,
+    supportsAmbientGlow = true
   )
 )
 

@@ -1216,5 +1216,17 @@
     <string name="cd_next_track">Next track</string>
     <string name="up_next">Up Next</string>
     <string name="equalizer">Equalizer</string>
+    <string name="cd_rewind_ten">Rewind 10 seconds</string>
+    <string name="cd_fast_forward_ten">Fast-forward 10 seconds</string>
+    <string name="cd_more_menu">More player options</string>
+    <string name="cinematic_menu_speed">Speed</string>
+    <string name="cinematic_menu_repeat">Repeat</string>
+    <string name="cinematic_menu_volume">Volume</string>
+    <string name="cinematic_menu_load_video">Load video background</string>
+    <string name="cinematic_menu_clear_video">Use album cover</string>
+    <string name="cinematic_menu_skin_picker">Player styles</string>
+    <string name="cinematic_menu_minimize">Minimize player</string>
+    <string name="cinematic_repeat_on">On</string>
+    <string name="cinematic_repeat_off">Off</string>
 </resources>
 

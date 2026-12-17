@@ -1,0 +1,1711 @@
+package com.example.ui.screens
+
+import android.content.Context
+import android.media.AudioManager
+import android.net.Uri
+import android.os.Build
+import android.view.TextureView
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.FastRewind
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import coil.compose.AsyncImage
+import com.example.R
+import com.example.model.LyricLine
+import com.example.model.LyricsResult
+import com.example.model.Song
+import com.example.ui.theme.KhmerLyricsFont
+import com.example.ui.theme.rememberKhmerLyricsText
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.haze
+import dev.chrisbanes.haze.hazeChild
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
+import kotlin.math.sin
+
+private val CinematicOutfitFamily = FontFamily(
+  Font(R.font.outfit, FontWeight.Normal),
+  Font(R.font.outfit, FontWeight.Medium),
+  Font(R.font.outfit_semibold, FontWeight.SemiBold),
+  Font(R.font.outfit_bold, FontWeight.Bold),
+  Font(R.font.outfit_bold, FontWeight.ExtraBold)
+)
+
+private val CinematicPeriwinkle = Color(0xFF7B95D6)
+private val CinematicSteelBlue = Color(0xFF3E5685)
+private val CinematicDeepNavy = Color(0xFF0A142B)
+private val CinematicDeepestNavy = Color(0xFF060C1C)
+private val CinematicHeartPink = Color(0xFFFF7AA8)
+
+private val CinematicWordRegex = Regex("(\\S+\\s*|\\s+)")
+private const val PREF_CINEMATIC_VIDEO = "aurix_cinematic_blue_prefs"
+private const val KEY_VIDEO_BG_URI = "video_bg_uri"
+
+private data class ArcCircleGeometry(
+  val cx: Float,
+  val cy: Float,
+  val radius: Float,
+  val leftAngleDeg: Float,
+  val rightAngleDeg: Float
+)
+
+private fun computeCircumcircleGeometry(width: Float, height: Float): ArcCircleGeometry {
+  if (width <= 1f || height <= 1f) {
+    return ArcCircleGeometry(0f, -100f, 500f, 88f, 56f)
+  }
+  val x1 = 0f
+  val y1 = height * 0.568f
+  val x2 = width * 0.52f
+  val y2 = height * 0.506f
+  val x3 = width
+  val y3 = height * 0.386f
+
+  val d = 2f * (x1 * (y2 - y3) + x2 * (y3 - y1) + x3 * (y1 - y2))
+  if (abs(d) < 1e-2f) {
+    val fallbackCx = -width * 0.12f
+    val fallbackCy = -height * 0.65f
+    val fallbackR = hypot(x1 - fallbackCx, y1 - fallbackCy)
+    val a1 = Math.toDegrees(atan2((y1 - fallbackCy).toDouble(), (x1 - fallbackCx).toDouble())).toFloat()
+    val a3 = Math.toDegrees(atan2((y3 - fallbackCy).toDouble(), (x3 - fallbackCx).toDouble())).toFloat()
+    return ArcCircleGeometry(fallbackCx, fallbackCy, fallbackR, a1, a3)
+  }
+
+  val sq1 = x1 * x1 + y1 * y1
+  val sq2 = x2 * x2 + y2 * y2
+  val sq3 = x3 * x3 + y3 * y3
+  val cx = (sq1 * (y2 - y3) + sq2 * (y3 - y1) + sq3 * (y1 - y2)) / d
+  val cy = (sq1 * (x3 - x2) + sq2 * (x1 - x3) + sq3 * (x2 - x1)) / d
+  val radius = hypot(x1 - cx, y1 - cy)
+  val leftDeg = Math.toDegrees(atan2((y1 - cy).toDouble(), (x1 - cx).toDouble())).toFloat()
+  val rightDeg = Math.toDegrees(atan2((y3 - cy).toDouble(), (x3 - cx).toDouble())).toFloat()
+  return ArcCircleGeometry(cx, cy, radius, leftDeg, rightDeg)
+}
+
+/**
+ * 8. CINEMATIC BLUE LYRIC-VIDEO SKIN ("K-LYRIC")
+ * Cool periwinkle & steel-blue graded full-bleed stage with a giant concentric curved edge,
+ * radial scrolling ruler tick marks + inner playhead arc, oversized karaoke word swell,
+ * frosted right-edge pill stack, minimalist artist/title footer, and top-right frosted utility menu.
+ */
+@Composable
+fun CinematicBluePlayerStage(
+  song: Song,
+  isPlaying: Boolean,
+  currentPositionMs: Long,
+  positionProvider: () -> Long = { currentPositionMs },
+  durationMs: Long,
+  lyricsResult: LyricsResult?,
+  lyricOffsetMs: Long,
+  playbackSpeed: Float,
+  repeatEnabled: Boolean,
+  reducedMotion: Boolean,
+  onPlayPause: () -> Unit,
+  onNext: () -> Unit,
+  onPrevious: () -> Unit,
+  onSeek: (Long) -> Unit,
+  onFavorite: () -> Unit,
+  onToggleRepeat: () -> Unit,
+  onSetPlaybackSpeed: (Float) -> Unit,
+  onRetryLyrics: () -> Unit,
+  onOpenSkinPicker: () -> Unit,
+  onClose: () -> Unit,
+  khmerLyricsFont: KhmerLyricsFont = KhmerLyricsFont.KANTUMRUY_PRO,
+  khmerTranslationState: com.example.viewmodel.LyricsKhmerTranslationState = com.example.viewmodel.LyricsKhmerTranslationState(),
+  onToggleKhmerTranslation: () -> Unit = {}
+) {
+  val context = LocalContext.current
+  val density = LocalDensity.current
+  val haptic = LocalHapticFeedback.current
+  val prefs = remember(context) {
+    context.getSharedPreferences(PREF_CINEMATIC_VIDEO, Context.MODE_PRIVATE)
+  }
+
+  var customVideoUri by remember {
+    val saved = prefs.getString(KEY_VIDEO_BG_URI, null)?.takeIf { it.isNotBlank() }
+    mutableStateOf(saved?.let { Uri.parse(it) })
+  }
+  var showOptionsSheet by remember { mutableStateOf(false) }
+
+  val videoPickerLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.PickVisualMedia()
+  ) { pickedUri ->
+    if (pickedUri != null) {
+      runCatching {
+        context.contentResolver.takePersistableUriPermission(
+          pickedUri,
+          android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+        )
+      }
+      customVideoUri = pickedUri
+      prefs.edit().putString(KEY_VIDEO_BG_URI, pickedUri.toString()).apply()
+    }
+  }
+
+  val coolBlueColorFilter = remember {
+    // Cool steel-blue & periwinkle cinema color grade
+    val desat = ColorMatrix().apply { setToSaturation(0.72f) }
+    val coolGrade = ColorMatrix(
+      floatArrayOf(
+        0.84f, 0f, 0.08f, 0f, 6f,
+        0f, 0.92f, 0.08f, 0f, 10f,
+        0.04f, 0.10f, 1.18f, 0f, 24f,
+        0f, 0f, 0f, 1f, 0f
+      )
+    )
+    desat.timesAssign(coolGrade)
+    ColorFilter.colorMatrix(desat)
+  }
+
+  // Smooth 60fps position loop for fluid scrolling ticks & word-by-word karaoke fill
+  var livePositionMs by remember(song.id) { mutableLongStateOf(currentPositionMs) }
+  LaunchedEffect(song.id, currentPositionMs) {
+    livePositionMs = currentPositionMs
+  }
+  LaunchedEffect(isPlaying, song.id, reducedMotion) {
+    if (!isPlaying || reducedMotion) return@LaunchedEffect
+    while (true) {
+      withFrameNanos {
+        livePositionMs = positionProvider().coerceAtLeast(0L)
+      }
+    }
+  }
+
+  val safeDuration = durationMs.coerceAtLeast(1L)
+  val playbackFraction = (livePositionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
+  var isScrubbing by remember { mutableStateOf(false) }
+  var scrubFraction by remember { mutableFloatStateOf(playbackFraction) }
+  val displayedFraction = if (isScrubbing) scrubFraction else playbackFraction
+  val displayedPositionMs = if (isScrubbing) {
+    (scrubFraction * safeDuration).roundToLong()
+  } else {
+    livePositionMs
+  }
+
+  val hazeState = remember { HazeState() }
+
+  BoxWithConstraints(
+    modifier = Modifier
+      .fillMaxSize()
+      .background(CinematicDeepestNavy)
+      .pointerInput(Unit) {
+        var totalDragY = 0f
+        detectVerticalDragGestures(
+          onDragStart = { totalDragY = 0f },
+          onVerticalDrag = { _, dragAmount ->
+            totalDragY += dragAmount
+          },
+          onDragEnd = {
+            if (totalDragY > 140f) {
+              onClose()
+            }
+          }
+        )
+      }
+      .testTag("np_skin_cinematic_blue_root")
+  ) {
+    val widthPx = with(density) { maxWidth.toPx() }
+    val heightPx = with(density) { maxHeight.toPx() }
+    val arcGeo = remember(widthPx, heightPx) {
+      computeCircumcircleGeometry(widthPx, heightPx)
+    }
+
+    val topCurvedClipShape = remember(arcGeo) {
+      GenericShape { size, _ ->
+        val w = size.width
+        val rightRad = Math.toRadians(arcGeo.rightAngleDeg.toDouble())
+        val rightY = arcGeo.cy + (sin(rightRad) * arcGeo.radius).toFloat()
+        moveTo(0f, 0f)
+        lineTo(w, 0f)
+        lineTo(w, rightY)
+        arcTo(
+          rect = Rect(
+            left = arcGeo.cx - arcGeo.radius,
+            top = arcGeo.cy - arcGeo.radius,
+            right = arcGeo.cx + arcGeo.radius,
+            bottom = arcGeo.cy + arcGeo.radius
+          ),
+          startAngleDegrees = arcGeo.rightAngleDeg,
+          sweepAngleDegrees = arcGeo.leftAngleDeg - arcGeo.rightAngleDeg,
+          forceMoveTo = false
+        )
+        close()
+      }
+    }
+
+    // 1. BACKGROUND LAYER (marked as Haze source so pill buttons & menu blur the live scene)
+    Box(
+      modifier = Modifier
+        .fillMaxSize()
+        .haze(state = hazeState)
+    ) {
+      // Lower blurred darkened continuation fading into deep navy
+      CinematicBlueMediaStage(
+        artworkUrl = song.artworkUrl,
+        videoUri = customVideoUri,
+        isPlaying = isPlaying,
+        colorFilter = coolBlueColorFilter,
+        blurred = true,
+        isPrimaryVideoSurface = false,
+        modifier = Modifier.fillMaxSize()
+      )
+
+      // Dark periwinkle -> deep navy atmospheric gradient over the blurred lower half
+      Box(
+        modifier = Modifier
+          .fillMaxSize()
+          .background(
+            Brush.verticalGradient(
+              0.0f to CinematicPeriwinkle.copy(alpha = 0.24f),
+              0.42f to CinematicSteelBlue.copy(alpha = 0.56f),
+              0.68f to CinematicDeepNavy.copy(alpha = 0.86f),
+              1.0f to CinematicDeepestNavy
+            )
+          )
+      )
+
+      // Soft dark drop shadow along the underside of the giant curved edge
+      Canvas(modifier = Modifier.fillMaxSize()) {
+        val steps = 7
+        for (s in 0 until steps) {
+          val fraction = s.toFloat() / (steps - 1).toFloat()
+          val shadowOffset = (2.dp.toPx() + fraction * 22.dp.toPx())
+          val strokeW = (18.dp.toPx() * (1f - fraction * 0.45f))
+          val alpha = 0.30f * (1f - fraction) * (1f - fraction)
+          val rShadow = arcGeo.radius + shadowOffset
+          drawArc(
+            color = Color(0xFF030816).copy(alpha = alpha),
+            startAngle = arcGeo.rightAngleDeg - 2f,
+            sweepAngle = (arcGeo.leftAngleDeg - arcGeo.rightAngleDeg) + 4f,
+            useCenter = false,
+            topLeft = Offset(arcGeo.cx - rShadow, arcGeo.cy - rShadow),
+            size = androidx.compose.ui.geometry.Size(rShadow * 2f, rShadow * 2f),
+            style = Stroke(width = strokeW, cap = StrokeCap.Round)
+          )
+        }
+      }
+
+      // Sharp top photo/video clipped to the giant circle curve
+      Box(
+        modifier = Modifier
+          .fillMaxSize()
+          .clip(topCurvedClipShape)
+      ) {
+        CinematicBlueMediaStage(
+          artworkUrl = song.artworkUrl,
+          videoUri = customVideoUri,
+          isPlaying = isPlaying,
+          colorFilter = coolBlueColorFilter,
+          blurred = false,
+          isPrimaryVideoSurface = true,
+          modifier = Modifier.fillMaxSize()
+        )
+
+        // Subtle cool blue cinema wash + light top/bottom contrast vignette inside the sharp curve
+        Box(
+          modifier = Modifier
+            .fillMaxSize()
+            .background(
+              Brush.verticalGradient(
+                0.0f to Color(0xFF17274D).copy(alpha = 0.24f),
+                0.28f to CinematicPeriwinkle.copy(alpha = 0.14f),
+                0.56f to Color(0xFF112142).copy(alpha = 0.32f),
+                1.0f to Color(0xFF0E1B38).copy(alpha = 0.38f)
+              )
+            )
+        )
+      }
+
+      // 2. CURVED INNER PROGRESS ARC + ROTATED TIME + OUTER CHUNKY RADIAL TICK DIAL
+      CinematicCurvedDialLayer(
+        arcGeo = arcGeo,
+        progress = displayedFraction,
+        displayedPositionMs = displayedPositionMs,
+        durationMs = safeDuration,
+        isScrubbing = isScrubbing,
+        onScrubStart = { frac ->
+          isScrubbing = true
+          scrubFraction = frac
+        },
+        onScrubMove = { frac ->
+          scrubFraction = frac
+        },
+        onScrubCommit = { frac ->
+          isScrubbing = false
+          onSeek((frac * safeDuration).roundToLong())
+        },
+        modifier = Modifier.fillMaxSize()
+      )
+    }
+
+    // 3. TOP-RIGHT THREE-DOT MENU BUTTON (Small, minimal, clean)
+    Box(
+      modifier = Modifier
+        .align(Alignment.TopEnd)
+        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+        .padding(top = 10.dp, end = 12.dp)
+    ) {
+      IconButton(
+        onClick = {
+          haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+          showOptionsSheet = true
+        },
+        modifier = Modifier
+          .minimumInteractiveComponentSize()
+          .testTag("np_cinematic_more_button")
+      ) {
+        Icon(
+          imageVector = Icons.Rounded.MoreVert,
+          contentDescription = stringResource(id = R.string.cd_more_menu),
+          tint = Color.White.copy(alpha = 0.90f),
+          modifier = Modifier.size(22.dp)
+        )
+      }
+    }
+
+    // 4. LOWER-THIRD FOREGROUND STAGE: LEFT-ALIGNED KARAOKE LYRICS + BOTTOM-LEFT INFO + RIGHT VERTICAL PILL CONTROLS
+    val pillWidth = (maxWidth * 0.15f).coerceIn(54.dp, 68.dp)
+    val pillHeight = (maxWidth * 0.11f).coerceIn(40.dp, 50.dp)
+    val currentLyricSp = (maxWidth.value * 0.08f).coerceIn(26f, 36f).sp
+    val nextLyricSp = (maxWidth.value * 0.09f).coerceIn(29f, 40f).sp
+
+    Row(
+      modifier = Modifier
+        .align(Alignment.BottomCenter)
+        .fillMaxWidth()
+        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+        .padding(start = 22.dp, end = 16.dp, bottom = 22.dp),
+      verticalAlignment = Alignment.Bottom,
+      horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+      // Left Column: Oversized Karaoke Lyrics above Bottom-Left Artist + Title
+      Column(
+        modifier = Modifier.weight(1f),
+        verticalArrangement = Arrangement.Bottom
+      ) {
+        CinematicKaraokeLyricsBlock(
+          lyricsResult = lyricsResult,
+          positionMs = displayedPositionMs,
+          lyricOffsetMs = lyricOffsetMs,
+          currentFontSize = currentLyricSp,
+          nextFontSize = nextLyricSp,
+          reducedMotion = reducedMotion,
+          khmerTranslationState = khmerTranslationState,
+          khmerLyricsFont = khmerLyricsFont,
+          onRetryLyrics = onRetryLyrics,
+          modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(modifier = Modifier.height(26.dp))
+
+        // Bottom-Left Info: Artist at 70% opacity + Song Title in Medium weight, pure white. Nothing else.
+        Text(
+          text = song.artist,
+          style = TextStyle(
+            fontFamily = CinematicOutfitFamily,
+            fontWeight = FontWeight.Medium,
+            fontSize = 13.5.sp,
+            lineHeight = 18.sp
+          ),
+          color = Color.White.copy(alpha = 0.70f),
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+          text = song.title,
+          style = TextStyle(
+            fontFamily = CinematicOutfitFamily,
+            fontWeight = FontWeight.Medium,
+            fontSize = 20.sp,
+            lineHeight = 25.sp
+          ),
+          color = Color.White,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis
+        )
+      }
+
+      // Right Edge: Vertical Stack of 4 Frosted Stadium Pill Controls (Heart, Rewind, Pause, Fast-Forward)
+      Column(
+        verticalArrangement = Arrangement.spacedBy(11.dp),
+        horizontalAlignment = Alignment.End
+      ) {
+        val heartPulse by animateFloatAsState(
+          targetValue = if (song.isFavorite) 1.18f else 1.0f,
+          animationSpec = if (reducedMotion) snap() else spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+          ),
+          label = "cinematic_heart_pulse"
+        )
+        val heartColor by animateColorAsState(
+          targetValue = if (song.isFavorite) CinematicHeartPink else Color.White,
+          animationSpec = if (reducedMotion) snap() else tween(220),
+          label = "cinematic_heart_tint"
+        )
+
+        CinematicFrostedPillButton(
+          icon = Icons.Rounded.Favorite,
+          contentDescription = stringResource(id = R.string.cd_favorite),
+          iconTint = heartColor,
+          iconScale = heartPulse,
+          width = pillWidth,
+          height = pillHeight,
+          hazeState = hazeState,
+          reducedMotion = reducedMotion,
+          testTag = "np_cinematic_heart",
+          onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            onFavorite()
+          }
+        )
+
+        CinematicFrostedPillButton(
+          icon = Icons.Rounded.FastRewind,
+          contentDescription = stringResource(id = R.string.cd_rewind_ten),
+          iconTint = Color.White,
+          width = pillWidth,
+          height = pillHeight,
+          hazeState = hazeState,
+          reducedMotion = reducedMotion,
+          testTag = "np_cinematic_rewind",
+          onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            if (displayedPositionMs < 2500L) {
+              onPrevious()
+            } else {
+              onSeek((displayedPositionMs - 10_000L).coerceAtLeast(0L))
+            }
+          }
+        )
+
+        CinematicFrostedPillButton(
+          icon = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+          contentDescription = stringResource(id = if (isPlaying) R.string.cd_pause else R.string.cd_play),
+          iconTint = Color.White,
+          width = pillWidth,
+          height = pillHeight,
+          hazeState = hazeState,
+          reducedMotion = reducedMotion,
+          testTag = "np_cinematic_play_pause",
+          onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onPlayPause()
+          }
+        )
+
+        CinematicFrostedPillButton(
+          icon = Icons.Rounded.FastForward,
+          contentDescription = stringResource(id = R.string.cd_fast_forward_ten),
+          iconTint = Color.White,
+          width = pillWidth,
+          height = pillHeight,
+          hazeState = hazeState,
+          reducedMotion = reducedMotion,
+          testTag = "np_cinematic_forward",
+          onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            if (safeDuration - displayedPositionMs < 3000L) {
+              onNext()
+            } else {
+              onSeek((displayedPositionMs + 10_000L).coerceAtMost(safeDuration))
+            }
+          }
+        )
+      }
+    }
+
+    // 5. FROSTED GLASS OPTIONS SHEET (Speed, Repeat, Volume, Load Video Background, Skins, Minimize)
+    AnimatedVisibility(
+      visible = showOptionsSheet,
+      enter = if (reducedMotion) fadeIn(snap()) else fadeIn(tween(200)) + scaleIn(
+        initialScale = 0.94f,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMedium)
+      ),
+      exit = if (reducedMotion) fadeOut(snap()) else fadeOut(tween(160)) + scaleOut(
+        targetScale = 0.94f
+      )
+    ) {
+      CinematicFrostedOptionsOverlay(
+        context = context,
+        hazeState = hazeState,
+        playbackSpeed = playbackSpeed,
+        repeatEnabled = repeatEnabled,
+        hasCustomVideo = customVideoUri != null,
+        khmerEnabled = khmerTranslationState.enabled,
+        onSetPlaybackSpeed = onSetPlaybackSpeed,
+        onToggleRepeat = onToggleRepeat,
+        onLoadVideoBackground = {
+          videoPickerLauncher.launch(
+            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+          )
+        },
+        onClearVideoBackground = {
+          customVideoUri = null
+          prefs.edit().remove(KEY_VIDEO_BG_URI).apply()
+        },
+        onToggleKhmer = onToggleKhmerTranslation,
+        onOpenSkinPicker = {
+          showOptionsSheet = false
+          onOpenSkinPicker()
+        },
+        onMinimize = {
+          showOptionsSheet = false
+          onClose()
+        },
+        onDismiss = { showOptionsSheet = false }
+      )
+    }
+  }
+}
+
+@Composable
+private fun CinematicBlueMediaStage(
+  artworkUrl: String?,
+  videoUri: Uri?,
+  isPlaying: Boolean,
+  colorFilter: ColorFilter,
+  blurred: Boolean,
+  isPrimaryVideoSurface: Boolean,
+  modifier: Modifier = Modifier
+) {
+  val context = LocalContext.current
+
+  if (videoUri != null && isPrimaryVideoSurface) {
+    val exoPlayer = remember(context, videoUri) {
+      ExoPlayer.Builder(context).build().apply {
+        repeatMode = Player.REPEAT_MODE_ALL
+        volume = 0f
+        setMediaItem(MediaItem.fromUri(videoUri))
+        prepare()
+      }
+    }
+    LaunchedEffect(exoPlayer, isPlaying) {
+      exoPlayer.playWhenReady = isPlaying
+    }
+    DisposableEffect(exoPlayer) {
+      onDispose {
+        exoPlayer.release()
+      }
+    }
+    Box(modifier = modifier) {
+      AndroidView(
+        factory = { ctx ->
+          TextureView(ctx).apply {
+            isOpaque = false
+            exoPlayer.setVideoTextureView(this)
+          }
+        },
+        update = { tv ->
+          exoPlayer.setVideoTextureView(tv)
+        },
+        modifier = Modifier.fillMaxSize()
+      )
+      // Cool periwinkle & steel blue cinema grade over live video
+      Box(
+        modifier = Modifier
+          .fillMaxSize()
+          .background(CinematicSteelBlue.copy(alpha = 0.28f))
+      )
+    }
+  } else {
+    val imageModifier = if (blurred && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      modifier.blur(26.dp)
+    } else {
+      modifier
+    }
+    Box(
+      modifier = imageModifier.background(
+        Brush.verticalGradient(listOf(CinematicPeriwinkle, CinematicSteelBlue, CinematicDeepNavy))
+      )
+    ) {
+      if (!artworkUrl.isNullOrBlank()) {
+        AsyncImage(
+          model = artworkUrl,
+          contentDescription = null,
+          contentScale = ContentScale.Crop,
+          colorFilter = colorFilter,
+          modifier = Modifier.fillMaxSize()
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun CinematicCurvedDialLayer(
+  arcGeo: ArcCircleGeometry,
+  progress: Float,
+  displayedPositionMs: Long,
+  durationMs: Long,
+  isScrubbing: Boolean,
+  onScrubStart: (Float) -> Unit,
+  onScrubMove: (Float) -> Unit,
+  onScrubCommit: (Float) -> Unit,
+  modifier: Modifier = Modifier
+) {
+  val haptic = LocalHapticFeedback.current
+  val density = LocalDensity.current
+  val textMeasurer = rememberTextMeasurer()
+  var lastHapticStep by remember { mutableIntStateOf(-1) }
+  var dragFrac by remember { mutableFloatStateOf(progress.coerceIn(0f, 1f)) }
+
+  val timeCurrentText = remember(displayedPositionMs) { formatCinematicTime(displayedPositionMs) }
+  val timeTotalText = remember(durationMs) { formatCinematicTime(durationMs) }
+
+  val currentTimeStyle = remember {
+    TextStyle(
+      fontFamily = CinematicOutfitFamily,
+      fontWeight = FontWeight.Bold,
+      fontSize = 12.5.sp,
+      color = Color.White
+    )
+  }
+  val totalTimeStyle = remember {
+    TextStyle(
+      fontFamily = CinematicOutfitFamily,
+      fontWeight = FontWeight.Medium,
+      fontSize = 11.sp,
+      color = Color.White.copy(alpha = 0.72f)
+    )
+  }
+
+  val dialTouchHalfBandPx = with(density) { 64.dp.toPx() }
+
+  Box(
+    modifier = modifier.pointerInput(arcGeo, isScrubbing) {
+      detectHorizontalDragGestures(
+        onDragStart = { startOffset ->
+          val distFromArc = hypot(startOffset.x - arcGeo.cx, startOffset.y - arcGeo.cy)
+          if (abs(distFromArc - arcGeo.radius) <= dialTouchHalfBandPx) {
+            dragFrac = progress.coerceIn(0f, 1f)
+            lastHapticStep = (dragFrac * 40f).roundToInt()
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onScrubStart(dragFrac)
+          }
+        },
+        onHorizontalDrag = { change, dragAmount ->
+          if (!isScrubbing) return@detectHorizontalDragGestures
+          change.consume()
+          // Pulling the ruler ticks left advances forward through the track; dragging on arc seeks cleanly
+          val deltaFrac = -dragAmount / (size.width * 1.15f).coerceAtLeast(1f)
+          val next = (dragFrac + deltaFrac).coerceIn(0f, 1f)
+          dragFrac = next
+          val step = (next * 40f).roundToInt()
+          if (step != lastHapticStep) {
+            lastHapticStep = step
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+          }
+          onScrubMove(next)
+        },
+        onDragEnd = {
+          if (isScrubbing) {
+            onScrubCommit(dragFrac)
+          }
+        },
+        onDragCancel = {
+          if (isScrubbing) {
+            onScrubCommit(dragFrac)
+          }
+        }
+      )
+    }.pointerInput(arcGeo) {
+      detectTapGestures { tapOffset ->
+        val distFromArc = hypot(tapOffset.x - arcGeo.cx, tapOffset.y - arcGeo.cy)
+        if (abs(distFromArc - arcGeo.radius) <= dialTouchHalfBandPx) {
+          val tapDeg = Math.toDegrees(
+            atan2((tapOffset.y - arcGeo.cy).toDouble(), (tapOffset.x - arcGeo.cx).toDouble())
+          ).toFloat()
+          val startDeg = arcGeo.leftAngleDeg - 1.8f
+          val endDeg = arcGeo.rightAngleDeg + 2.4f
+          val frac = ((tapDeg - startDeg) / (endDeg - startDeg)).coerceIn(0f, 1f)
+          haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+          onScrubStart(frac)
+          onScrubCommit(frac)
+        }
+      }
+    }.testTag("np_cinematic_arc_dial")
+  ) {
+    Canvas(modifier = Modifier.fillMaxSize()) {
+      if (size.width <= 4f || size.height <= 4f) return@Canvas
+
+      // 1. Thin inner progress arc just inside the curved edge
+      val innerProgressRadius = (arcGeo.radius - 26.dp.toPx()).coerceAtLeast(40f)
+      val arcStartDeg = arcGeo.leftAngleDeg - 2.2f
+      val arcEndDeg = arcGeo.rightAngleDeg + 3.0f
+      val totalSweepDeg = arcEndDeg - arcStartDeg // negative: rises up-right
+      val clampedProgress = progress.coerceIn(0f, 1f)
+      val playheadDeg = arcStartDeg + totalSweepDeg * clampedProgress
+      val playheadRad = Math.toRadians(playheadDeg.toDouble())
+
+      // Dim remaining arc
+      drawArc(
+        color = Color.White.copy(alpha = 0.28f),
+        startAngle = arcStartDeg,
+        sweepAngle = totalSweepDeg,
+        useCenter = false,
+        topLeft = Offset(arcGeo.cx - innerProgressRadius, arcGeo.cy - innerProgressRadius),
+        size = androidx.compose.ui.geometry.Size(innerProgressRadius * 2f, innerProgressRadius * 2f),
+        style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
+      )
+
+      // Bright white played arc
+      drawArc(
+        color = Color.White,
+        startAngle = arcStartDeg,
+        sweepAngle = totalSweepDeg * clampedProgress,
+        useCenter = false,
+        topLeft = Offset(arcGeo.cx - innerProgressRadius, arcGeo.cy - innerProgressRadius),
+        size = androidx.compose.ui.geometry.Size(innerProgressRadius * 2f, innerProgressRadius * 2f),
+        style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
+      )
+
+      // Small glowing dot at playhead
+      val dotCenter = Offset(
+        arcGeo.cx + (cos(playheadRad) * innerProgressRadius).toFloat(),
+        arcGeo.cy + (sin(playheadRad) * innerProgressRadius).toFloat()
+      )
+      drawCircle(
+        color = Color(0xFFDCE7FF).copy(alpha = if (isScrubbing) 0.72f else 0.45f),
+        radius = if (isScrubbing) 10.dp.toPx() else 7.5.dp.toPx(),
+        center = dotCenter
+      )
+      drawCircle(
+        color = Color.White,
+        radius = if (isScrubbing) 4.4.dp.toPx() else 3.4.dp.toPx(),
+        center = dotCenter
+      )
+
+      // 2. Rotated playhead time riding along the arc + total time at arc end
+      val labelRadius = innerProgressRadius + 13.dp.toPx()
+      val clampedLabelDeg = playheadDeg.coerceIn(arcEndDeg + 4.8f, arcStartDeg - 2.6f)
+      val clampedLabelRad = Math.toRadians(clampedLabelDeg.toDouble())
+      val curMeasure = textMeasurer.measure(timeCurrentText, style = currentTimeStyle)
+      val labelPivot = Offset(
+        arcGeo.cx + (cos(clampedLabelRad) * labelRadius).toFloat(),
+        arcGeo.cy + (sin(clampedLabelRad) * labelRadius).toFloat()
+      )
+      withTransform({
+        rotate(degrees = clampedLabelDeg - 90f, pivot = labelPivot)
+      }) {
+        drawText(
+          textLayoutResult = curMeasure,
+          topLeft = Offset(
+            labelPivot.x - curMeasure.size.width * 0.5f,
+            labelPivot.y - curMeasure.size.height * 0.5f
+          )
+        )
+      }
+
+      if (abs(clampedLabelDeg - arcEndDeg) > 4.2f) {
+        val endRad = Math.toRadians((arcEndDeg + 0.6f).toDouble())
+        val totalMeasure = textMeasurer.measure(timeTotalText, style = totalTimeStyle)
+        val endPivot = Offset(
+          arcGeo.cx + (cos(endRad) * labelRadius).toFloat(),
+          arcGeo.cy + (sin(endRad) * labelRadius).toFloat()
+        )
+        withTransform({
+          rotate(degrees = (arcEndDeg + 0.6f) - 90f, pivot = endPivot)
+        }) {
+          drawText(
+            textLayoutResult = totalMeasure,
+            topLeft = Offset(
+              endPivot.x - totalMeasure.size.width * 0.72f,
+              endPivot.y - totalMeasure.size.height * 0.5f
+            )
+          )
+        }
+      }
+
+      // 3. Larger concentric radial ruler tick marks below the curved edge (rising toward the right)
+      val tickStartRadius = arcGeo.radius + 14.dp.toPx()
+      val shortTickLen = 17.dp.toPx()
+      val fifthTickLen = 28.dp.toPx()
+      val tickStrokePx = 2.5.dp.toPx()
+
+      val totalVirtualTicks = 135
+      val visibleTickSpan = 23f
+      val arcLeftRad = Math.toRadians(arcGeo.leftAngleDeg.toDouble()).toFloat()
+      val arcRightRad = Math.toRadians(arcGeo.rightAngleDeg.toDouble()).toFloat()
+      val midAngleRad = (arcLeftRad + arcRightRad) * 0.5f
+      val tickAngleStep = ((arcLeftRad - arcRightRad) / visibleTickSpan).coerceAtLeast(0.012f)
+      val scrollTickIndex = clampedProgress * (totalVirtualTicks - 1)
+
+      val minDrawAngle = arcRightRad - 0.08f
+      val maxDrawAngle = arcLeftRad + 0.08f
+
+      for (i in 0 until totalVirtualTicks) {
+        val angleRad = midAngleRad - (i - scrollTickIndex) * tickAngleStep
+        if (angleRad < minDrawAngle || angleRad > maxDrawAngle) continue
+
+        val isFifth = i % 5 == 0
+        val tickLen = if (isFifth) fifthTickLen else shortTickLen
+        val cosA = cos(angleRad)
+        val sinA = sin(angleRad)
+
+        val distFromCenter = abs(angleRad - midAngleRad) / ((arcLeftRad - arcRightRad) * 0.55f).coerceAtLeast(0.1f)
+        val edgeFade = (1f - distFromCenter * 0.25f).coerceIn(0.45f, 1f)
+        val baseAlpha = if (isFifth) 0.94f else 0.74f
+
+        val startPt = Offset(
+          arcGeo.cx + cosA * tickStartRadius,
+          arcGeo.cy + sinA * tickStartRadius
+        )
+        val endPt = Offset(
+          arcGeo.cx + cosA * (tickStartRadius + tickLen),
+          arcGeo.cy + sinA * (tickStartRadius + tickLen)
+        )
+
+        drawLine(
+          color = Color.White.copy(alpha = (baseAlpha * edgeFade).coerceIn(0.28f, 0.96f)),
+          start = startPt,
+          end = endPt,
+          strokeWidth = tickStrokePx,
+          cap = StrokeCap.Round
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun CinematicKaraokeLyricsBlock(
+  lyricsResult: LyricsResult?,
+  positionMs: Long,
+  lyricOffsetMs: Long,
+  currentFontSize: TextUnit,
+  nextFontSize: TextUnit,
+  reducedMotion: Boolean,
+  khmerTranslationState: com.example.viewmodel.LyricsKhmerTranslationState,
+  khmerLyricsFont: KhmerLyricsFont,
+  onRetryLyrics: () -> Unit,
+  modifier: Modifier = Modifier
+) {
+  val syncedLines: List<LyricLine> = lyricsResult?.synced.orEmpty()
+  val plainLines = remember(lyricsResult?.plain) {
+    lyricsResult?.plain
+      .orEmpty()
+      .lines()
+      .map { it.trim() }
+      .filter { it.isNotEmpty() && !it.startsWith("No lyrics found", ignoreCase = true) }
+  }
+
+  val effectivePos = (positionMs + lyricOffsetMs).coerceAtLeast(0L)
+  val activeIndex = remember(syncedLines, effectivePos) {
+    if (syncedLines.isEmpty()) -1
+    else syncedLines.indexOfLast { it.timestampMs <= effectivePos + 140L }.coerceAtLeast(0)
+  }
+
+  if (lyricsResult == null) {
+    Row(
+      modifier = modifier,
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+      CircularProgressIndicator(
+        modifier = Modifier.size(18.dp),
+        strokeWidth = 2.dp,
+        color = Color.White.copy(alpha = 0.8f)
+      )
+      Text(
+        text = stringResource(id = R.string.finding_lyrics),
+        style = TextStyle(
+          fontFamily = CinematicOutfitFamily,
+          fontWeight = FontWeight.SemiBold,
+          fontSize = 18.sp
+        ),
+        color = Color.White.copy(alpha = 0.72f)
+      )
+    }
+    return
+  }
+
+  if (syncedLines.isEmpty() && plainLines.isEmpty()) {
+    Row(
+      modifier = modifier
+        .clip(RoundedCornerShape(50))
+        .clickable(onClick = onRetryLyrics)
+        .padding(vertical = 8.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+      Icon(
+        imageVector = Icons.Rounded.Refresh,
+        contentDescription = stringResource(id = R.string.lyrics_retry_search),
+        tint = Color.White.copy(alpha = 0.72f),
+        modifier = Modifier.size(18.dp)
+      )
+      Text(
+        text = stringResource(id = R.string.lyrics_retry_search),
+        style = TextStyle(
+          fontFamily = CinematicOutfitFamily,
+          fontWeight = FontWeight.SemiBold,
+          fontSize = 18.sp
+        ),
+        color = Color.White.copy(alpha = 0.72f)
+      )
+    }
+    return
+  }
+
+  if (syncedLines.isEmpty()) {
+    val line1 = plainLines.getOrNull(0).orEmpty()
+    val line2 = plainLines.getOrNull(1).orEmpty()
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+      Text(
+        text = line1,
+        style = TextStyle(
+          fontFamily = CinematicOutfitFamily,
+          fontWeight = FontWeight.ExtraBold,
+          fontSize = currentFontSize,
+          lineHeight = currentFontSize * 1.15f,
+          letterSpacing = (-0.8).sp
+        ),
+        color = Color.White,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis
+      )
+      if (line2.isNotEmpty()) {
+        val nextMod = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+          Modifier.blur(1.5.dp)
+        } else {
+          Modifier
+        }
+        Text(
+          text = line2,
+          style = TextStyle(
+            fontFamily = CinematicOutfitFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = nextFontSize,
+            lineHeight = nextFontSize * 1.12f,
+            letterSpacing = (-0.8).sp
+          ),
+          color = Color.White.copy(alpha = 0.30f),
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis,
+          modifier = nextMod
+        )
+      }
+    }
+    return
+  }
+
+  AnimatedContent(
+    targetState = activeIndex,
+    transitionSpec = {
+      if (reducedMotion) {
+        fadeIn(snap()) togetherWith fadeOut(snap())
+      } else {
+        (slideInVertically(tween(340, easing = FastOutSlowInEasing)) { it / 3 } +
+          fadeIn(tween(320))) togetherWith
+          (slideOutVertically(tween(240, easing = FastOutSlowInEasing)) { -it / 3 } +
+            fadeOut(tween(220)))
+      }
+    },
+    label = "cinematic_lyric_line_transition",
+    modifier = modifier
+  ) { idx ->
+    val currentLine = syncedLines.getOrNull(idx) ?: return@AnimatedContent
+    val nextLine = syncedLines.getOrNull(idx + 1)
+    val nextTs = nextLine?.timestampMs ?: (currentLine.timestampMs + 3400L)
+    val lineDuration = (nextTs - currentLine.timestampMs).coerceIn(650L, 9000L)
+    val lineProgress = if (effectivePos < currentLine.timestampMs) {
+      0f
+    } else {
+      ((effectivePos - currentLine.timestampMs).toFloat() / lineDuration.toFloat()).coerceIn(0f, 1f)
+    }
+
+    val karaokeAnnotated = remember(currentLine.text, lineProgress, currentFontSize, reducedMotion) {
+      buildCinematicKaraokeAnnotatedString(
+        text = currentLine.text,
+        progress = lineProgress,
+        baseFontSize = currentFontSize,
+        reducedMotion = reducedMotion
+      )
+    }
+
+    val khmerSub = remember(idx, currentLine.text, khmerTranslationState) {
+      if (!khmerTranslationState.enabled) null
+      else {
+        khmerTranslationState.translationsByLineIndex[idx]?.takeIf { it.isNotBlank() }
+          ?: khmerTranslationState.translationsByOriginalLine[currentLine.text.trim()]?.takeIf { it.isNotBlank() }
+      }
+    }
+
+    Column(
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+      modifier = Modifier.fillMaxWidth()
+    ) {
+      Text(
+        text = karaokeAnnotated,
+        style = TextStyle(
+          fontFamily = CinematicOutfitFamily,
+          fontWeight = FontWeight.ExtraBold,
+          fontSize = currentFontSize,
+          lineHeight = currentFontSize * 1.24f,
+          letterSpacing = (-0.8).sp
+        ),
+        color = Color.White,
+        maxLines = 3,
+        overflow = TextOverflow.Ellipsis
+      )
+
+      if (!khmerSub.isNullOrBlank()) {
+        val khmerText = rememberKhmerLyricsText(
+          text = khmerSub,
+          khmerLyricsFont = khmerLyricsFont,
+          baseFontSize = 15.sp,
+          isBold = false
+        )
+        Text(
+          text = khmerText,
+          style = TextStyle(
+            fontSize = 15.sp,
+            lineHeight = 22.sp
+          ),
+          color = Color.White.copy(alpha = 0.72f),
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis
+        )
+      }
+
+      if (nextLine != null && nextLine.text.isNotBlank()) {
+        val nextModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+          Modifier.blur(1.5.dp)
+        } else {
+          Modifier
+        }
+        Text(
+          text = nextLine.text,
+          style = TextStyle(
+            fontFamily = CinematicOutfitFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = nextFontSize,
+            lineHeight = nextFontSize * 1.12f,
+            letterSpacing = (-0.8).sp
+          ),
+          color = Color.White.copy(alpha = 0.30f),
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis,
+          modifier = nextModifier
+        )
+      }
+    }
+  }
+}
+
+private fun buildCinematicKaraokeAnnotatedString(
+  text: String,
+  progress: Float,
+  baseFontSize: TextUnit,
+  reducedMotion: Boolean
+) = buildAnnotatedString {
+  if (text.isBlank()) return@buildAnnotatedString
+  if (reducedMotion) {
+    append(text)
+    return@buildAnnotatedString
+  }
+
+  val tokens = if (text.any { it.isWhitespace() }) {
+    CinematicWordRegex.findAll(text).map { it.value }.toList()
+  } else {
+    text.chunked(2)
+  }
+
+  val totalLen = text.length.coerceAtLeast(1).toFloat()
+  var cursor = 0
+
+  for (token in tokens) {
+    val startFrac = cursor / totalLen
+    val endFrac = ((cursor + token.length) / totalLen).coerceAtLeast(startFrac + 0.01f)
+    cursor += token.length
+
+    val isWhitespaceOnly = token.isBlank()
+    when {
+      isWhitespaceOnly -> append(token)
+      progress >= endFrac -> {
+        withStyle(
+          SpanStyle(
+            color = Color.White,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = baseFontSize,
+            letterSpacing = (-0.8).sp
+          )
+        ) {
+          append(token)
+        }
+      }
+      progress <= startFrac -> {
+        withStyle(
+          SpanStyle(
+            color = Color.White.copy(alpha = 0.42f),
+            fontWeight = FontWeight.Bold,
+            fontSize = baseFontSize,
+            letterSpacing = (-0.8).sp
+          )
+        ) {
+          append(token)
+        }
+      }
+      else -> {
+        val localT = ((progress - startFrac) / (endFrac - startFrac)).coerceIn(0f, 1f)
+        // Smooth bell swell peaking around 1.7x size during active word singing
+        val swell = sin(localT * PI).toFloat().coerceIn(0f, 1f)
+        val wordScale = 1f + 0.68f * swell
+        val wordColor = lerp(Color.White.copy(alpha = 0.48f), Color.White, (localT * 1.4f).coerceIn(0f, 1f))
+        withStyle(
+          SpanStyle(
+            color = wordColor,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = baseFontSize * wordScale,
+            letterSpacing = (-0.8f - 0.8f * swell).sp,
+            shadow = Shadow(
+              color = Color(0xFFDCE7FF).copy(alpha = 0.48f * swell),
+              offset = Offset.Zero,
+              blurRadius = 20f * swell
+            )
+          )
+        ) {
+          append(token)
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun CinematicFrostedPillButton(
+  icon: ImageVector,
+  contentDescription: String,
+  iconTint: Color,
+  iconScale: Float = 1f,
+  width: Dp,
+  height: Dp,
+  hazeState: HazeState,
+  reducedMotion: Boolean,
+  testTag: String,
+  onClick: () -> Unit
+) {
+  val interactionSource = remember { MutableInteractionSource() }
+  val isPressed by interactionSource.collectIsPressedAsState()
+  val pressScale by animateFloatAsState(
+    targetValue = if (isPressed) 0.88f else 1f,
+    animationSpec = if (reducedMotion) snap() else spring(
+      dampingRatio = 0.66f,
+      stiffness = Spring.StiffnessMedium
+    ),
+    label = "cinematic_pill_press"
+  )
+
+  val frostStyle = remember {
+    HazeStyle(
+      backgroundColor = Color.White.copy(alpha = 0.17f),
+      tint = HazeTint(Color.White.copy(alpha = 0.17f)),
+      blurRadius = 18.dp
+    )
+  }
+
+  Box(
+    contentAlignment = Alignment.Center,
+    modifier = Modifier
+      .minimumInteractiveComponentSize()
+      .graphicsLayer {
+        scaleX = pressScale
+        scaleY = pressScale
+      }
+      .size(width = width, height = height)
+      .clip(CircleShape)
+      .hazeChild(state = hazeState, style = frostStyle)
+      .background(Color.White.copy(alpha = 0.17f))
+      .clickable(
+        interactionSource = interactionSource,
+        indication = null,
+        onClick = onClick
+      )
+      .testTag(testTag)
+  ) {
+    Icon(
+      imageVector = icon,
+      contentDescription = contentDescription,
+      tint = iconTint,
+      modifier = Modifier
+        .size(21.dp)
+        .graphicsLayer {
+          scaleX = iconScale
+          scaleY = iconScale
+        }
+    )
+  }
+}
+
+@Composable
+private fun CinematicFrostedOptionsOverlay(
+  context: Context,
+  hazeState: HazeState,
+  playbackSpeed: Float,
+  repeatEnabled: Boolean,
+  hasCustomVideo: Boolean,
+  khmerEnabled: Boolean,
+  onSetPlaybackSpeed: (Float) -> Unit,
+  onToggleRepeat: () -> Unit,
+  onLoadVideoBackground: () -> Unit,
+  onClearVideoBackground: () -> Unit,
+  onToggleKhmer: () -> Unit,
+  onOpenSkinPicker: () -> Unit,
+  onMinimize: () -> Unit,
+  onDismiss: () -> Unit
+) {
+  val audioManager = remember(context) {
+    context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+  }
+  val maxVolume = remember(audioManager) {
+    (audioManager?.getStreamMaxVolume(AudioManager.STREAM_MUSIC) ?: 15).coerceAtLeast(1)
+  }
+  var volumeFrac by remember(audioManager) {
+    val cur = audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: (maxVolume / 2)
+    mutableFloatStateOf((cur.toFloat() / maxVolume.toFloat()).coerceIn(0f, 1f))
+  }
+
+  val sheetHazeStyle = remember {
+    HazeStyle(
+      backgroundColor = Color(0xFF101C3B).copy(alpha = 0.72f),
+      tint = HazeTint(Color(0xFF182A54).copy(alpha = 0.45f)),
+      blurRadius = 26.dp
+    )
+  }
+
+  Box(
+    modifier = Modifier
+      .fillMaxSize()
+      .background(Color(0xFF050A17).copy(alpha = 0.36f))
+      .clickable(
+        interactionSource = remember { MutableInteractionSource() },
+        indication = null,
+        onClick = onDismiss
+      )
+      .testTag("np_cinematic_options_scrim")
+  ) {
+    Column(
+      modifier = Modifier
+        .align(Alignment.TopEnd)
+        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+        .padding(top = 56.dp, end = 16.dp, start = 20.dp)
+        .width(292.dp)
+        .clip(RoundedCornerShape(26.dp))
+        .hazeChild(state = hazeState, style = sheetHazeStyle)
+        .background(Color(0xFF101D3D).copy(alpha = 0.74f))
+        .clickable(
+          interactionSource = remember { MutableInteractionSource() },
+          indication = null,
+          onClick = {}
+        )
+        .padding(18.dp),
+      verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+      // Speed selector
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.Speed,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.85f),
+            modifier = Modifier.size(18.dp)
+          )
+          Text(
+            text = stringResource(id = R.string.cinematic_menu_speed),
+            style = TextStyle(
+              fontFamily = CinematicOutfitFamily,
+              fontWeight = FontWeight.SemiBold,
+              fontSize = 14.sp
+            ),
+            color = Color.White
+          )
+        }
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+          listOf(0.75f, 1.0f, 1.25f, 1.5f).forEach { spd ->
+            val selected = abs(playbackSpeed - spd) < 0.04f
+            Box(
+              contentAlignment = Alignment.Center,
+              modifier = Modifier
+                .weight(1f)
+                .minimumInteractiveComponentSize()
+                .height(36.dp)
+                .clip(CircleShape)
+                .background(
+                  if (selected) Color.White else Color.White.copy(alpha = 0.14f)
+                )
+                .clickable { onSetPlaybackSpeed(spd) }
+            ) {
+              Text(
+                text = "${if (spd == 1.0f) "1" else spd}×",
+                style = TextStyle(
+                  fontFamily = CinematicOutfitFamily,
+                  fontWeight = FontWeight.Bold,
+                  fontSize = 12.sp
+                ),
+                color = if (selected) CinematicDeepestNavy else Color.White
+              )
+            }
+          }
+        }
+      }
+
+      // Volume slider
+      Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.VolumeUp,
+              contentDescription = null,
+              tint = Color.White.copy(alpha = 0.85f),
+              modifier = Modifier.size(18.dp)
+            )
+            Text(
+              text = stringResource(id = R.string.cinematic_menu_volume),
+              style = TextStyle(
+                fontFamily = CinematicOutfitFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp
+              ),
+              color = Color.White
+            )
+          }
+          Text(
+            text = "${(volumeFrac * 100f).roundToInt()}%",
+            style = TextStyle(
+              fontFamily = CinematicOutfitFamily,
+              fontWeight = FontWeight.Medium,
+              fontSize = 12.sp
+            ),
+            color = Color.White.copy(alpha = 0.70f)
+          )
+        }
+        Slider(
+          value = volumeFrac,
+          onValueChange = { next ->
+            volumeFrac = next
+            val targetVol = (next * maxVolume).roundToInt().coerceIn(0, maxVolume)
+            audioManager?.setStreamVolume(AudioManager.STREAM_MUSIC, targetVol, 0)
+          },
+          colors = SliderDefaults.colors(
+            thumbColor = Color.White,
+            activeTrackColor = Color.White,
+            inactiveTrackColor = Color.White.copy(alpha = 0.22f)
+          ),
+          modifier = Modifier.fillMaxWidth()
+        )
+      }
+
+      // Repeat toggle row
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .minimumInteractiveComponentSize()
+          .clip(RoundedCornerShape(16.dp))
+          .background(Color.White.copy(alpha = if (repeatEnabled) 0.22f else 0.10f))
+          .clickable { onToggleRepeat() }
+          .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+      ) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.Repeat,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(18.dp)
+          )
+          Text(
+            text = stringResource(id = R.string.cinematic_menu_repeat),
+            style = TextStyle(
+              fontFamily = CinematicOutfitFamily,
+              fontWeight = FontWeight.SemiBold,
+              fontSize = 14.sp
+            ),
+            color = Color.White
+          )
+        }
+        Text(
+          text = stringResource(
+            id = if (repeatEnabled) R.string.cinematic_repeat_on else R.string.cinematic_repeat_off
+          ),
+          style = TextStyle(
+            fontFamily = CinematicOutfitFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.5.sp
+          ),
+          color = if (repeatEnabled) CinematicPeriwinkle else Color.White.copy(alpha = 0.65f)
+        )
+      }
+
+      // Load video background
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .minimumInteractiveComponentSize()
+          .clip(RoundedCornerShape(16.dp))
+          .background(Color.White.copy(alpha = 0.14f))
+          .clickable { onLoadVideoBackground() }
+          .padding(horizontal = 14.dp, vertical = 10.dp)
+          .testTag("np_cinematic_load_video"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+      ) {
+        Icon(
+          imageVector = Icons.Rounded.Movie,
+          contentDescription = null,
+          tint = Color.White,
+          modifier = Modifier.size(18.dp)
+        )
+        Text(
+          text = stringResource(id = R.string.cinematic_menu_load_video),
+          style = TextStyle(
+            fontFamily = CinematicOutfitFamily,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 14.sp
+          ),
+          color = Color.White
+        )
+      }
+
+      if (hasCustomVideo) {
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.White.copy(alpha = 0.10f))
+            .clickable { onClearVideoBackground() }
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.Close,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.85f),
+            modifier = Modifier.size(18.dp)
+          )
+          Text(
+            text = stringResource(id = R.string.cinematic_menu_clear_video),
+            style = TextStyle(
+              fontFamily = CinematicOutfitFamily,
+              fontWeight = FontWeight.Medium,
+              fontSize = 13.5.sp
+            ),
+            color = Color.White.copy(alpha = 0.88f)
+          )
+        }
+      }
+
+      // Quick utility footer: Khmer, Player Styles, Minimize
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+      ) {
+        Box(
+          contentAlignment = Alignment.Center,
+          modifier = Modifier
+            .weight(1f)
+            .minimumInteractiveComponentSize()
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = if (khmerEnabled) 0.24f else 0.11f))
+            .clickable { onToggleKhmer() }
+            .padding(vertical = 8.dp)
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.Translate,
+            contentDescription = stringResource(id = R.string.lyrics_khmer_translate_cd),
+            tint = Color.White,
+            modifier = Modifier.size(18.dp)
+          )
+        }
+        Box(
+          contentAlignment = Alignment.Center,
+          modifier = Modifier
+            .weight(1f)
+            .minimumInteractiveComponentSize()
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.11f))
+            .clickable { onOpenSkinPicker() }
+            .padding(vertical = 8.dp)
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.Palette,
+            contentDescription = stringResource(id = R.string.cinematic_menu_skin_picker),
+            tint = Color.White,
+            modifier = Modifier.size(18.dp)
+          )
+        }
+        Box(
+          contentAlignment = Alignment.Center,
+          modifier = Modifier
+            .weight(1f)
+            .minimumInteractiveComponentSize()
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.11f))
+            .clickable { onMinimize() }
+            .padding(vertical = 8.dp)
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.KeyboardArrowDown,
+            contentDescription = stringResource(id = R.string.cinematic_menu_minimize),
+            tint = Color.White,
+            modifier = Modifier.size(20.dp)
+          )
+        }
+      }
+    }
+  }
+}
+
+private fun formatCinematicTime(ms: Long): String {
+  val totalSec = (ms / 1000L).coerceAtLeast(0L)
+  val min = totalSec / 60L
+  val sec = totalSec % 60L
+  return "%d:%02d".format(min, sec)
+}

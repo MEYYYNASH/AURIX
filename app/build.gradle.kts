@@ -17,9 +17,9 @@ android {
     applicationId = "com.aurix.music"
     minSdk = 24
     targetSdk = 36
-    versionCode = 20806
-    versionName = "2.8.6"
-    buildConfigField("String", "RELEASE_DATE", "\"2026-12-16\"")
+    versionCode = 20807
+    versionName = "2.8.7"
+    buildConfigField("String", "RELEASE_DATE", "\"2026-12-17\"")
     val buildTimestampMs = System.getenv("AURIX_BUILD_TIMESTAMP_MS")?.toLongOrNull() ?: 1797489600000L
     buildConfigField("long", "BUILD_TIMESTAMP_MS", "${buildTimestampMs}L")
 
