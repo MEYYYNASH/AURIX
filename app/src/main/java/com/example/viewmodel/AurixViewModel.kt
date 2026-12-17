@@ -4565,15 +4565,23 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
       _queue.value = currentQueue
 
       mediaController?.let { controller ->
-        var cFrom = -1
-        var cTo = -1
-        for (i in 0 until controller.mediaItemCount) {
-          val mid = controller.getMediaItemAt(i).mediaId
-          if (mid == fromSong.id) cFrom = i
-          if (mid == toSong.id) cTo = i
-        }
-        if (cFrom >= 0 && cTo >= 0 && cFrom != cTo) {
-          controller.moveMediaItem(cFrom, cTo)
+        if (controller.mediaItemCount > fromIndex &&
+          controller.mediaItemCount > toIndex &&
+          controller.getMediaItemAt(fromIndex).mediaId == fromSong.id &&
+          controller.getMediaItemAt(toIndex).mediaId == toSong.id
+        ) {
+          controller.moveMediaItem(fromIndex, toIndex)
+        } else {
+          var cFrom = -1
+          var cTo = -1
+          for (i in 0 until controller.mediaItemCount) {
+            val mid = controller.getMediaItemAt(i).mediaId
+            if (mid == fromSong.id && cFrom < 0) cFrom = i
+            if (mid == toSong.id && cTo < 0) cTo = i
+          }
+          if (cFrom >= 0 && cTo >= 0 && cFrom != cTo) {
+            controller.moveMediaItem(cFrom, cTo)
+          }
         }
       }
     }.onFailure { reportError("Reorder Queue Failed", it) }

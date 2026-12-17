@@ -13,6 +13,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -56,7 +57,8 @@ import com.example.ui.glass.aurixLiquidTouch
 
 private data class QueuedTrackEntry(
   val queueIndex: Int,
-  val song: Song
+  val song: Song,
+  val stableKey: String
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -95,14 +97,14 @@ fun UpNextQueueSheet(
     else -> lerp(Color(0xFFF6F9FF), surfaceColor, 0.45f)
   }
   val sheetAlpha = if (isDark) {
-    (0.84f + clampedOpacity * 0.20f).coerceIn(0.82f, 0.98f)
+    (0.93f + clampedOpacity * 0.08f).coerceIn(0.92f, 0.99f)
   } else {
-    (0.90f + clampedOpacity * 0.12f).coerceIn(0.88f, 0.99f)
+    (0.95f + clampedOpacity * 0.06f).coerceIn(0.94f, 0.99f)
   }
   val sheetBrush = Brush.verticalGradient(
     colors = listOf(
       lerp(sheetBaseColor, Color.White, if (isDark) 0.06f else 0.35f).copy(alpha = sheetAlpha),
-      sheetBaseColor.copy(alpha = (sheetAlpha + 0.03f).coerceAtMost(0.99f))
+      sheetBaseColor.copy(alpha = (sheetAlpha + 0.02f).coerceAtMost(0.99f))
     )
   )
   val topBorderBrush = Brush.verticalGradient(
@@ -120,13 +122,26 @@ fun UpNextQueueSheet(
   val upcomingEntries = remember(queue, activeIndex) {
     val startIdx = if (activeIndex >= 0) activeIndex + 1 else 0
     if (startIdx >= queue.size) emptyList()
-    else (startIdx until queue.size).map { idx -> QueuedTrackEntry(queueIndex = idx, song = queue[idx]) }
+    else {
+      val counts = HashMap<String, Int>()
+      (startIdx until queue.size).map { idx ->
+        val track = queue[idx]
+        val occ = counts[track.id] ?: 0
+        counts[track.id] = occ + 1
+        QueuedTrackEntry(
+          queueIndex = idx,
+          song = track,
+          stableKey = "${track.id}#$occ"
+        )
+      }
+    }
   }
 
-  // Drag-to-reorder state (reads translationY only inside graphicsLayer for smooth 60/120 Hz)
-  var draggedQueueIndex by remember { mutableStateOf<Int?>(null) }
+  // Drag-to-reorder state keyed by stableKey so pointer gestures never restart on swaps
+  val listState = rememberLazyListState()
+  var draggedItemKey by remember { mutableStateOf<String?>(null) }
   var dragOffsetY by remember { mutableFloatStateOf(0f) }
-  val rowStepPx = with(density) { 68.dp.toPx() }
+  var lastSwapLayoutInfo by remember { mutableStateOf<Any?>(null) }
   val latestUpcoming by rememberUpdatedState(upcomingEntries)
   val latestOnMove by rememberUpdatedState(onMoveItem)
 
@@ -493,15 +508,15 @@ fun UpNextQueueSheet(
           }
         } else {
           val cardFill = if (isDark) {
-            Color(0xFF1A2234).copy(alpha = (0.86f * opacityScale.coerceIn(0.85f, 1.15f)).coerceIn(0.76f, 0.96f))
+            Color(0xFF171F31).copy(alpha = 0.97f)
           } else {
-            Color.White.copy(alpha = (0.90f * opacityScale.coerceIn(0.85f, 1.15f)).coerceIn(0.82f, 0.98f))
+            Color.White.copy(alpha = 0.99f)
           }
           val draggedCardFill = lerp(
-            if (isDark) Color(0xFF1F2940) else Color.White,
+            if (isDark) Color(0xFF1D273D) else Color.White,
             accent,
-            if (isDark) 0.28f else 0.16f
-          ).copy(alpha = 0.96f)
+            if (isDark) 0.30f else 0.16f
+          )
           val cardBorder = if (isDark) {
             Color.White.copy(alpha = (0.18f * opacityScale.coerceIn(0.7f, 1.25f)).coerceIn(0.12f, 0.30f))
           } else {
@@ -509,6 +524,8 @@ fun UpNextQueueSheet(
           }
 
           LazyColumn(
+            state = listState,
+            userScrollEnabled = draggedItemKey == null,
             modifier = Modifier
               .fillMaxWidth()
               .heightIn(max = 360.dp)
@@ -517,11 +534,13 @@ fun UpNextQueueSheet(
           ) {
             itemsIndexed(
               items = upcomingEntries,
-              key = { _, item -> "${item.song.id}_${item.queueIndex}" }
+              key = { _, item -> item.stableKey }
             ) { listIdx, entry ->
               val qIdx = entry.queueIndex
+              val itemKey = entry.stableKey
               val track = entry.song
-              val isBeingDragged = draggedQueueIndex == qIdx
+              val isBeingDragged = draggedItemKey == itemKey
+              val latestQIdx by rememberUpdatedState(qIdx)
               val prevSong = if (listIdx == 0) currentSong else upcomingEntries.getOrNull(listIdx - 1)?.song
               val transition = remember(djAutoMixEnabled, prevSong?.id, track.id) {
                 if (djAutoMixEnabled && prevSong != null) {
@@ -533,7 +552,7 @@ fun UpNextQueueSheet(
                 confirmValueChange = { value ->
                   if (value == SwipeToDismissBoxValue.EndToStart) {
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onRemoveItem(qIdx)
+                    onRemoveItem(latestQIdx)
                     true
                   } else {
                     false
@@ -544,14 +563,16 @@ fun UpNextQueueSheet(
               Column(
                 modifier = Modifier
                   .fillMaxWidth()
-                  .zIndex(if (isBeingDragged) 2f else 0f)
+                  .zIndex(if (isBeingDragged) 10f else 0f)
                   .graphicsLayer {
                     translationY = if (isBeingDragged) dragOffsetY else 0f
                     scaleX = if (isBeingDragged) 1.02f else 1f
                     scaleY = if (isBeingDragged) 1.02f else 1f
                   }
                   .animateItem(
-                    placementSpec = if (reducedMotion) snap() else spring(
+                    fadeInSpec = null,
+                    fadeOutSpec = null,
+                    placementSpec = if (isBeingDragged || reducedMotion) null else spring(
                       dampingRatio = Spring.DampingRatioNoBouncy,
                       stiffness = Spring.StiffnessMediumLow
                     )
@@ -588,7 +609,7 @@ fun UpNextQueueSheet(
                 SwipeToDismissBox(
                   state = dismissState,
                   enableDismissFromStartToEnd = false,
-                  enableDismissFromEndToStart = draggedQueueIndex == null,
+                  enableDismissFromEndToStart = draggedItemKey == null,
                   backgroundContent = {
                     val isSwipingToRemove = dismissState.dismissDirection == SwipeToDismissBoxValue.EndToStart ||
                       dismissState.targetValue == SwipeToDismissBoxValue.EndToStart
@@ -631,18 +652,21 @@ fun UpNextQueueSheet(
                     }
                   }
                 ) {
-                  val queueRowInteraction = remember(track.id, qIdx) { MutableInteractionSource() }
+                  val queueRowInteraction = remember(itemKey) { MutableInteractionSource() }
                   Surface(
                     onClick = {
-                      haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                      onJumpToIndex(qIdx)
+                      if (draggedItemKey == null) {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onJumpToIndex(latestQIdx)
+                      }
                     },
                     interactionSource = queueRowInteraction,
                     shape = RoundedCornerShape(16.dp),
                     color = if (isBeingDragged) draggedCardFill else cardFill,
+                    shadowElevation = if (isBeingDragged) 10.dp else 0.dp,
                     border = BorderStroke(
-                      width = if (isBeingDragged) 1.4.dp else 1.dp,
-                      color = if (isBeingDragged) accent.copy(alpha = 0.78f) else cardBorder
+                      width = if (isBeingDragged) 1.5.dp else 1.dp,
+                      color = if (isBeingDragged) accent.copy(alpha = 0.85f) else cardBorder
                     ),
                     modifier = Modifier
                       .fillMaxWidth()
@@ -661,45 +685,73 @@ fun UpNextQueueSheet(
                         .padding(start = 6.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
                       verticalAlignment = Alignment.CenterVertically
                     ) {
-                      // Dedicated drag-to-reorder handle (48dp touch target)
+                      // Dedicated drag-to-reorder handle (keyed by stableKey so swaps never cancel drag)
                       Box(
                         modifier = Modifier
+                          .minimumInteractiveComponentSize()
                           .size(44.dp)
-                          .pointerInput(qIdx) {
+                          .pointerInput(itemKey) {
                             detectDragGestures(
                               onDragStart = {
-                                draggedQueueIndex = qIdx
+                                draggedItemKey = itemKey
                                 dragOffsetY = 0f
+                                lastSwapLayoutInfo = null
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                               },
                               onDragEnd = {
-                                draggedQueueIndex = null
+                                draggedItemKey = null
                                 dragOffsetY = 0f
+                                lastSwapLayoutInfo = null
                               },
                               onDragCancel = {
-                                draggedQueueIndex = null
+                                draggedItemKey = null
                                 dragOffsetY = 0f
+                                lastSwapLayoutInfo = null
                               },
                               onDrag = { change, dragAmount ->
                                 change.consume()
-                                val currentDragIdx = draggedQueueIndex ?: return@detectDragGestures
+                                val activeKey = draggedItemKey ?: return@detectDragGestures
                                 val entries = latestUpcoming
                                 if (entries.size <= 1) return@detectDragGestures
-                                val minIdx = entries.first().queueIndex
-                                val maxIdx = entries.last().queueIndex
+
                                 dragOffsetY += dragAmount.y
-                                if (dragOffsetY > rowStepPx * 0.72f && currentDragIdx < maxIdx) {
-                                  val target = currentDragIdx + 1
-                                  latestOnMove(currentDragIdx, target)
-                                  draggedQueueIndex = target
-                                  dragOffsetY -= rowStepPx
-                                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                } else if (dragOffsetY < -rowStepPx * 0.72f && currentDragIdx > minIdx) {
-                                  val target = currentDragIdx - 1
-                                  latestOnMove(currentDragIdx, target)
-                                  draggedQueueIndex = target
-                                  dragOffsetY += rowStepPx
-                                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+
+                                val layoutInfo = listState.layoutInfo
+                                if (layoutInfo === lastSwapLayoutInfo) return@detectDragGestures
+                                val visibleItems = layoutInfo.visibleItemsInfo
+                                val vIdx = visibleItems.indexOfFirst { it.key == activeKey }
+                                if (vIdx < 0) return@detectDragGestures
+                                val currentItemInfo = visibleItems[vIdx]
+                                val currentEntry = entries.firstOrNull { it.stableKey == activeKey }
+                                  ?: return@detectDragGestures
+                                val draggedCenterY = currentItemInfo.offset + dragOffsetY + currentItemInfo.size * 0.5f
+
+                                if (dragOffsetY > 0f && vIdx < visibleItems.lastIndex) {
+                                  val nextInfo = visibleItems[vIdx + 1]
+                                  val nextEntry = entries.firstOrNull { it.stableKey == nextInfo.key }
+                                  if (nextEntry != null &&
+                                    nextEntry.queueIndex > currentEntry.queueIndex &&
+                                    draggedCenterY > nextInfo.offset + nextInfo.size * 0.5f
+                                  ) {
+                                    lastSwapLayoutInfo = layoutInfo
+                                    val delta = (nextInfo.offset - currentItemInfo.offset).toFloat()
+                                    latestOnMove(currentEntry.queueIndex, nextEntry.queueIndex)
+                                    dragOffsetY -= delta
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                  }
+                                } else if (dragOffsetY < 0f && vIdx > 0) {
+                                  val prevInfo = visibleItems[vIdx - 1]
+                                  val prevEntry = entries.firstOrNull { it.stableKey == prevInfo.key }
+                                  if (prevEntry != null &&
+                                    prevEntry.queueIndex < currentEntry.queueIndex &&
+                                    draggedCenterY < prevInfo.offset + prevInfo.size * 0.5f
+                                  ) {
+                                    lastSwapLayoutInfo = layoutInfo
+                                    val delta = (currentItemInfo.offset - prevInfo.offset).toFloat()
+                                    latestOnMove(currentEntry.queueIndex, prevEntry.queueIndex)
+                                    dragOffsetY += delta
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                  }
                                 }
                               }
                             )
@@ -742,7 +794,7 @@ fun UpNextQueueSheet(
                         )
                       }
                       IconButton(
-                        onClick = { onRemoveItem(qIdx) },
+                        onClick = { onRemoveItem(latestQIdx) },
                         modifier = Modifier
                           .minimumInteractiveComponentSize()
                           .testTag("queue_remove_$qIdx")
