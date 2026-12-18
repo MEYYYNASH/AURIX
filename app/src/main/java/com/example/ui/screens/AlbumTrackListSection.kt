@@ -138,6 +138,7 @@ import com.example.model.Song
 import com.example.ui.theme.AlbumPaletteThemeEngine
 import com.example.ui.theme.AurixFontFamilies
 import com.example.ui.theme.AurixTheme
+import com.example.ui.theme.LocalAurixDesktopStageActive
 import java.util.Locale
 
 object AlbumDesignTokens {
@@ -285,9 +286,10 @@ fun AlbumTrackListSection(
 ) {
   val context = LocalContext.current
   val effectiveReducedMotion = rememberEffectiveReducedMotion(reducedMotion)
-  val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-  val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-  val dockClearanceBottom = (if (hasCurrentSong) 205.dp else 135.dp) + navBarBottom
+  val isDesktopStage = LocalAurixDesktopStageActive.current
+  val statusTop = if (isDesktopStage) 0.dp else WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+  val navBarBottom = if (isDesktopStage) 0.dp else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+  val dockClearanceBottom = if (isDesktopStage) 24.dp else (if (hasCurrentSong) 205.dp else 135.dp) + navBarBottom
 
   val resolvedTitle = albumInfo?.title ?: albumTitle
   val resolvedArtist = albumInfo?.artist ?: artistName

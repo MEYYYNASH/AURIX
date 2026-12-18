@@ -283,6 +283,29 @@ fun SettingsScreen(
     }
   }
   val activeAccentColor = MaterialTheme.colorScheme.primary
+  val expandedSections = remember { mutableStateMapOf<String, Boolean>() }
+  val isSectionExpanded: (String, Boolean) -> Boolean = { key, defaultOpen ->
+    if (normalizedQuery.isNotEmpty()) true else (expandedSections[key] ?: defaultOpen)
+  }
+  val toggleSection: (String, Boolean) -> Unit = { key, currentOpen ->
+    expandedSections[key] = !currentOpen
+  }
+  val allCollapsibleKeys = remember(developerModeUnlocked) {
+    buildList {
+      add("updates")
+      add("appearance")
+      add("glass")
+      add("backup")
+      add("audio")
+      add("lyrics")
+      add("widgets")
+      add("desktop")
+      add("language")
+      if (developerModeUnlocked) add("developer")
+      add("about")
+    }
+  }
+  val anyExpanded = allCollapsibleKeys.any { expandedSections[it] == true }
 
   val animatedProgress by animateFloatAsState(
     targetValue = when (updateUiState.stage) {
@@ -294,14 +317,16 @@ fun SettingsScreen(
     label = "apk_dl_progress"
   )
 
+  val isDesktopStage = LocalAurixDesktopStageActive.current
+
   LazyColumn(
     modifier = Modifier
       .fillMaxSize()
       .padding(horizontal = 18.dp),
-    verticalArrangement = Arrangement.spacedBy(18.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
     contentPadding = PaddingValues(
-      top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 16.dp,
-      bottom = if (hasCurrentSong) 195.dp else 125.dp
+      top = (if (isDesktopStage) 0.dp else WindowInsets.statusBars.asPaddingValues().calculateTopPadding()) + 16.dp,
+      bottom = if (isDesktopStage) 28.dp else if (hasCurrentSong) 195.dp else 125.dp
     )
   ) {
     // Static Header Brand Logo + Title
@@ -461,6 +486,32 @@ fun SettingsScreen(
               }
             }
           }
+
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Text(
+              text = stringResource(id = R.string.settings_title),
+              style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+              color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            TextButton(
+              onClick = {
+                val target = !anyExpanded
+                allCollapsibleKeys.forEach { key -> expandedSections[key] = target }
+              },
+              modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .testTag("settings_expand_collapse_all")
+            ) {
+              Text(
+                text = if (anyExpanded) "Collapse all" else "Expand all",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+              )
+            }
+          }
         }
       }
     }
@@ -492,43 +543,94 @@ fun SettingsScreen(
       }
     }
 
-    // Glass Update & Release Card
+    // Glass Update & Release Card (collapsed when idle/up to date; auto-expands during active update)
     if (showUpdateSection) {
     item {
-      AppUpdateReleaseCard(
-        logoState = logoState,
-        updateUiState = updateUiState,
-        animatedProgress = animatedProgress,
-        darkTheme = darkTheme,
-        reducedMotion = reducedMotion,
-        onCheckUpdate = { onCheckUpdate(context) },
-        onOpenReleaseNotes = { showReleaseNotesSheet = true },
-        onOpenKhmerReleaseNotes = { showKhmerReleaseNotesDialog = true },
-        onMainAction = {
-          when (updateUiState.mainAction) {
-            UpdateMainAction.DownloadAndInstall,
-            UpdateMainAction.ResumeDownload,
-            UpdateMainAction.InstallVerifiedApk -> onDownloadOrInstallUpdate(context)
-            UpdateMainAction.OpenInstallSettings -> onOpenInstallSettings()
-            UpdateMainAction.RestartApp -> onRestartApp(context)
-            UpdateMainAction.Retry -> onRetryUpdate()
-            UpdateMainAction.None -> Unit
+      val updateActive = updateUiState.stage != UpdateStage.Idle && updateUiState.stage != UpdateStage.UpToDate
+      val updatesExpanded = isSectionExpanded("updates", updateActive)
+      if (updatesExpanded) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          if (!updateActive && normalizedQuery.isEmpty()) {
+            SettingsCollapsibleHeaderOnly(
+              title = stringResource(id = R.string.settings_update_title),
+              subtitle = "v${updateUiState.installed.versionName} · Up to date",
+              icon = Icons.Rounded.SystemUpdate,
+              iconTint = MaterialTheme.colorScheme.primary,
+              expanded = true,
+              onToggle = { expandedSections["updates"] = false },
+              darkTheme = darkTheme,
+              reducedMotion = reducedMotion,
+              testTag = "settings_section_header_updates"
+            )
           }
-        },
-        onPauseDownload = onPauseDownload,
-        onResumeDownload = { onDownloadOrInstallUpdate(context) },
-        onCancelDownload = onCancelDownload,
-        onOpenGitHubRepo = { onOpenGitHubRepo(context) }
-      )
+          AppUpdateReleaseCard(
+            logoState = logoState,
+            updateUiState = updateUiState,
+            animatedProgress = animatedProgress,
+            darkTheme = darkTheme,
+            reducedMotion = reducedMotion,
+            onCheckUpdate = { onCheckUpdate(context) },
+            onOpenReleaseNotes = { showReleaseNotesSheet = true },
+            onOpenKhmerReleaseNotes = { showKhmerReleaseNotesDialog = true },
+            onMainAction = {
+              when (updateUiState.mainAction) {
+                UpdateMainAction.DownloadAndInstall,
+                UpdateMainAction.ResumeDownload,
+                UpdateMainAction.InstallVerifiedApk -> onDownloadOrInstallUpdate(context)
+                UpdateMainAction.OpenInstallSettings -> onOpenInstallSettings()
+                UpdateMainAction.RestartApp -> onRestartApp(context)
+                UpdateMainAction.Retry -> onRetryUpdate()
+                UpdateMainAction.None -> Unit
+              }
+            },
+            onPauseDownload = onPauseDownload,
+            onResumeDownload = { onDownloadOrInstallUpdate(context) },
+            onCancelDownload = onCancelDownload,
+            onOpenGitHubRepo = { onOpenGitHubRepo(context) }
+          )
+        }
+      } else {
+        SettingsCollapsibleCard(
+          title = stringResource(id = R.string.settings_update_title),
+          subtitle = "v${updateUiState.installed.versionName} (${updateUiState.installed.versionCode}) · Tap to check",
+          icon = Icons.Rounded.SystemUpdate,
+          iconTint = MaterialTheme.colorScheme.primary,
+          badgeText = "v${updateUiState.installed.versionName}",
+          expanded = false,
+          onToggle = { expandedSections["updates"] = true },
+          darkTheme = darkTheme,
+          reducedMotion = reducedMotion,
+          testTag = "settings_section_header_updates"
+        ) {}
+      }
     }
     }
 
     // Theme & Accent Glass Card
     if (showThemeSection) {
     item {
-      GlassCard(darkTheme = darkTheme, cornerRadius = 24.dp, modifier = Modifier.fillMaxWidth()) {
+      val activePlayerSkin = remember(playerSkinId) { AurixPlayerSkin.fromId(playerSkinId) }
+      val themeBadge = when (currentTheme) {
+        "light" -> stringResource(id = R.string.settings_theme_light)
+        "dark" -> stringResource(id = R.string.settings_theme_dark)
+        "amoled" -> stringResource(id = R.string.settings_theme_amoled)
+        else -> stringResource(id = R.string.settings_theme_system)
+      }
+      val appearanceExpanded = isSectionExpanded("appearance", false)
+      SettingsCollapsibleCard(
+        title = "${stringResource(id = R.string.settings_theme)} & ${stringResource(id = R.string.settings_accent)}",
+        subtitle = "$themeBadge · ${activePlayerSkin.title} · ${selectedAppIcon.displayName}",
+        icon = Icons.Rounded.Palette,
+        iconTint = MaterialTheme.colorScheme.primary,
+        badgeText = themeBadge,
+        expanded = appearanceExpanded,
+        onToggle = { toggleSection("appearance", appearanceExpanded) },
+        darkTheme = darkTheme,
+        reducedMotion = reducedMotion,
+        testTag = "settings_section_header_appearance"
+      ) {
         Column(
-          modifier = Modifier.padding(18.dp),
+          modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
           verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
           Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -886,9 +988,25 @@ fun SettingsScreen(
         )
       }
 
-      GlassCard(darkTheme = darkTheme, cornerRadius = 24.dp, modifier = Modifier.fillMaxWidth()) {
+      val glassExpanded = isSectionExpanded("glass", false)
+      SettingsCollapsibleCard(
+        title = stringResource(id = R.string.settings_liquid_glass_title),
+        subtitle = if (performanceMode) {
+          stringResource(id = R.string.settings_performance_mode_title)
+        } else {
+          "${clampedBlur.roundToInt()}dp blur · ${(clampedOpacity * 100f).roundToInt()}% glass"
+        },
+        icon = Icons.Rounded.BlurOn,
+        iconTint = MaterialTheme.colorScheme.primary,
+        badgeText = if (performanceMode) "Fast" else "${clampedBlur.roundToInt()}dp",
+        expanded = glassExpanded,
+        onToggle = { toggleSection("glass", glassExpanded) },
+        darkTheme = darkTheme,
+        reducedMotion = reducedMotion,
+        testTag = "settings_section_header_glass"
+      ) {
         Column(
-          modifier = Modifier.padding(18.dp),
+          modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
           verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
           Row(
@@ -1269,9 +1387,20 @@ fun SettingsScreen(
 
     // AURIX Studio Hub, Widget Studio & .aurix Backup Card
     item {
-      GlassCard(darkTheme = darkTheme, cornerRadius = 24.dp, modifier = Modifier.fillMaxWidth()) {
+      val backupExpanded = isSectionExpanded("backup", false)
+      SettingsCollapsibleCard(
+        title = stringResource(id = R.string.settings_studio_and_backup_title),
+        subtitle = backupStatusMessage ?: stringResource(id = R.string.settings_backup_title),
+        icon = Icons.Rounded.AutoAwesome,
+        iconTint = Color(0xFF8B5CF6),
+        expanded = backupExpanded,
+        onToggle = { toggleSection("backup", backupExpanded) },
+        darkTheme = darkTheme,
+        reducedMotion = reducedMotion,
+        testTag = "settings_section_header_backup"
+      ) {
         Column(
-          modifier = Modifier.padding(18.dp),
+          modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
           verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
           Row(
@@ -1392,7 +1521,29 @@ fun SettingsScreen(
     // Now Playing Preferences Glass Card
     if (showAudioSection) {
     item {
-      GlassCard(darkTheme = darkTheme, cornerRadius = 24.dp, modifier = Modifier.fillMaxWidth()) {
+      val eqSummary = if (equalizerState.enabled) {
+        "EQ ${presetDisplayName(EqPreset.fromId(equalizerState.presetId))}"
+      } else {
+        "EQ Off"
+      }
+      val crossfadeSummary = if (crossfadeSettings.durationSeconds > 0) {
+        "Crossfade ${crossfadeSettings.durationSeconds}s"
+      } else {
+        "Crossfade Off"
+      }
+      val audioExpanded = isSectionExpanded("audio", false)
+      SettingsCollapsibleCard(
+        title = stringResource(id = R.string.eq_title) + " & Playback",
+        subtitle = "$eqSummary · $crossfadeSummary · Dynamic BG ${if (dynamicBg) "ON" else "OFF"}",
+        icon = Icons.Rounded.GraphicEq,
+        iconTint = MaterialTheme.colorScheme.primary,
+        badgeText = if (equalizerState.enabled) "EQ ON" else null,
+        expanded = audioExpanded,
+        onToggle = { toggleSection("audio", audioExpanded) },
+        darkTheme = darkTheme,
+        reducedMotion = reducedMotion,
+        testTag = "settings_section_header_audio"
+      ) {
         Column(modifier = Modifier.padding(vertical = 6.dp)) {
           Row(
             modifier = Modifier
@@ -1846,14 +1997,20 @@ fun SettingsScreen(
     // Lyrics Glass Card (Settings > Lyrics > Lyrics animation)
     if (showLyricsSection) {
     item {
-      GlassCard(darkTheme = darkTheme, cornerRadius = 24.dp, modifier = Modifier.fillMaxWidth()) {
+      val lyricsExpanded = isSectionExpanded("lyrics", false)
+      SettingsCollapsibleCard(
+        title = stringResource(id = R.string.settings_lyrics_section_title),
+        subtitle = "${lyricsAnimDisplayName(appLyricsAnim)} · ${khmerLyricsFont.displayName}",
+        icon = Icons.Rounded.Lyrics,
+        iconTint = MaterialTheme.colorScheme.primary,
+        badgeText = if (lyricsKhmerTranslationEnabled) "ខ្មែរ ON" else null,
+        expanded = lyricsExpanded,
+        onToggle = { toggleSection("lyrics", lyricsExpanded) },
+        darkTheme = darkTheme,
+        reducedMotion = reducedMotion,
+        testTag = "settings_section_header_lyrics"
+      ) {
         Column(modifier = Modifier.padding(vertical = 8.dp)) {
-          Text(
-            text = stringResource(id = R.string.settings_lyrics_section_title),
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, lineHeight = 24.sp),
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
-          )
 
           Row(
             modifier = Modifier
@@ -1949,31 +2106,60 @@ fun SettingsScreen(
     // Widgets Glass Card (6 Classic quick-apply styles + AURIX Now Playing 3x10 customizer)
     if (showWidgetsSection) {
     item {
-      SettingsWidgetsGlassCard(
+      val widgetsExpanded = isSectionExpanded("widgets", false)
+      SettingsCollapsibleCard(
+        title = stringResource(id = R.string.settings_widgets_section_title),
+        subtitle = "${if (currentLanguage.equals("km", ignoreCase = true)) nowPlayingWidgetStyle.displayNameKm else nowPlayingWidgetStyle.displayNameEn} · Home Screen Widgets",
+        icon = Icons.Rounded.Widgets,
+        iconTint = Color(0xFF43C7F4),
+        expanded = widgetsExpanded,
+        onToggle = { toggleSection("widgets", widgetsExpanded) },
         darkTheme = darkTheme,
-        isKhmer = currentLanguage == com.example.LocaleHelper.LANG_KM,
         reducedMotion = reducedMotion,
-        currentSongTitle = currentSongTitle,
-        currentSongArtist = currentSongArtist,
-        currentSongArtworkUrl = currentSongArtworkUrl,
-        isPlaying = isPlaying,
-        nowPlayingWidgetStyle = nowPlayingWidgetStyle,
-        widgetMatchSystemTheme = widgetMatchSystemTheme,
-        widgetShowLikeButton = widgetShowLikeButton,
-        widgetShowLyrics = widgetShowLyrics,
-        onSelectNowPlayingWidgetStyle = onSelectNowPlayingWidgetStyle,
-        onWidgetMatchSystemThemeChanged = onWidgetMatchSystemThemeChanged,
-        onWidgetShowLikeButtonChanged = onWidgetShowLikeButtonChanged,
-        onWidgetShowLyricsChanged = onWidgetShowLyricsChanged,
-        onApplyGlassStyleToAll = onApplyGlassStyleToAll
-      )
+        testTag = "settings_section_header_widgets"
+      ) {
+        Box(modifier = Modifier.padding(16.dp)) {
+          SettingsWidgetsGlassCard(
+            darkTheme = darkTheme,
+            isKhmer = currentLanguage == com.example.LocaleHelper.LANG_KM,
+            reducedMotion = reducedMotion,
+            currentSongTitle = currentSongTitle,
+            currentSongArtist = currentSongArtist,
+            currentSongArtworkUrl = currentSongArtworkUrl,
+            isPlaying = isPlaying,
+            nowPlayingWidgetStyle = nowPlayingWidgetStyle,
+            widgetMatchSystemTheme = widgetMatchSystemTheme,
+            widgetShowLikeButton = widgetShowLikeButton,
+            widgetShowLyrics = widgetShowLyrics,
+            onSelectNowPlayingWidgetStyle = onSelectNowPlayingWidgetStyle,
+            onWidgetMatchSystemThemeChanged = onWidgetMatchSystemThemeChanged,
+            onWidgetShowLikeButtonChanged = onWidgetShowLikeButtonChanged,
+            onWidgetShowLyricsChanged = onWidgetShowLyricsChanged,
+            onApplyGlassStyleToAll = onApplyGlassStyleToAll,
+            embeddedInCard = true
+          )
+        }
+      }
     }
     }
 
     // Desktop Studio Mode & Auto Music Engine Card
     if (showDesktopEngineSection) {
     item {
-      GlassCard(darkTheme = darkTheme, cornerRadius = 24.dp, modifier = Modifier.fillMaxWidth()) {
+      val desktopExpanded = isSectionExpanded("desktop", false)
+      SettingsCollapsibleCard(
+        title = "Desktop Studio & Auto Music",
+        subtitle = if (isDesktopMode) "Desktop Active · Auto Music ${if (autoMusicEnabled) "ON" else "OFF"}"
+          else "Desktop Off · Auto Music ${if (autoMusicEnabled) "ON" else "OFF"}",
+        icon = Icons.Rounded.DesktopWindows,
+        iconTint = MaterialTheme.colorScheme.primary,
+        badgeText = if (isDesktopMode) "Active" else null,
+        expanded = desktopExpanded,
+        onToggle = { toggleSection("desktop", desktopExpanded) },
+        darkTheme = darkTheme,
+        reducedMotion = reducedMotion,
+        testTag = "settings_section_header_desktop"
+      ) {
         Column(modifier = Modifier.fillMaxWidth()) {
           Row(
             modifier = Modifier
@@ -2046,16 +2232,28 @@ fun SettingsScreen(
     // Language Glass Card
     if (showLanguageSection) {
     item {
-      GlassCard(darkTheme = darkTheme, cornerRadius = 24.dp, modifier = Modifier.fillMaxWidth()) {
+      val langLabel = if (currentLanguage.equals("km", ignoreCase = true)) {
+        stringResource(id = R.string.lang_khmer)
+      } else {
+        stringResource(id = R.string.lang_english)
+      }
+      val languageExpanded = isSectionExpanded("language", false)
+      SettingsCollapsibleCard(
+        title = stringResource(id = R.string.settings_language),
+        subtitle = langLabel,
+        icon = Icons.Rounded.Translate,
+        iconTint = MaterialTheme.colorScheme.primary,
+        badgeText = currentLanguage.uppercase(Locale.US),
+        expanded = languageExpanded,
+        onToggle = { toggleSection("language", languageExpanded) },
+        darkTheme = darkTheme,
+        reducedMotion = reducedMotion,
+        testTag = "settings_section_header_language"
+      ) {
         Column(
-          modifier = Modifier.padding(18.dp),
+          modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
           verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-          Text(
-            text = stringResource(id = R.string.settings_language),
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, lineHeight = 24.sp),
-            color = MaterialTheme.colorScheme.onSurface
-          )
           Surface(
             shape = RoundedCornerShape(999.dp),
             color = if (darkTheme) Color(0xFF0E1320).copy(alpha = 0.72f) else Color(0xFFE1E8F6),
@@ -2095,7 +2293,19 @@ fun SettingsScreen(
     // Developer Mode Glass Card (appears after unlocking; turning off hides tools without deleting anything)
     if (showDeveloperSection) {
       item {
-        GlassCard(darkTheme = darkTheme, cornerRadius = 24.dp, modifier = Modifier.fillMaxWidth()) {
+        val devExpanded = isSectionExpanded("developer", false)
+        SettingsCollapsibleCard(
+          title = stringResource(id = R.string.dev_mode_title),
+          subtitle = "${customLyricsList.size} custom lyrics · $customLyricsDraftCount drafts",
+          icon = Icons.Rounded.Code,
+          iconTint = MaterialTheme.colorScheme.primary,
+          badgeText = if (developerModeEnabled) "ON" else "OFF",
+          expanded = devExpanded,
+          onToggle = { toggleSection("developer", devExpanded) },
+          darkTheme = darkTheme,
+          reducedMotion = reducedMotion,
+          testTag = "settings_section_header_developer"
+        ) {
           Column(
             modifier = Modifier
               .padding(vertical = 8.dp)
@@ -2211,16 +2421,22 @@ fun SettingsScreen(
     // About Glass Card
     if (showAboutSection) {
     item {
-      GlassCard(darkTheme = darkTheme, cornerRadius = 24.dp, modifier = Modifier.fillMaxWidth()) {
+      val aboutExpanded = isSectionExpanded("about", false)
+      SettingsCollapsibleCard(
+        title = stringResource(id = R.string.settings_about_title),
+        subtitle = "AURIX v${updateUiState.installed.versionName} (${updateUiState.installed.versionCode}) · Orbi Lab",
+        icon = Icons.Rounded.Info,
+        iconTint = MaterialTheme.colorScheme.primary,
+        expanded = aboutExpanded,
+        onToggle = { toggleSection("about", aboutExpanded) },
+        darkTheme = darkTheme,
+        reducedMotion = reducedMotion,
+        testTag = "settings_section_header_about"
+      ) {
         Column(
-          modifier = Modifier.padding(18.dp),
+          modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
           verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-          Text(
-            text = stringResource(id = R.string.settings_about_title),
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, lineHeight = 24.sp),
-            color = MaterialTheme.colorScheme.onSurface
-          )
           Text(
             text = stringResource(
               id = R.string.settings_about_body,
@@ -2533,6 +2749,172 @@ fun SettingsScreen(
       onSelectKhmerLyricsFont = onSelectKhmerLyricsFont,
       onDismiss = { showLyricsAnimationSheet = false }
     )
+  }
+}
+
+@Composable
+private fun SettingsCollapsibleCard(
+  title: String,
+  subtitle: String,
+  icon: androidx.compose.ui.graphics.vector.ImageVector,
+  iconTint: Color,
+  expanded: Boolean,
+  onToggle: () -> Unit,
+  darkTheme: Boolean,
+  reducedMotion: Boolean,
+  badgeText: String? = null,
+  testTag: String,
+  content: @Composable ColumnScope.() -> Unit
+) {
+  val haptic = LocalHapticFeedback.current
+  val chevronRotation by animateFloatAsState(
+    targetValue = if (expanded) 180f else 0f,
+    animationSpec = if (reducedMotion) snap() else tween(200),
+    label = "settings_card_chevron"
+  )
+  GlassCard(darkTheme = darkTheme, cornerRadius = 24.dp, modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .defaultMinSize(minHeight = 64.dp)
+          .clickable {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onToggle()
+          }
+          .padding(horizontal = 16.dp, vertical = 12.dp)
+          .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+      ) {
+        Box(
+          contentAlignment = Alignment.Center,
+          modifier = Modifier
+            .size(38.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(iconTint.copy(alpha = 0.14f))
+        ) {
+          Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = iconTint,
+            modifier = Modifier.size(20.dp)
+          )
+        }
+        Column(
+          modifier = Modifier.weight(1f),
+          verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+          Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium.copy(
+              fontWeight = FontWeight.Bold,
+              fontSize = 15.5.sp,
+              lineHeight = 21.sp
+            ),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+          )
+          Text(
+            text = subtitle,
+            style = MaterialTheme.typography.bodySmall.copy(lineHeight = 16.sp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+          )
+        }
+        if (!badgeText.isNullOrBlank()) {
+          Surface(
+            shape = CircleShape,
+            color = iconTint.copy(alpha = 0.13f)
+          ) {
+            Text(
+              text = badgeText,
+              style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+              color = iconTint,
+              modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+              maxLines = 1
+            )
+          }
+        }
+        Icon(
+          imageVector = Icons.Rounded.ExpandMore,
+          contentDescription = if (expanded) "Collapse $title" else "Expand $title",
+          tint = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier
+            .size(22.dp)
+            .graphicsLayer { rotationZ = chevronRotation }
+        )
+      }
+      AnimatedVisibility(
+        visible = expanded,
+        enter = if (reducedMotion) fadeIn(snap()) else expandVertically(tween(220)) + fadeIn(tween(180)),
+        exit = if (reducedMotion) fadeOut(snap()) else shrinkVertically(tween(180)) + fadeOut(tween(130))
+      ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+          HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+          content()
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun SettingsCollapsibleHeaderOnly(
+  title: String,
+  subtitle: String,
+  icon: androidx.compose.ui.graphics.vector.ImageVector,
+  iconTint: Color,
+  expanded: Boolean,
+  onToggle: () -> Unit,
+  darkTheme: Boolean,
+  reducedMotion: Boolean,
+  testTag: String
+) {
+  val haptic = LocalHapticFeedback.current
+  val chevronRotation by animateFloatAsState(
+    targetValue = if (expanded) 180f else 0f,
+    animationSpec = if (reducedMotion) snap() else tween(200),
+    label = "settings_header_only_chevron"
+  )
+  GlassCard(darkTheme = darkTheme, cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .defaultMinSize(minHeight = 56.dp)
+        .clickable {
+          haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+          onToggle()
+        }
+        .padding(horizontal = 16.dp, vertical = 10.dp)
+        .testTag(testTag),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+      Icon(imageVector = icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(20.dp))
+      Column(modifier = Modifier.weight(1f)) {
+        Text(
+          text = title,
+          style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+          color = MaterialTheme.colorScheme.onSurface
+        )
+        Text(
+          text = subtitle,
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+      }
+      Icon(
+        imageVector = Icons.Rounded.ExpandMore,
+        contentDescription = if (expanded) "Collapse $title" else "Expand $title",
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+          .size(22.dp)
+          .graphicsLayer { rotationZ = chevronRotation }
+      )
+    }
   }
 }
 

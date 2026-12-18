@@ -120,7 +120,8 @@ fun SettingsWidgetsGlassCard(
   onWidgetMatchSystemThemeChanged: (Boolean) -> Unit,
   onWidgetShowLikeButtonChanged: (Boolean) -> Unit,
   onWidgetShowLyricsChanged: (Boolean) -> Unit,
-  onApplyGlassStyleToAll: (WidgetGlassStyle) -> Unit
+  onApplyGlassStyleToAll: (WidgetGlassStyle) -> Unit,
+  embeddedInCard: Boolean = false
 ) {
   val context = LocalContext.current
   var selectedClassicStyle by remember { mutableStateOf(WidgetGlassStyle.FROST_PILL) }
@@ -230,57 +231,59 @@ fun SettingsWidgetsGlassCard(
     }
   }
 
-  GlassCard(darkTheme = darkTheme, cornerRadius = 24.dp, modifier = Modifier.fillMaxWidth()) {
+  val cardBody: @Composable () -> Unit = {
     Column(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(18.dp),
+        .padding(if (embeddedInCard) 0.dp else 18.dp),
       verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-      // Section Header
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-      ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-          Text(
-            text = stringResource(id = R.string.settings_widgets_section_title),
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, lineHeight = 24.sp),
-            color = MaterialTheme.colorScheme.onSurface
-          )
-          Text(
-            text = stringResource(id = R.string.settings_widgets_classic_title),
-            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = MaterialTheme.colorScheme.primary
-          )
-          Text(
-            text = stringResource(id = R.string.settings_widgets_classic_subtitle),
-            style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-          )
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-        Box(
-          modifier = Modifier
-            .size(40.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(
-              Brush.linearGradient(
-                listOf(
-                  Color(0xFF43C7F4).copy(alpha = 0.22f),
-                  Color(0xFF7965FF).copy(alpha = 0.22f)
-                )
-              )
-            ),
-          contentAlignment = Alignment.Center
+      if (!embeddedInCard) {
+        // Section Header
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
         ) {
-          Icon(
-            imageVector = Icons.Rounded.Widgets,
-            contentDescription = null,
-            tint = Color(0xFF43C7F4),
-            modifier = Modifier.size(22.dp)
-          )
+          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+              text = stringResource(id = R.string.settings_widgets_section_title),
+              style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, lineHeight = 24.sp),
+              color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+              text = stringResource(id = R.string.settings_widgets_classic_title),
+              style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+              color = MaterialTheme.colorScheme.primary
+            )
+            Text(
+              text = stringResource(id = R.string.settings_widgets_classic_subtitle),
+              style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
+              color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+          }
+          Spacer(modifier = Modifier.width(12.dp))
+          Box(
+            modifier = Modifier
+              .size(40.dp)
+              .clip(RoundedCornerShape(14.dp))
+              .background(
+                Brush.linearGradient(
+                  listOf(
+                    Color(0xFF43C7F4).copy(alpha = 0.22f),
+                    Color(0xFF7965FF).copy(alpha = 0.22f)
+                  )
+                )
+              ),
+            contentAlignment = Alignment.Center
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.Widgets,
+              contentDescription = null,
+              tint = Color(0xFF43C7F4),
+              modifier = Modifier.size(22.dp)
+            )
+          }
         }
       }
 
@@ -577,6 +580,13 @@ fun SettingsWidgetsGlassCard(
         onCheckedChange = onWidgetShowLyricsChanged,
         testTag = "settings_np_toggle_show_lyrics"
       )
+    }
+  }
+  if (embeddedInCard) {
+    cardBody()
+  } else {
+    GlassCard(darkTheme = darkTheme, cornerRadius = 24.dp, modifier = Modifier.fillMaxWidth()) {
+      cardBody()
     }
   }
 }

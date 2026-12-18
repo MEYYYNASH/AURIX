@@ -181,6 +181,7 @@ import com.example.model.YoutubeDownloadState
 import com.example.model.YoutubeFormatSheetState
 import com.example.model.YoutubePlaylistResult
 import com.example.ui.theme.AurixTheme
+import com.example.ui.theme.LocalAurixDesktopStageActive
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -385,12 +386,13 @@ fun SearchScreen(
     modifier = Modifier.fillMaxSize(),
     contentAlignment = Alignment.TopCenter
   ) {
+    val isDesktopStage = LocalAurixDesktopStageActive.current
     Column(
       modifier = Modifier
         .fillMaxSize()
-        .widthIn(max = 680.dp)
+        .widthIn(max = if (isDesktopStage) 900.dp else 680.dp)
         .padding(horizontal = 20.dp)
-        .windowInsetsPadding(WindowInsets.statusBars)
+        .then(if (isDesktopStage) Modifier else Modifier.windowInsetsPadding(WindowInsets.statusBars))
     ) {
       Spacer(modifier = Modifier.height(14.dp))
 
@@ -968,8 +970,9 @@ private fun YoutubeLinkGlassPane(
   onReportError: (String, Throwable?) -> Unit = { _, _ -> },
   context: Context
 ) {
-  val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-  val listBottomPadding = (if (currentSong != null) 205.dp else 135.dp) + navBarBottom
+  val isDesktopStage = LocalAurixDesktopStageActive.current
+  val navBarBottom = if (isDesktopStage) 0.dp else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+  val listBottomPadding = if (isDesktopStage) 24.dp else (if (currentSong != null) 205.dp else 135.dp) + navBarBottom
   val inputBg = if (darkTheme) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.85f)
   val inputBorder = if (darkTheme) Color.White.copy(alpha = 0.22f) else Color.White
   val pasteBg = if (darkTheme) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.85f)
@@ -2137,9 +2140,10 @@ fun SearchResultsArea(
   }
   val isStill = reducedMotion || systemAnimatorScale <= 0f
 
-  val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-  val centerBottomPadding = (if (currentSong != null) 168.dp else 92.dp) + navBarBottom
-  val listBottomPadding = (if (currentSong != null) 205.dp else 135.dp) + navBarBottom
+  val isDesktopStage = LocalAurixDesktopStageActive.current
+  val navBarBottom = if (isDesktopStage) 0.dp else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+  val centerBottomPadding = if (isDesktopStage) 24.dp else (if (currentSong != null) 168.dp else 92.dp) + navBarBottom
+  val listBottomPadding = if (isDesktopStage) 24.dp else (if (currentSong != null) 205.dp else 135.dp) + navBarBottom
 
   AnimatedContent(
     targetState = uiState,

@@ -1,12 +1,13 @@
 {
-  "versionName": "2.8.8",
-  "versionCode": 20815,
+  "versionName": "2.8.9",
+  "versionCode": 20816,
   "releaseDate": "2026-12-17",
-  "releaseTimestampMs": 1797576935000,
-  "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.8.8/AURIX-v2.8.8.apk",
-  "sha256": "c4675cff9db0ce8b9870c01dbe1e73d134e60c73fd240fef2c0a1d0adb1d0695",
+  "releaseTimestampMs": 1797577600000,
+  "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.8.9/AURIX-v2.8.9.apk",
+  "sha256": "968d0e156641dd9f778cca722a936aa1c7a11d54837040b176526bd08d839772",
   "mandatory": false,
   "notes": [
+    "Tablet & Desktop Studio Upgrade, Collapsible Settings & Streamlined Library Tools (v2.8.9): Upgraded Tablet and Desktop Studio layouts with responsive BoxWithConstraints breakpoints (600dp/880dp/1120dp), framed center stage, double status-bar & dock padding fixes, 48dp accessible touch targets, media/escape key shortcuts, and enhanced Up Next/Lyrics inspector polish; made Settings preference cards collapsed by default with live status summaries, an Expand/Collapse All toggle, and automatic search expansion; and replaced Library's horizontal tool pill strip with a clean header Tools menu + 1-tap Done exit chip during multi-select",
     "App-Wide Declutter, Touch-Target Fixes & Stable 4-Skin Studio Now Playing (v2.8.8): Promoted the 4-skin Studio Now Playing experience (Noir Poster, Liquid Glass, Cassette, Swiss Editorial) with 60fps Canvas/graphicsLayer isolation and skin-matched Studio Control Sheet to stable release; removed the redundant Home top-bar skin picker and duplicate Discover tab quick-playlist grid while renaming Community & Mixes to Discover & Mixes; deduplicated Settings quick-launch chips and Backup/Studio cards; grouped the 12 Player Themes into Studio Collection and Classic & Lyric Collection; replaced Library's duplicate Spotify sparkle icon; and enforced >=48dp accessible touch targets across Library, Home, Settings, Floating Mini Lyrics, and Desktop Studio",
     "Clean Studio Control Sheet & 60fps Lag Elimination (v2.8.8-beta.7): Consolidated the top-right Studio skin cycler into a clean 3-slot header ([Back] [Player|Lyrics] [Menu]) with long-press quick-cycle; replaced the plain dark cycling dropdown menu with a skin-matched Studio Control Sheet offering 1-tap Skin & Noir Accent swatches, direct Speed pills (0.75x\u20131.5x), Sleep Timer presets, and an EN / \u1781\u17d2\u1798\u17c2\u179a toggle; and eliminated UI lag by stopping root-level spectrum/position collection during Studio playback, isolating timestamps/lyrics to 1Hz leaf composables, pushing waveform/reel/marquee/VU motion strictly into graphicsLayer and Canvas draw phases, and replacing Liquid Glass's full-screen 140px RenderEffect blur pass with pre-feathered aurora gradients",
     "Studio Now Playing Stability & Skin-Cycle Fix (v2.8.8-beta.6): Fixed the runtime crash and skipped skin transitions when cycling between Noir Poster, Liquid Glass, Cassette, and Swiss Editorial by replacing cyclic sealed-interface initialization with an explicit exhaustive skin cycle and lazy entries lookup; stabilized host callbacks across 60fps playback updates and isolated swipe-down dismissal from scrolling synced lyrics; and hardened Noir Poster difference-blend typography layers, font-scale headline sizing, and Swiss Editorial rotated title layout bounds",
@@ -48,5 +49,5 @@
     "Proportional Widget Lyrics & Reliable Release Verification (v2.1.6): Calibrated Home Screen Lyrics widget text sizes and launcher column widths for balanced 1:1 proportions across Small, Wide, and Large widgets (plus live preview); fixed OTA release APK SHA-256 verification against GitHub Release checksum assets",
     "Bundled Full-Unicode Khmer Fonts & Redesigned Glass Widgets (v2.1.5): Real full-Unicode Khmer & Latin .ttf fonts (Dangrek, Kantumruy Pro, Koulen, Noto Sans Khmer, Outfit, Inter) across app & widgets, fixed Khmer line-height clipping, and redesigned AURIX cosmic glass widgets"
   ],
-  "releasePageUrl": "https://github.com/MEYYYNASH/AURIX/releases/tag/v2.8.8"
+  "releasePageUrl": "https://github.com/MEYYYNASH/AURIX/releases/tag/v2.8.9"
 }

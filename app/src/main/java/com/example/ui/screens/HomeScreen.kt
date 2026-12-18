@@ -79,6 +79,7 @@ import com.example.ui.glass.aurixCrystalGlassButton
 import com.example.ui.glass.aurixGlassHazeStyle
 import com.example.ui.glass.aurixLiquidTouch
 import com.example.ui.theme.HeartRed
+import com.example.ui.theme.LocalAurixDesktopStageActive
 import com.example.viewmodel.DailyFeedCategory
 import dev.chrisbanes.haze.hazeChild
 import kotlinx.coroutines.delay
@@ -180,10 +181,12 @@ fun HomeScreen(
     }
   }
 
+  val isDesktopStage = LocalAurixDesktopStageActive.current
+
   Box(
     modifier = Modifier
       .fillMaxSize()
-      .windowInsetsPadding(WindowInsets.statusBars)
+      .then(if (isDesktopStage) Modifier else Modifier.windowInsetsPadding(WindowInsets.statusBars))
   ) {
     LazyColumn(
       modifier = Modifier
@@ -192,7 +195,7 @@ fun HomeScreen(
       verticalArrangement = Arrangement.spacedBy(20.dp),
       contentPadding = PaddingValues(
         top = 14.dp,
-        bottom = if (currentSong != null) 205.dp else 135.dp
+        bottom = if (isDesktopStage) 24.dp else if (currentSong != null) 205.dp else 135.dp
       )
     ) {
       // 0. Editorial Header with Personalized Time-of-Day Greeting + Actions

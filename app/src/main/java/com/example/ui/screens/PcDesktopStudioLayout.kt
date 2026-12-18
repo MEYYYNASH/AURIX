@@ -163,10 +163,14 @@ fun AurixPcDesktopStudioShell(
       .fillMaxSize()
       .statusBarsPadding()
       .navigationBarsPadding()
-      .padding(horizontal = 8.dp, vertical = 6.dp)
+      .padding(horizontal = 10.dp, vertical = 8.dp)
       .onPreviewKeyEvent { event ->
         if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
         when (event.key) {
+          Key.MediaPlayPause -> {
+            onPlayPause()
+            true
+          }
           Key.DirectionLeft -> {
             if (currentSong != null) {
               onSeekTo((livePositionMs - 5_000L).coerceAtLeast(0L))
@@ -178,6 +182,15 @@ fun AurixPcDesktopStudioShell(
               onSeekTo((livePositionMs + 5_000L).coerceAtMost(effectiveDurationMs))
               true
             } else false
+          }
+          Key.Escape -> {
+            when {
+              showShortcutsBanner -> {
+                showShortcutsBanner = false
+                true
+              }
+              else -> false
+            }
           }
           Key.F -> {
             if (currentSong != null) {
@@ -195,43 +208,52 @@ fun AurixPcDesktopStudioShell(
       .testTag("pc_desktop_studio_shell")
   ) {
     val viewportWidth = maxWidth
-    val isTrueDesktopWidth = viewportWidth >= 820.dp
-    val isMediumWidth = viewportWidth >= 600.dp
+    val isTabletWidth = viewportWidth >= 600.dp
+    val isWidescreenDesktop = viewportWidth >= 880.dp
+    val isUltraWideDesktop = viewportWidth >= 1120.dp
+    val isSidebarDefaultExpanded = viewportWidth >= 960.dp
 
-    var sidebarExpanded by remember(isTrueDesktopWidth) { mutableStateOf(isTrueDesktopWidth) }
-    var showRightInspector by remember(isTrueDesktopWidth) { mutableStateOf(isTrueDesktopWidth) }
+    var sidebarExpanded by remember(isSidebarDefaultExpanded) { mutableStateOf(isSidebarDefaultExpanded) }
+    var showRightInspector by remember(isWidescreenDesktop) { mutableStateOf(isWidescreenDesktop) }
 
     val sidebarWidth by animateDpAsState(
       targetValue = when {
-        sidebarExpanded && isMediumWidth -> 186.dp
-        sidebarExpanded -> 156.dp
-        else -> 60.dp
+        sidebarExpanded && isUltraWideDesktop -> 208.dp
+        sidebarExpanded && isTabletWidth -> 188.dp
+        sidebarExpanded -> 158.dp
+        else -> 64.dp
       },
       animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.84f, stiffness = 440f),
       label = "desktop_sidebar_width"
     )
 
-    val inspectorDocked = showRightInspector && isTrueDesktopWidth
-    val inspectorWidth = if (viewportWidth >= 1040.dp) 296.dp else 264.dp
-    val bottomDockHeight = if (isMediumWidth) 82.dp else 94.dp
+    val inspectorDocked = showRightInspector && isWidescreenDesktop
+    val inspectorWidth = when {
+      isUltraWideDesktop -> 320.dp
+      isWidescreenDesktop -> 284.dp
+      else -> 268.dp
+    }
+    val topBarHeight = 54.dp
+    val bottomDockHeight = if (isTabletWidth) 88.dp else 98.dp
 
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-    // Compute exact safe center-stage insets so content never clips under sidebar, top bar, inspector, or bottom dock
+    // Compute exact safe center-stage insets so content sits cleanly inside the studio frame
     LaunchedEffect(
       sidebarWidth,
       inspectorDocked,
       inspectorWidth,
       showShortcutsBanner,
+      topBarHeight,
       bottomDockHeight,
       statusTop,
       navBottom
     ) {
-      val startPad = 8.dp + sidebarWidth + 8.dp
-      val endPad = if (inspectorDocked) (8.dp + inspectorWidth + 8.dp) else 8.dp
-      val topPad = statusTop + 6.dp + 48.dp + 8.dp + (if (showShortcutsBanner) 36.dp else 0.dp)
-      val bottomPad = navBottom + 6.dp + bottomDockHeight + 10.dp
+      val startPad = 10.dp + sidebarWidth + 10.dp
+      val endPad = if (inspectorDocked) (10.dp + inspectorWidth + 10.dp) else 10.dp
+      val topPad = statusTop + 8.dp + topBarHeight + 8.dp + (if (showShortcutsBanner) 40.dp else 0.dp)
+      val bottomPad = navBottom + 8.dp + bottomDockHeight + 8.dp
       onCenterStagePaddingChanged(
         PaddingValues(start = startPad, top = topPad, end = endPad, bottom = bottomPad)
       )
@@ -242,50 +264,48 @@ fun AurixPcDesktopStudioShell(
       verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
       // ======================================================================
-      // 1. TOP DESKTOP STUDIO BAR
+      // 1. TOP DESKTOP & TABLET STUDIO BAR
       // ======================================================================
       Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         color = panelBg,
         border = BorderStroke(1.dp, borderColor),
         shadowElevation = if (darkTheme) 6.dp else 3.dp,
         modifier = Modifier
           .fillMaxWidth()
-          .height(48.dp)
+          .height(topBarHeight)
       ) {
         Row(
           modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 8.dp),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.SpaceBetween
         ) {
           Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
           ) {
             IconButton(
               onClick = { sidebarExpanded = !sidebarExpanded },
-              modifier = Modifier
-                .size(36.dp)
-                .testTag("desktop_toggle_sidebar_button")
+              modifier = Modifier.testTag("desktop_toggle_sidebar_button")
             ) {
               Icon(
                 imageVector = if (sidebarExpanded) Icons.Rounded.MenuOpen else Icons.Rounded.Menu,
                 contentDescription = "Toggle sidebar",
                 tint = primaryText,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(21.dp)
               )
             }
             Box(
               modifier = Modifier
-                .size(26.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .size(28.dp)
+                .clip(RoundedCornerShape(9.dp))
                 .background(accent.copy(alpha = 0.16f)),
               contentAlignment = Alignment.Center
             ) {
               Icon(
-                imageVector = Icons.Rounded.DesktopWindows,
+                imageVector = if (isWidescreenDesktop) Icons.Rounded.DesktopWindows else Icons.Rounded.Tablet,
                 contentDescription = null,
                 tint = accent,
                 modifier = Modifier.size(16.dp)
@@ -300,18 +320,21 @@ fun AurixPcDesktopStudioShell(
               color = primaryText,
               maxLines = 1
             )
-            if (isMediumWidth) {
+            if (isTabletWidth) {
               Surface(
                 shape = CircleShape,
                 color = if (autoMusicEnabled) accent.copy(alpha = 0.14f) else cardBg,
                 border = BorderStroke(1.dp, if (autoMusicEnabled) accent.copy(alpha = 0.30f) else borderColor),
                 onClick = { onToggleAutoMusic(!autoMusicEnabled) },
-                modifier = Modifier.testTag("desktop_top_automusic_chip")
+                modifier = Modifier
+                  .minimumInteractiveComponentSize()
+                  .defaultMinSize(minHeight = 38.dp)
+                  .testTag("desktop_top_automusic_chip")
               ) {
                 Row(
-                  modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                   verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(5.dp)
+                  horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                   Box(
                     modifier = Modifier
@@ -333,7 +356,19 @@ fun AurixPcDesktopStudioShell(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
           ) {
-            if (isMediumWidth) {
+            if (tabs.size > 1 && isTabletWidth) {
+              DesktopTopChipButton(
+                icon = Icons.Rounded.Search,
+                label = if (isUltraWideDesktop) "Search" else "",
+                active = selectedIndex == 1,
+                accent = accent,
+                cardBg = cardBg,
+                borderColor = borderColor,
+                onClick = { onSelectTab(1) },
+                testTag = "desktop_quick_search_button"
+              )
+            }
+            if (isTabletWidth) {
               DesktopTopChipButton(
                 icon = Icons.Rounded.Keyboard,
                 label = "Keys",
@@ -347,7 +382,7 @@ fun AurixPcDesktopStudioShell(
             }
             DesktopTopChipButton(
               icon = Icons.Rounded.ViewSidebar,
-              label = if (isMediumWidth) "Panel" else "",
+              label = if (isTabletWidth) "Panel" else "",
               active = showRightInspector,
               accent = accent,
               cardBg = cardBg,
@@ -361,19 +396,20 @@ fun AurixPcDesktopStudioShell(
               color = Color(0xFFEF4444).copy(alpha = 0.14f),
               border = BorderStroke(1.dp, Color(0xFFEF4444).copy(alpha = 0.32f)),
               modifier = Modifier
-                .defaultMinSize(minHeight = 32.dp)
+                .minimumInteractiveComponentSize()
+                .defaultMinSize(minHeight = 38.dp)
                 .testTag("desktop_exit_mode_button")
             ) {
               Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
               ) {
                 Icon(
                   imageVector = Icons.Rounded.CloseFullscreen,
                   contentDescription = "Exit Desktop Mode",
                   tint = Color(0xFFEF4444),
-                  modifier = Modifier.size(14.dp)
+                  modifier = Modifier.size(15.dp)
                 )
                 Text(
                   text = "Exit",
@@ -389,22 +425,22 @@ fun AurixPcDesktopStudioShell(
       // Optional Keyboard Shortcuts Guide Strip
       AnimatedVisibility(visible = showShortcutsBanner) {
         Surface(
-          shape = RoundedCornerShape(12.dp),
+          shape = RoundedCornerShape(14.dp),
           color = panelBg,
           border = BorderStroke(1.dp, borderColor),
           modifier = Modifier
             .fillMaxWidth()
-            .height(30.dp)
+            .height(34.dp)
         ) {
           Row(
             modifier = Modifier
               .fillMaxSize()
-              .padding(horizontal = 12.dp),
+              .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
+            horizontalArrangement = Arrangement.SpaceBetween
           ) {
             Text(
-              text = "← / → Seek ±5s   ·   F Full Player   ·   1–4 Switch Tabs",
+              text = "← / → Seek ±5s   ·   F Full Player   ·   1–4 Switch Tabs   ·   Esc Dismiss",
               style = MaterialTheme.typography.labelSmall,
               color = secondaryText,
               maxLines = 1,
@@ -458,7 +494,7 @@ fun AurixPcDesktopStudioShell(
                   Row(
                     modifier = Modifier
                       .fillMaxWidth()
-                      .height(44.dp)
+                      .height(48.dp)
                       .clip(RoundedCornerShape(14.dp))
                       .background(itemBg)
                       .clickable { onSelectTab(index) }
@@ -467,6 +503,16 @@ fun AurixPcDesktopStudioShell(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = if (sidebarExpanded) Arrangement.Start else Arrangement.Center
                   ) {
+                    if (isSelected && sidebarExpanded) {
+                      Box(
+                        modifier = Modifier
+                          .width(3.dp)
+                          .height(18.dp)
+                          .clip(CircleShape)
+                          .background(accent)
+                      )
+                      Spacer(modifier = Modifier.width(8.dp))
+                    }
                     Icon(
                       imageVector = if (isSelected) tab.icon else tab.inactiveIcon,
                       contentDescription = tab.label,
@@ -489,9 +535,46 @@ fun AurixPcDesktopStudioShell(
                 }
               }
 
-              // Bottom Quick Auto Music Queue Trigger in Sidebar
+              // Bottom Quick Actions in Sidebar
               Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 HorizontalDivider(color = borderColor)
+                if (currentSong != null) {
+                  Surface(
+                    onClick = onOpenFullNowPlaying,
+                    shape = RoundedCornerShape(14.dp),
+                    color = cardBg,
+                    border = BorderStroke(1.dp, borderColor),
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .height(48.dp)
+                      .testTag("desktop_sidebar_full_player")
+                  ) {
+                    Row(
+                      modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = if (sidebarExpanded) 10.dp else 0.dp),
+                      verticalAlignment = Alignment.CenterVertically,
+                      horizontalArrangement = if (sidebarExpanded) Arrangement.Start else Arrangement.Center
+                    ) {
+                      Icon(
+                        imageVector = Icons.Rounded.OpenInFull,
+                        contentDescription = "Open Full Player",
+                        tint = primaryText,
+                        modifier = Modifier.size(18.dp)
+                      )
+                      if (sidebarExpanded) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                          text = "Now Playing",
+                          style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                          color = primaryText,
+                          maxLines = 1,
+                          overflow = TextOverflow.Ellipsis
+                        )
+                      }
+                    }
+                  }
+                }
                 Surface(
                   onClick = onGenerateContinuousQueue,
                   shape = RoundedCornerShape(14.dp),
@@ -499,7 +582,7 @@ fun AurixPcDesktopStudioShell(
                   border = BorderStroke(1.dp, accent.copy(alpha = 0.28f)),
                   modifier = Modifier
                     .fillMaxWidth()
-                    .height(42.dp)
+                    .height(48.dp)
                     .testTag("desktop_sidebar_generate_queue")
                 ) {
                   Row(
@@ -532,7 +615,7 @@ fun AurixPcDesktopStudioShell(
           // Center space intentionally transparent so underlying AurixApp screens show cleanly!
           Spacer(modifier = Modifier.weight(1f))
 
-          // DOCKED RIGHT STUDIO INSPECTOR (Widescreen >= 820dp)
+          // DOCKED RIGHT STUDIO INSPECTOR (Widescreen >= 880dp)
           if (inspectorDocked) {
             DesktopRightMusicEngineInspector(
               width = inspectorWidth,
@@ -560,16 +643,16 @@ fun AurixPcDesktopStudioShell(
           }
         }
 
-        // OVERLAY RIGHT INSPECTOR ON COMPACT/MEDIUM VIEWPORTS (< 820dp)
-        // Prevents ever squeezing the center stage!
+        // OVERLAY RIGHT INSPECTOR ON TABLET/PORTRAIT (< 880dp)
+        // Prevents squeezing the center workspace!
         androidx.compose.animation.AnimatedVisibility(
-          visible = showRightInspector && !isTrueDesktopWidth,
+          visible = showRightInspector && !isWidescreenDesktop,
           enter = fadeIn(tween(180)) + expandHorizontally(expandFrom = Alignment.End),
           exit = fadeOut(tween(150)) + shrinkHorizontally(shrinkTowards = Alignment.End),
           modifier = Modifier.align(Alignment.CenterEnd)
         ) {
           DesktopRightMusicEngineInspector(
-            width = (viewportWidth - 76.dp).coerceIn(240.dp, 310.dp),
+            width = (viewportWidth - 84.dp).coerceIn(260.dp, 340.dp),
             activeTab = activeInspectorTab,
             onSelectTab = { activeInspectorTab = it },
             currentSong = currentSong,
@@ -595,7 +678,7 @@ fun AurixPcDesktopStudioShell(
       }
 
       // ======================================================================
-      // 3. BOTTOM FULL-WIDTH DESKTOP NOW PLAYING TRANSPORT DOCK
+      // 3. BOTTOM FULL-WIDTH DESKTOP & TABLET TRANSPORT DOCK
       // ======================================================================
       Surface(
         shape = RoundedCornerShape(22.dp),
@@ -607,12 +690,12 @@ fun AurixPcDesktopStudioShell(
           .height(bottomDockHeight)
           .testTag("desktop_transport_dock")
       ) {
-        if (isMediumWidth) {
+        if (isTabletWidth) {
           // Widescreen 3-Zone Transport Dock: Track Info | Controls + Scrubber | Quick Actions
           Row(
             modifier = Modifier
               .fillMaxSize()
-              .padding(horizontal = 14.dp, vertical = 8.dp),
+              .padding(horizontal = 14.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp)
           ) {
@@ -620,6 +703,7 @@ fun AurixPcDesktopStudioShell(
             Row(
               modifier = Modifier
                 .weight(0.32f)
+                .defaultMinSize(minHeight = 48.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .clickable(enabled = currentSong != null) { onOpenFullNowPlaying() }
                 .padding(4.dp),
@@ -629,7 +713,13 @@ fun AurixPcDesktopStudioShell(
               DesktopSongArtwork(
                 song = currentSong,
                 cornerRadius = 12.dp,
-                modifier = Modifier.size(50.dp)
+                modifier = Modifier
+                  .size(54.dp)
+                  .then(
+                    if (isPlaying && currentSong != null) {
+                      Modifier.border(1.5.dp, accent.copy(alpha = 0.72f), RoundedCornerShape(12.dp))
+                    } else Modifier
+                  )
               )
               Column(
                 modifier = Modifier.weight(1f),
@@ -936,19 +1026,20 @@ private fun DesktopTopChipButton(
     color = if (active) accent.copy(alpha = 0.16f) else cardBg,
     border = BorderStroke(1.dp, if (active) accent.copy(alpha = 0.35f) else borderColor),
     modifier = Modifier
-      .defaultMinSize(minHeight = 32.dp)
+      .minimumInteractiveComponentSize()
+      .defaultMinSize(minHeight = 38.dp)
       .testTag(testTag)
   ) {
     Row(
-      modifier = Modifier.padding(horizontal = if (label.isNotEmpty()) 10.dp else 8.dp, vertical = 5.dp),
+      modifier = Modifier.padding(horizontal = if (label.isNotEmpty()) 11.dp else 10.dp, vertical = 6.dp),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(4.dp)
+      horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
       Icon(
         imageVector = icon,
         contentDescription = label.ifEmpty { "Toggle panel" },
         tint = if (active) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.size(15.dp)
+        modifier = Modifier.size(16.dp)
       )
       if (label.isNotEmpty()) {
         Text(
@@ -1007,17 +1098,28 @@ private fun DesktopRightMusicEngineInspector(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
       ) {
-        Text(
-          text = "Up Next & Lyrics",
-          style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-          color = MaterialTheme.colorScheme.onSurface
-        )
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+          Icon(
+            imageVector = activeTab.icon,
+            contentDescription = null,
+            tint = accent,
+            modifier = Modifier.size(17.dp)
+          )
+          Text(
+            text = "Studio Inspector",
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+            color = MaterialTheme.colorScheme.onSurface
+          )
+        }
         IconButton(onClick = onClose) {
           Icon(
             imageVector = Icons.Rounded.Close,
             contentDescription = "Close inspector",
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(16.dp)
+            modifier = Modifier.size(18.dp)
           )
         }
       }
@@ -1026,20 +1128,22 @@ private fun DesktopRightMusicEngineInspector(
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .clip(RoundedCornerShape(12.dp))
+          .clip(RoundedCornerShape(14.dp))
           .background(cardBg)
-          .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp)
+          .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
       ) {
         DesktopInspectorTab.entries.forEach { tab ->
           val selected = tab == activeTab
           Box(
             modifier = Modifier
               .weight(1f)
-              .clip(RoundedCornerShape(9.dp))
+              .minimumInteractiveComponentSize()
+              .defaultMinSize(minHeight = 40.dp)
+              .clip(RoundedCornerShape(10.dp))
               .background(if (selected) accent else Color.Transparent)
               .clickable { onSelectTab(tab) }
-              .padding(vertical = 6.dp)
+              .padding(horizontal = 4.dp, vertical = 8.dp)
               .testTag("desktop_inspector_tab_${tab.name.lowercase()}"),
             contentAlignment = Alignment.Center
           ) {
@@ -1104,9 +1208,11 @@ private fun DesktopRightMusicEngineInspector(
                   FilledTonalButton(
                     onClick = onGenerateContinuousQueue,
                     enabled = !isGeneratingAutoQueue,
-                    shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                    modifier = Modifier.fillMaxWidth().height(36.dp)
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .defaultMinSize(minHeight = 44.dp)
                   ) {
                     Icon(Icons.Rounded.AutoAwesome, null, modifier = Modifier.size(15.dp))
                     Spacer(modifier = Modifier.width(6.dp))
@@ -1119,10 +1225,17 @@ private fun DesktopRightMusicEngineInspector(
                 }
               }
 
-              // Queue List
+              // Queue List with count header
               val upNext = remember(queue, currentSong?.id) {
                 val curIdx = queue.indexOfFirst { it.id == currentSong?.id }
                 if (curIdx >= 0) queue.drop(curIdx) else queue
+              }
+              if (upNext.isNotEmpty()) {
+                Text(
+                  text = "Up Next (${upNext.size})",
+                  style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                  color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
               }
               if (upNext.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -1138,7 +1251,7 @@ private fun DesktopRightMusicEngineInspector(
                   modifier = Modifier.fillMaxSize(),
                   verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                  itemsIndexed(upNext.take(25), key = { idx, s -> "${s.id}_$idx" }) { _, song ->
+                  itemsIndexed(upNext.take(30), key = { idx, s -> "${s.id}_$idx" }) { _, song ->
                     val isCurrent = song.id == currentSong?.id
                     DesktopInspectorSongRow(
                       song = song,
@@ -1173,7 +1286,7 @@ private fun DesktopRightMusicEngineInspector(
               LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp)
               ) {
                 itemsIndexed(synced) { idx, line ->
                   val isActive = idx == activeIdx
@@ -1187,9 +1300,11 @@ private fun DesktopRightMusicEngineInspector(
                     color = if (isActive) accent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
                     modifier = Modifier
                       .fillMaxWidth()
-                      .clip(RoundedCornerShape(8.dp))
+                      .defaultMinSize(minHeight = 40.dp)
+                      .clip(RoundedCornerShape(10.dp))
+                      .background(if (isActive) accent.copy(alpha = 0.10f) else Color.Transparent)
                       .clickable { onSeekTo((line.timestampMs - lyricOffsetMs).coerceAtLeast(0L)) }
-                      .padding(horizontal = 6.dp, vertical = 4.dp)
+                      .padding(horizontal = 8.dp, vertical = 8.dp)
                   )
                 }
               }

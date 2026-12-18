@@ -25,7 +25,9 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -764,7 +766,7 @@ private fun AurixMainShell(
       .background(Color.Black)
   ) {
       // Main App Shell (GPU graphicsLayer reads animated states without recomposing root at 120Hz)
-      Box(
+      BoxWithConstraints(
         modifier = Modifier
           .fillMaxSize()
           .graphicsLayer {
@@ -780,9 +782,9 @@ private fun AurixMainShell(
           }
           .background(MaterialTheme.colorScheme.background)
       ) {
-        val isPcDesktopMode = pcDesktopModeOverride ?: (LocalConfiguration.current.screenWidthDp >= 840)
+        val isPcDesktopMode = pcDesktopModeOverride ?: (maxWidth >= 700.dp)
         var pcStagePadding by remember {
-          mutableStateOf(PaddingValues(start = 188.dp, top = 64.dp, end = 252.dp, bottom = 92.dp))
+          mutableStateOf(PaddingValues(start = 188.dp, top = 70.dp, end = 294.dp, bottom = 96.dp))
         }
         val topTabs = remember { listOf(Screen.Home, Screen.Search, Screen.Library, Screen.Settings) }
 
@@ -806,16 +808,31 @@ private fun AurixMainShell(
             )
           }
 
+          val stageBorderColor = if (darkTheme) {
+            Color.White.copy(alpha = 0.11f)
+          } else {
+            Color.Black.copy(alpha = 0.08f)
+          }
+          val stageSurfaceTint = if (darkTheme) {
+            Color(0xFF0B101B).copy(alpha = 0.56f)
+          } else {
+            Color.White.copy(alpha = 0.68f)
+          }
+
+          CompositionLocalProvider(LocalAurixDesktopStageActive provides isPcDesktopMode) {
           AnimatedContent(
           targetState = currentScreen,
           modifier = if (isPcDesktopMode) {
             Modifier
               .fillMaxSize()
               .padding(pcStagePadding)
+              .consumeWindowInsets(WindowInsets.statusBars)
               .graphicsLayer {
                 clip = true
                 shape = RoundedCornerShape(22.dp)
               }
+              .background(stageSurfaceTint, RoundedCornerShape(22.dp))
+              .border(1.dp, stageBorderColor, RoundedCornerShape(22.dp))
           } else {
             Modifier.fillMaxSize()
           },
@@ -1495,6 +1512,7 @@ private fun AurixMainShell(
               }
             )
           }
+        }
         }
         }
 

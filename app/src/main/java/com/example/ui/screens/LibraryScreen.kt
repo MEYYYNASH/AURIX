@@ -76,9 +76,11 @@ import androidx.compose.material.icons.rounded.Piano
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Whatshot
 import androidx.compose.material3.*
 import androidx.compose.material3.minimumInteractiveComponentSize
+import com.example.ui.theme.LocalAurixDesktopStageActive
 import com.example.ui.glass.AurixCrystalTone
 import com.example.ui.glass.GlassSegmented
 import com.example.ui.glass.LocalAurixHazeState
@@ -268,6 +270,8 @@ fun LibraryScreen(
   var multiSelectMode by remember { mutableStateOf(false) }
   var selectedSongIds by remember { mutableStateOf<Set<String>>(emptySet()) }
   var showBatchAlbumPicker by remember { mutableStateOf(false) }
+  var showLibraryToolsMenu by remember { mutableStateOf(false) }
+  val isDesktopStage = LocalAurixDesktopStageActive.current
   LaunchedEffect(selectedTab) {
     if (multiSelectMode) {
       multiSelectMode = false
@@ -366,9 +370,9 @@ fun LibraryScreen(
       .then(if (backdropCorner > 0.5.dp) Modifier.clip(RoundedCornerShape(backdropCorner)) else Modifier)
       .then(if (backdropBlur > 0.2.dp) Modifier.blur(backdropBlur) else Modifier)
       .padding(horizontal = 20.dp)
-      .windowInsetsPadding(WindowInsets.statusBars),
+      .then(if (isDesktopStage) Modifier else Modifier.windowInsetsPadding(WindowInsets.statusBars)),
   ) {
-    Spacer(modifier = Modifier.height(14.dp))
+    Spacer(modifier = Modifier.height(if (isDesktopStage) 8.dp else 14.dp))
     // Tier 1: Clean Minimal Header (Title + Subtitle on left, compact Sync + Primary CTA on right — never squeezes title)
     Row(
       modifier = Modifier.fillMaxWidth(),
@@ -404,10 +408,183 @@ fun LibraryScreen(
         )
       }
 
+      val quickReport: LibraryScanReport? = remember(localSongs, selectedTab) {
+        if (selectedTab == 0) LibraryCleanerEngine.scanLibrary(localSongs) else null
+      }
+      val cleanerIssueCount = quickReport?.let { it.missingFileTracks.size + it.duplicateTracks.size } ?: 0
+
       Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
       ) {
+        // 1-tap Done exit chip shown only while actively multi-selecting
+        if (multiSelectMode && selectedTab in 0..2) {
+          Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+              .minimumInteractiveComponentSize()
+              .height(40.dp)
+              .aurixCrystalGlassButton(
+                shape = CircleShape,
+                darkTheme = darkTheme,
+                tone = AurixCrystalTone.TINTED,
+                tintColor = Color(0xFFF97316),
+                pressedScale = 0.93f,
+                onClick = {
+                  multiSelectMode = false
+                  selectedSongIds = emptySet()
+                }
+              )
+              .testTag("library_multiselect_toggle_button")
+          ) {
+            Text(
+              text = stringResource(id = R.string.playlist_done_selecting),
+              style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+              color = if (darkTheme) Color(0xFFFDBA74) else Color(0xFFC2410C),
+              maxLines = 1,
+              softWrap = false,
+              modifier = Modifier.padding(horizontal = 13.dp)
+            )
+          }
+        }
+
+        // Compact Tools menu button (replaces the dedicated Tier 2 pill strip)
+        Box {
+          Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+              .minimumInteractiveComponentSize()
+              .size(40.dp)
+              .aurixCrystalGlassButton(
+                shape = CircleShape,
+                darkTheme = darkTheme,
+                tone = if (cleanerIssueCount > 0 || multiSelectMode) AurixCrystalTone.TINTED else AurixCrystalTone.NEUTRAL,
+                pressedScale = 0.90f,
+                onClick = { showLibraryToolsMenu = true }
+              )
+              .testTag("library_tools_menu_button")
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.Tune,
+              contentDescription = "Library tools",
+              tint = if (cleanerIssueCount > 0 || multiSelectMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+              modifier = Modifier.size(18.dp)
+            )
+            if (cleanerIssueCount > 0) {
+              Box(
+                modifier = Modifier
+                  .align(Alignment.TopEnd)
+                  .padding(top = 7.dp, end = 7.dp)
+                  .size(7.dp)
+                  .clip(CircleShape)
+                  .background(MaterialTheme.colorScheme.primary)
+              )
+            }
+          }
+
+          DropdownMenu(
+            expanded = showLibraryToolsMenu,
+            onDismissRequest = { showLibraryToolsMenu = false }
+          ) {
+            DropdownMenuItem(
+              text = { Text(stringResource(id = R.string.studio_hub_title), fontWeight = FontWeight.SemiBold) },
+              leadingIcon = {
+                Icon(
+                  imageVector = Icons.Rounded.AutoAwesome,
+                  contentDescription = null,
+                  tint = Color(0xFF8B5CF6)
+                )
+              },
+              onClick = {
+                showLibraryToolsMenu = false
+                onOpenStudioHub()
+              },
+              modifier = Modifier.testTag("library_studio_hub_button")
+            )
+            if (selectedTab == 0 && onOpenSpotifyOrLinkImporter != null) {
+              DropdownMenuItem(
+                text = { Text("Spotify / Link Import", fontWeight = FontWeight.SemiBold) },
+                leadingIcon = {
+                  Icon(
+                    imageVector = Icons.Rounded.Link,
+                    contentDescription = null,
+                    tint = SpotifyBrandGreen
+                  )
+                },
+                onClick = {
+                  showLibraryToolsMenu = false
+                  onOpenSpotifyOrLinkImporter()
+                },
+                modifier = Modifier.testTag("library_spotify_import_button")
+              )
+            }
+            if (selectedTab in 0..2) {
+              DropdownMenuItem(
+                text = {
+                  Text(
+                    if (multiSelectMode) stringResource(id = R.string.playlist_done_selecting)
+                    else stringResource(id = R.string.library_multiselect_short),
+                    fontWeight = FontWeight.SemiBold
+                  )
+                },
+                leadingIcon = {
+                  Icon(
+                    imageVector = Icons.Rounded.Checklist,
+                    contentDescription = null,
+                    tint = if (multiSelectMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                  )
+                },
+                onClick = {
+                  showLibraryToolsMenu = false
+                  multiSelectMode = !multiSelectMode
+                  if (!multiSelectMode) selectedSongIds = emptySet()
+                },
+                modifier = Modifier.testTag("library_multiselect_menu_item")
+              )
+            }
+            if (selectedTab == 0) {
+              DropdownMenuItem(
+                text = {
+                  Text(
+                    if (cleanerIssueCount > 0) "${stringResource(id = R.string.library_cleaner_short)} ($cleanerIssueCount)"
+                    else stringResource(id = R.string.library_cleaner_short),
+                    fontWeight = FontWeight.SemiBold
+                  )
+                },
+                leadingIcon = {
+                  Icon(
+                    imageVector = Icons.Rounded.CleaningServices,
+                    contentDescription = null,
+                    tint = if (cleanerIssueCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                  )
+                },
+                onClick = {
+                  showLibraryToolsMenu = false
+                  showLibraryCleanerSheet = true
+                },
+                modifier = Modifier.testTag("library_cleaner_button")
+              )
+            }
+            if (selectedTab == 2 && recentlyPlayed.isNotEmpty()) {
+              DropdownMenuItem(
+                text = { Text(stringResource(id = R.string.insights_pill_title), fontWeight = FontWeight.SemiBold) },
+                leadingIcon = {
+                  Icon(
+                    imageVector = Icons.Rounded.GraphicEq,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                  )
+                },
+                onClick = {
+                  showLibraryToolsMenu = false
+                  onOpenInsights()
+                },
+                modifier = Modifier.testTag("library_open_insights_button")
+              )
+            }
+          }
+        }
+
         // Circular Sync / Refresh button (Crystal Liquid Glass)
         Box(
           contentAlignment = Alignment.Center,
@@ -543,204 +720,6 @@ fun LibraryScreen(
                 )
               }
             }
-          }
-        }
-      }
-    }
-
-    Spacer(modifier = Modifier.height(10.dp))
-
-    // Tier 2: Compact Horizontally-Scrollable Quick Tools Strip (Crystal Liquid Glass pills)
-    Row(
-      modifier = Modifier
-        .fillMaxWidth()
-        .horizontalScroll(rememberScrollState()),
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-      verticalAlignment = Alignment.CenterVertically
-    ) {
-      val studioViolet = Color(0xFF8B5CF6)
-      Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-          .minimumInteractiveComponentSize()
-          .height(36.dp)
-          .aurixCrystalGlassButton(
-            shape = CircleShape,
-            darkTheme = darkTheme,
-            tone = AurixCrystalTone.TINTED,
-            tintColor = studioViolet,
-            pressedScale = 0.93f,
-            onClick = onOpenStudioHub
-          )
-          .testTag("library_studio_hub_button")
-      ) {
-        Row(
-          modifier = Modifier.padding(horizontal = 13.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-          Icon(
-            imageVector = Icons.Rounded.AutoAwesome,
-            contentDescription = stringResource(id = R.string.studio_hub_title),
-            tint = if (darkTheme) Color(0xFFC4B5FD) else studioViolet,
-            modifier = Modifier.size(15.dp)
-          )
-          Text(
-            text = stringResource(id = R.string.studio_short_label),
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-            color = if (darkTheme) Color(0xFFF3E8FF) else Color(0xFF5B21B6),
-            maxLines = 1,
-            softWrap = false
-          )
-        }
-      }
-
-      if (selectedTab == 0 && onOpenSpotifyOrLinkImporter != null) {
-        Box(
-          contentAlignment = Alignment.Center,
-          modifier = Modifier
-            .minimumInteractiveComponentSize()
-            .height(36.dp)
-            .aurixCrystalGlassButton(
-              shape = CircleShape,
-              darkTheme = darkTheme,
-              tone = AurixCrystalTone.TINTED,
-              tintColor = SpotifyBrandGreen,
-              pressedScale = 0.93f,
-              onClick = { onOpenSpotifyOrLinkImporter() }
-            )
-            .testTag("library_spotify_import_button")
-        ) {
-          Row(
-            modifier = Modifier.padding(horizontal = 13.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-          ) {
-            Icon(
-              imageVector = Icons.Rounded.Link,
-              contentDescription = "Import from Spotify or Link",
-              tint = SpotifyBrandGreen,
-              modifier = Modifier.size(15.dp)
-            )
-            Text(
-              text = "Spotify",
-              style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-              color = SpotifyBrandGreen,
-              maxLines = 1,
-              softWrap = false
-            )
-          }
-        }
-      }
-
-      if (selectedTab in 0..2) {
-        Box(
-          contentAlignment = Alignment.Center,
-          modifier = Modifier
-            .minimumInteractiveComponentSize()
-            .height(36.dp)
-            .aurixCrystalGlassButton(
-              shape = CircleShape,
-              darkTheme = darkTheme,
-              tone = if (multiSelectMode) AurixCrystalTone.TINTED else AurixCrystalTone.NEUTRAL,
-              pressedScale = 0.93f,
-              onClick = {
-                multiSelectMode = !multiSelectMode
-                if (!multiSelectMode) selectedSongIds = emptySet()
-              }
-            )
-            .testTag("library_multiselect_toggle_button")
-        ) {
-          Row(
-            modifier = Modifier.padding(horizontal = 13.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-          ) {
-            Icon(
-              imageVector = Icons.Rounded.Checklist,
-              contentDescription = stringResource(id = R.string.library_multiselect_toggle_cd),
-              tint = if (multiSelectMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-              modifier = Modifier.size(15.dp)
-            )
-            Text(
-              text = if (multiSelectMode) stringResource(id = R.string.playlist_done_selecting) else stringResource(id = R.string.library_multiselect_short),
-              style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-              color = if (multiSelectMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-              maxLines = 1,
-              softWrap = false
-            )
-          }
-        }
-      }
-
-      if (selectedTab == 0) {
-        val quickReport = remember(localSongs) {
-          LibraryCleanerEngine.scanLibrary(localSongs)
-        }
-        val issueCount = quickReport.missingFileTracks.size + quickReport.duplicateTracks.size
-        Box(
-          contentAlignment = Alignment.Center,
-          modifier = Modifier
-            .minimumInteractiveComponentSize()
-            .height(36.dp)
-            .aurixCrystalGlassButton(
-              shape = CircleShape,
-              darkTheme = darkTheme,
-              tone = if (quickReport.hasIssues) AurixCrystalTone.TINTED else AurixCrystalTone.NEUTRAL,
-              pressedScale = 0.93f,
-              onClick = { showLibraryCleanerSheet = true }
-            )
-            .testTag("library_cleaner_button")
-        ) {
-          Row(
-            modifier = Modifier.padding(horizontal = 13.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-          ) {
-            Icon(
-              imageVector = Icons.Rounded.CleaningServices,
-              contentDescription = stringResource(id = R.string.library_cleaner_title),
-              tint = if (quickReport.hasIssues) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-              modifier = Modifier.size(15.dp)
-            )
-            Text(
-              text = if (issueCount > 0) "${stringResource(id = R.string.library_cleaner_short)} ($issueCount)" else stringResource(id = R.string.library_cleaner_short),
-              style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-              color = if (quickReport.hasIssues) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-              maxLines = 1,
-              softWrap = false
-            )
-          }
-        }
-      }
-
-      if (selectedTab == 2 && recentlyPlayed.isNotEmpty()) {
-        Box(
-          contentAlignment = Alignment.Center,
-          modifier = Modifier
-            .minimumInteractiveComponentSize()
-            .height(36.dp)
-            .aurixCrystalGlassButton(
-              shape = CircleShape,
-              darkTheme = darkTheme,
-              tone = AurixCrystalTone.NEUTRAL,
-              pressedScale = 0.93f,
-              onClick = onOpenInsights
-            )
-            .testTag("library_open_insights_button")
-        ) {
-          Row(
-            modifier = Modifier.padding(horizontal = 13.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-          ) {
-            Text(
-              text = stringResource(id = R.string.insights_pill_title),
-              style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-              color = MaterialTheme.colorScheme.onSurface,
-              maxLines = 1,
-              softWrap = false
-            )
           }
         }
       }
@@ -1406,7 +1385,9 @@ fun LibraryScreen(
                 .testTag("library_album_grid"),
               verticalArrangement = Arrangement.spacedBy(14.dp),
               horizontalArrangement = Arrangement.spacedBy(12.dp),
-              contentPadding = PaddingValues(bottom = if (currentSong != null) 195.dp else 125.dp)
+              contentPadding = PaddingValues(
+                bottom = if (isDesktopStage) 24.dp else if (currentSong != null) 195.dp else 125.dp
+              )
             ) {
               item(
                 key = "album_hold_tip",
@@ -1748,7 +1729,9 @@ fun LibraryScreen(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                     contentPadding = PaddingValues(
                       end = if (!groupByGenre && visibleSongs.size >= 12) 26.dp else 0.dp,
-                      bottom = if (multiSelectMode) 250.dp else if (currentSong != null) 195.dp else 125.dp
+                      bottom = if (isDesktopStage) {
+                        if (multiSelectMode) 110.dp else 24.dp
+                      } else if (multiSelectMode) 250.dp else if (currentSong != null) 195.dp else 125.dp
                     )
                   ) {
                     // Unified 3-Column Frameless Albums Row above the Track List (matching the reference photo)
@@ -1977,7 +1960,7 @@ fun LibraryScreen(
                     },
                     modifier = Modifier
                       .align(Alignment.BottomCenter)
-                      .padding(bottom = if (currentSong != null) 168.dp else 102.dp)
+                      .padding(bottom = if (isDesktopStage) 20.dp else if (currentSong != null) 168.dp else 102.dp)
                   )
                 }
 
