@@ -1986,7 +1986,9 @@ private fun AurixMainShell(
             onClearAbLoop = { viewModel.clearAbLoop() },
             khmerTranslationState = lyricsKhmerTranslationState,
             onToggleKhmerTranslation = { viewModel.toggleLyricsKhmerTranslation() },
-            onRetryKhmerTranslation = { viewModel.retryLyricsKhmerTranslation() }
+            onRetryKhmerTranslation = { viewModel.retryLyricsKhmerTranslation() },
+            currentLanguage = currentLanguage,
+            onSetLanguage = { viewModel.setLanguage(it) }
           )
         }
       }

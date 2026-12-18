@@ -70,6 +70,8 @@ import com.example.playback.EqPreset
 import com.example.playback.EqualizerUiState
 import com.example.recommendation.MoodFlowPick
 import com.example.recommendation.SimilarTrack
+import com.example.ui.screens.studio.NowPlayingStudioHost
+import com.example.ui.screens.studio.PlayerSkin
 import com.example.ui.theme.HeartRed
 import kotlin.math.abs
 
@@ -179,7 +181,9 @@ fun NowPlayingSheet(
   onClearAbLoop: () -> Unit = {},
   khmerTranslationState: com.example.viewmodel.LyricsKhmerTranslationState = com.example.viewmodel.LyricsKhmerTranslationState(),
   onToggleKhmerTranslation: () -> Unit = {},
-  onRetryKhmerTranslation: () -> Unit = {}
+  onRetryKhmerTranslation: () -> Unit = {},
+  currentLanguage: String = "en",
+  onSetLanguage: (String) -> Unit = {}
 ) {
   BackHandler { onClose() }
   LaunchedEffect(song.id) {
@@ -252,6 +256,61 @@ fun NowPlayingSheet(
         khmerTranslationState = khmerTranslationState,
         onToggleKhmerTranslation = onToggleKhmerTranslation,
         onRetryKhmerTranslation = onRetryKhmerTranslation
+      )
+    } else if (
+      activeSkin == AurixPlayerSkin.NOIR_POSTER ||
+      activeSkin == AurixPlayerSkin.LIQUID_GLASS ||
+      activeSkin == AurixPlayerSkin.CASSETTE ||
+      activeSkin == AurixPlayerSkin.SWISS_EDITORIAL
+    ) {
+      val mappedStudioSkin = when (activeSkin) {
+        AurixPlayerSkin.NOIR_POSTER -> PlayerSkin.NoirPoster
+        AurixPlayerSkin.LIQUID_GLASS -> PlayerSkin.LiquidGlass
+        AurixPlayerSkin.CASSETTE -> PlayerSkin.Cassette
+        AurixPlayerSkin.SWISS_EDITORIAL -> PlayerSkin.SwissEditorial
+        else -> PlayerSkin.NoirPoster
+      }
+      NowPlayingStudioHost(
+        song = song,
+        isPlaying = isPlaying,
+        currentPositionMs = currentPositionMs,
+        positionProvider = positionProvider,
+        durationMs = durationMs,
+        lyricsResult = lyricsResult,
+        lyricOffsetMs = lyricOffsetMs,
+        showLyricsTab = showLyrics,
+        onToggleLyricsTab = { showLyrics = it },
+        activeSkin = mappedStudioSkin,
+        onSelectSkinId = onSelectPlayerSkin,
+        shuffleEnabled = shuffleEnabled,
+        repeatEnabled = repeatEnabled,
+        playbackSpeed = playbackSpeed,
+        sleepMinutes = sleepMinutes,
+        sleepRemainingSeconds = sleepRemainingSeconds,
+        sleepEndOfTrack = sleepEndOfTrack,
+        beatEnergy = computeOrbiBeatEnergy(spectrumBars, isPlaying, reducedMotion),
+        appReducedMotion = reducedMotion,
+        currentLanguage = currentLanguage,
+        onSetLanguage = onSetLanguage,
+        onPlayPause = onPlayPause,
+        onNext = onNext,
+        onPrevious = onPrevious,
+        onSeekTo = onSeek,
+        onToggleShuffle = onToggleShuffle,
+        onToggleRepeat = onToggleRepeat,
+        onToggleFavorite = onFavorite,
+        onSearchLyrics = onRetryLyrics,
+        onSetPlaybackSpeed = onSetPlaybackSpeed,
+        onSetSleepMinutes = onSetSleepMinutes,
+        onSetSleepEndOfTrack = onSetSleepEndOfTrack,
+        onCancelSleep = onCancelSleep,
+        onOpenQueue = { showQueue = true },
+        onOpenEqualizer = { showEqualizer = true },
+        onOpenDetails = { showDetails = true },
+        onOpenAllSkins = { showSkinPicker = true },
+        onClose = onClose,
+        equalizerState = equalizerState,
+        queue = queue
       )
     } else if (activeSkin == AurixPlayerSkin.POP) {
       PopNeoBrutalistPlayerStage(

@@ -145,8 +145,9 @@ class PreferencesManager(private val context: Context) {
     val FLOATING_MINI_LYRICS_ENABLED = booleanPreferencesKey("floating_mini_lyrics_enabled")
     val AUTO_LIBRARY_CLEANER_ENABLED = booleanPreferencesKey("auto_library_cleaner_enabled")
 
-    // Now Playing Player Skin (v2.7.0 — classic, pop, immersive, arc)
+    // Now Playing Player Skin (v2.7.0 — classic, pop, immersive, arc, noir_poster, liquid_glass, cassette, swiss_editorial)
     val PLAYER_SKIN = stringPreferencesKey("now_playing_player_skin")
+    val STUDIO_NOIR_ACCENT_HEX = stringPreferencesKey("studio_noir_accent_hex")
 
     // Performance Mode (reduces backdrop blur & heavy ambient animations for low/mid-tier devices)
     val PERFORMANCE_MODE = booleanPreferencesKey("performance_mode_enabled")
@@ -285,6 +286,9 @@ class PreferencesManager(private val context: Context) {
   }
   val playerSkin: Flow<String> = safeDataFlow.map { prefs ->
     prefs[PLAYER_SKIN] ?: "pop"
+  }
+  val studioNoirAccentHex: Flow<String> = safeDataFlow.map { prefs ->
+    prefs[STUDIO_NOIR_ACCENT_HEX] ?: "#FF3B2F"
   }
   val performanceMode: Flow<Boolean> = safeDataFlow.map { prefs ->
     prefs[PERFORMANCE_MODE] ?: false
@@ -630,6 +634,10 @@ class PreferencesManager(private val context: Context) {
 
   suspend fun setPlayerSkin(skinId: String) {
     context.dataStore.edit { prefs -> prefs[PLAYER_SKIN] = skinId }
+  }
+
+  suspend fun setStudioNoirAccentHex(hex: String) {
+    context.dataStore.edit { prefs -> prefs[STUDIO_NOIR_ACCENT_HEX] = hex }
   }
 
   suspend fun setPerformanceMode(enabled: Boolean) {

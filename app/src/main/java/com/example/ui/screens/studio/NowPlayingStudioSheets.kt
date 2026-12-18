@@ -1,0 +1,80 @@
+package com.example.ui.screens.studio
+
+import androidx.compose.runtime.Composable
+import com.example.model.Song
+import com.example.playback.EqPreset
+import com.example.playback.EqualizerUiState
+import com.example.ui.screens.EqualizerSheet
+import com.example.ui.screens.UpNextQueueSheet
+
+/**
+ * Shared Queue Bottom Sheet entry point delegating cleanly to AURIX's drag-to-reorder DJ queue sheet.
+ */
+@Composable
+fun QueueSheet(
+  currentSong: Song?,
+  queue: List<Song>,
+  isPlaying: Boolean,
+  reducedMotion: Boolean = false,
+  djAutoMixEnabled: Boolean = false,
+  beatfadeSeconds: Int = 4,
+  bpmMatchPercent: Int = 92,
+  onToggleDjAutoMix: (Boolean) -> Unit = {},
+  onOptimizeQueueForDj: () -> Unit = {},
+  onJumpToIndex: (Int) -> Unit,
+  onMoveItem: (Int, Int) -> Unit,
+  onRemoveItem: (Int) -> Unit,
+  onClearUpcoming: () -> Unit,
+  onDismiss: () -> Unit
+) {
+  UpNextQueueSheet(
+    currentSong = currentSong,
+    queue = queue,
+    isPlaying = isPlaying,
+    reducedMotion = reducedMotion,
+    djAutoMixEnabled = djAutoMixEnabled,
+    beatfadeSeconds = beatfadeSeconds,
+    bpmMatchPercent = bpmMatchPercent,
+    onToggleDjAutoMix = onToggleDjAutoMix,
+    onOptimizeQueueForDj = onOptimizeQueueForDj,
+    onJumpToIndex = onJumpToIndex,
+    onMoveItem = onMoveItem,
+    onRemoveItem = onRemoveItem,
+    onClearUpcoming = onClearUpcoming,
+    onDismiss = onDismiss
+  )
+}
+
+/**
+ * Shared Equalizer Bottom Sheet entry point delegating cleanly to AURIX's hardware 5-band Equalizer sheet.
+ */
+@Composable
+fun EqSheet(
+  state: EqualizerUiState,
+  onToggleEnabled: (Boolean) -> Unit,
+  onSelectPreset: (EqPreset) -> Unit,
+  onBandLevelChanged: (Int, Int) -> Unit,
+  onBassBoostChanged: (Int) -> Unit,
+  onVirtualizerChanged: (Int) -> Unit = {},
+  onToggleLoudnessNorm: (Boolean) -> Unit = {},
+  onLoudnessTargetGainChanged: (Int) -> Unit = {},
+  onToggleAutoBtEq: (Boolean) -> Unit = {},
+  onSelectRoutePreset: (com.example.playback.AudioOutputRoute, EqPreset) -> Unit = { _, _ -> },
+  onReset: () -> Unit,
+  onDismiss: () -> Unit
+) {
+  EqualizerSheet(
+    state = state,
+    onToggleEnabled = onToggleEnabled,
+    onSelectPreset = onSelectPreset,
+    onBandLevelChanged = onBandLevelChanged,
+    onBassBoostChanged = onBassBoostChanged,
+    onVirtualizerChanged = onVirtualizerChanged,
+    onToggleLoudnessNorm = onToggleLoudnessNorm,
+    onLoudnessTargetGainChanged = onLoudnessTargetGainChanged,
+    onToggleAutoBtEq = onToggleAutoBtEq,
+    onSelectRoutePreset = onSelectRoutePreset,
+    onReset = onReset,
+    onDismiss = onDismiss
+  )
+}

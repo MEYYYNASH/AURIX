@@ -1135,5 +1135,29 @@
     <string name="cinematic_menu_load_photo">ជ្រើសរូបភាពគម្រប</string>
     <string name="cinematic_menu_share_card">ចែករំលែកផ្ទាំងទំនុក</string>
     <string name="cinematic_menu_queue">បទបន្ទាប់</string>
+    <string name="studio_skin_noir_poster">Noir ផ្ទាំង</string>
+    <string name="studio_skin_liquid_glass">កញ្ចក់រាវ</string>
+    <string name="studio_skin_cassette">កាសែតបុរាណ</string>
+    <string name="studio_skin_swiss_editorial">ទស្សនាវដ្តី Swiss</string>
+    <string name="studio_cd_cycle_skin">ប្តូររចនាបថឧបករណ៍ចាក់</string>
+    <string name="studio_cd_back">ត្រឡប់ក្រោយ</string>
+    <string name="studio_search_lyrics">ស្វែងរកទំនុកច្រៀង</string>
+    <string name="studio_no_lyrics_short">រកមិនឃើញទំនុកច្រៀងសម្រាប់បទនេះទេ</string>
+    <string name="studio_action_queue">បញ្ជីចាក់</string>
+    <string name="studio_action_eq">ឧបករណ៍កែសំឡេង</string>
+    <string name="studio_action_details">ព័ត៌មានលម្អិត</string>
+    <string name="studio_menu_language">ភាសា</string>
+    <string name="studio_menu_speed">ល្បឿនចាក់</string>
+    <string name="studio_menu_sleep">កំណត់ម៉ោងបិទ</string>
+    <string name="studio_menu_accent">ពណ៌លេចធ្លោ Noir</string>
+    <string name="studio_menu_all_skins">រចនាបថទាំងអស់</string>
+    <string name="studio_sleep_end_of_track">ចប់បទនេះ</string>
+    <string name="studio_sleep_off">បិទ</string>
+    <string name="studio_cd_shuffle">ប្តូរការចាក់ចម្រុះ</string>
+    <string name="studio_cd_repeat">ប្តូរការចាក់ឡើងវិញ</string>
+    <string name="studio_cd_rewind">ខាថយ ១០ វិនាទី</string>
+    <string name="studio_cd_fast_forward">ខាទៅមុខ ១០ វិនាទី</string>
+    <string name="studio_double_tap_fav_cd">គម្របអាល់ប៊ុម ចុចពីរដងដើម្បីចូលចិត្ត</string>
 </resources>
+
 

@@ -57,6 +57,50 @@ data class VideoThemePreset(
 
 val AurixVideoThemePresets: List<VideoThemePreset> = listOf(
   VideoThemePreset(
+    id = "noir_poster",
+    label = "Noir Poster",
+    themeMode = AurixPlayerSkin.NOIR_POSTER.themeMode,
+    accentHex = AurixPlayerSkin.NOIR_POSTER.accentHex,
+    playerSkinId = AurixPlayerSkin.NOIR_POSTER.id,
+    previewBg = Color(0xFF08080A),
+    previewAccent = Color(0xFFFF3B2F),
+    supportsDynamicBg = false,
+    supportsAmbientGlow = true
+  ),
+  VideoThemePreset(
+    id = "liquid_glass",
+    label = "Liquid Glass",
+    themeMode = AurixPlayerSkin.LIQUID_GLASS.themeMode,
+    accentHex = AurixPlayerSkin.LIQUID_GLASS.accentHex,
+    playerSkinId = AurixPlayerSkin.LIQUID_GLASS.id,
+    previewBg = Color(0xFF0E1324),
+    previewAccent = Color(0xFF19C3FF),
+    supportsDynamicBg = true,
+    supportsAmbientGlow = true
+  ),
+  VideoThemePreset(
+    id = "cassette_retro",
+    label = "Cassette",
+    themeMode = AurixPlayerSkin.CASSETTE.themeMode,
+    accentHex = AurixPlayerSkin.CASSETTE.accentHex,
+    playerSkinId = AurixPlayerSkin.CASSETTE.id,
+    previewBg = Color(0xFFF3ECE0),
+    previewAccent = Color(0xFFD9481F),
+    supportsDynamicBg = false,
+    supportsAmbientGlow = true
+  ),
+  VideoThemePreset(
+    id = "swiss_editorial",
+    label = "Swiss Editorial",
+    themeMode = AurixPlayerSkin.SWISS_EDITORIAL.themeMode,
+    accentHex = AurixPlayerSkin.SWISS_EDITORIAL.accentHex,
+    playerSkinId = AurixPlayerSkin.SWISS_EDITORIAL.id,
+    previewBg = Color(0xFFF2EFE8),
+    previewAccent = Color(0xFFFF3D00),
+    supportsDynamicBg = false,
+    supportsAmbientGlow = true
+  ),
+  VideoThemePreset(
     id = "classic_glass",
     label = "Classic Glass",
     themeMode = AurixPlayerSkin.CLASSIC.themeMode,

@@ -1251,5 +1251,29 @@
     <string name="cinematic_menu_load_photo">Load cover photo</string>
     <string name="cinematic_menu_share_card">Share lyric card</string>
     <string name="cinematic_menu_queue">Up next queue</string>
+    <string name="studio_skin_noir_poster">Noir Poster</string>
+    <string name="studio_skin_liquid_glass">Liquid Glass</string>
+    <string name="studio_skin_cassette">Cassette</string>
+    <string name="studio_skin_swiss_editorial">Swiss Editorial</string>
+    <string name="studio_cd_cycle_skin">Switch player skin</string>
+    <string name="studio_cd_back">Back</string>
+    <string name="studio_search_lyrics">Search lyrics</string>
+    <string name="studio_no_lyrics_short">No lyrics found</string>
+    <string name="studio_action_queue">Queue</string>
+    <string name="studio_action_eq">Equalizer</string>
+    <string name="studio_action_details">Details</string>
+    <string name="studio_menu_language">Language</string>
+    <string name="studio_menu_speed">Playback Speed</string>
+    <string name="studio_menu_sleep">Sleep Timer</string>
+    <string name="studio_menu_accent">Noir Accent</string>
+    <string name="studio_menu_all_skins">All Player Themes</string>
+    <string name="studio_sleep_end_of_track">End of track</string>
+    <string name="studio_sleep_off">Off</string>
+    <string name="studio_cd_shuffle">Toggle shuffle</string>
+    <string name="studio_cd_repeat">Toggle repeat</string>
+    <string name="studio_cd_rewind">Rewind 10 seconds</string>
+    <string name="studio_cd_fast_forward">Fast forward 10 seconds</string>
+    <string name="studio_double_tap_fav_cd">Album cover, double-tap to favorite</string>
 </resources>
+
 

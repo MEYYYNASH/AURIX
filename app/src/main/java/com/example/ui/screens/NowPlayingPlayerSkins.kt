@@ -108,6 +108,54 @@ enum class AurixPlayerSkin(
   val glowSupportBadge: String,
   val glowSupportDetail: String
 ) {
+  NOIR_POSTER(
+    id = "noir_poster",
+    title = "Noir Poster",
+    subtitle = "B&W glitch poster, Anton blend type & 64-bar waveform",
+    badge = "NOIR",
+    themeMode = "amoled",
+    accentHex = "#FF3B2F",
+    supportsDynamicBg = false,
+    supportsAmbientGlow = true,
+    glowSupportBadge = "Cinema Grain · Waveform",
+    glowSupportDetail = "Stark B&W brutalist poster cover, tilted tape marquee, 64-bar waveform & cycleable accents"
+  ),
+  LIQUID_GLASS(
+    id = "liquid_glass",
+    title = "Liquid Glass",
+    subtitle = "Drifting aurora blobs, RenderEffect glass & light sweep",
+    badge = "AURORA",
+    themeMode = "dark",
+    accentHex = "#19C3FF",
+    supportsDynamicBg = true,
+    supportsAmbientGlow = true,
+    glowSupportBadge = "Aurora · RenderEffect",
+    glowSupportDetail = "Three drifting aurora blobs, frosted glass capsules & shimmering squircle cover frame"
+  ),
+  CASSETTE(
+    id = "cassette",
+    title = "Cassette",
+    subtitle = "Retro Canvas deck, spinning tape reels, LCD & VU needle",
+    badge = "TAPE",
+    themeMode = "light",
+    accentHex = "#D9481F",
+    supportsDynamicBg = false,
+    supportsAmbientGlow = true,
+    glowSupportBadge = "Analog Deck · Tick Dial",
+    glowSupportDetail = "Cream scanline paper, Canvas tape spools, VT323 green LCD, VU meter & latched keys"
+  ),
+  SWISS_EDITORIAL(
+    id = "swiss_editorial",
+    title = "Swiss Editorial",
+    subtitle = "Paper #F2EFE8 grid, tabular clock & vertical ruler",
+    badge = "SWISS",
+    themeMode = "light",
+    accentHex = "#FF3D00",
+    supportsDynamicBg = false,
+    supportsAmbientGlow = true,
+    glowSupportBadge = "Swiss Grid · Paper",
+    glowSupportDetail = "Editorial paper grid, huge Space Grotesk tabular timer, B&W cover & ruled 5-cell deck"
+  ),
   CLASSIC(
     id = "classic",
     title = "Classic Glass",
@@ -2410,6 +2458,10 @@ private fun PlayerSkinPreviewCard(
           .height(92.dp)
           .background(
             when (skin) {
+              AurixPlayerSkin.NOIR_POSTER -> Brush.verticalGradient(listOf(Color(0xFF151518), Color(0xFF070709)))
+              AurixPlayerSkin.LIQUID_GLASS -> Brush.linearGradient(listOf(Color(0xFF2B1C54), Color(0xFF0B273A), Color(0xFF180B24)))
+              AurixPlayerSkin.CASSETTE -> Brush.verticalGradient(listOf(Color(0xFFF6EFE2), Color(0xFFE7DEC9)))
+              AurixPlayerSkin.SWISS_EDITORIAL -> Brush.verticalGradient(listOf(Color(0xFFF2EFE8), Color(0xFFE8E3D8)))
               AurixPlayerSkin.POP -> Brush.verticalGradient(listOf(PopLilacBg, PopCreamCard))
               AurixPlayerSkin.IMMERSIVE -> Brush.verticalGradient(listOf(Color(0xFF6B2D86), Color(0xFF140D20)))
               AurixPlayerSkin.ARC -> Brush.verticalGradient(listOf(Color(0xFF1E523D), Color(0xFF0A1612)))
@@ -2423,6 +2475,158 @@ private fun PlayerSkinPreviewCard(
           .padding(horizontal = 12.dp, vertical = 10.dp)
       ) {
         when (skin) {
+          AurixPlayerSkin.NOIR_POSTER -> {
+            Column(
+              modifier = Modifier.fillMaxSize(),
+              verticalArrangement = Arrangement.SpaceBetween
+            ) {
+              Box(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .height(34.dp)
+                  .clip(RoundedCornerShape(6.dp))
+                  .background(Brush.verticalGradient(listOf(Color(0xFF333339), Color(0xFF111115))))
+                  .border(0.8.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(6.dp))
+              ) {
+                Box(
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .align(Alignment.TopCenter)
+                    .graphicsLayer { rotationZ = -2f }
+                    .background(Color(0xFFFF3B2F))
+                )
+              }
+              Canvas(modifier = Modifier.fillMaxWidth().height(16.dp)) {
+                val count = 18
+                val slot = size.width / count
+                for (i in 0 until count) {
+                  val amp = 0.35f + ((i * 37) % 10) * 0.06f
+                  val h = size.height * amp
+                  drawLine(
+                    color = if (i < 9) Color(0xFFFF3B2F) else Color.White.copy(alpha = 0.28f),
+                    start = Offset(i * slot + slot * 0.5f, size.height * 0.5f - h * 0.5f),
+                    end = Offset(i * slot + slot * 0.5f, size.height * 0.5f + h * 0.5f),
+                    strokeWidth = 2.dp.toPx(),
+                    cap = StrokeCap.Round
+                  )
+                }
+              }
+              Box(
+                modifier = Modifier
+                  .size(16.dp)
+                  .align(Alignment.CenterHorizontally)
+                  .clip(CircleShape)
+                  .background(Color.White)
+                  .border(2.dp, Color(0xFFFF3B2F), CircleShape)
+              )
+            }
+          }
+          AurixPlayerSkin.LIQUID_GLASS -> {
+            Column(
+              modifier = Modifier.fillMaxSize(),
+              verticalArrangement = Arrangement.SpaceBetween,
+              horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+              Box(
+                modifier = Modifier
+                  .size(36.dp)
+                  .clip(RoundedCornerShape(12.dp))
+                  .background(Brush.linearGradient(listOf(Color(0xFF7C5CFF), Color(0xFF19C3FF), Color(0xFFFF5FA2))))
+                  .border(1.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+              )
+              Box(
+                modifier = Modifier
+                  .fillMaxWidth(0.84f)
+                  .height(10.dp)
+                  .clip(CircleShape)
+                  .background(Color.White.copy(alpha = 0.16f))
+                  .border(0.6.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+              )
+              Box(
+                modifier = Modifier
+                  .size(15.dp)
+                  .clip(CircleShape)
+                  .background(Brush.linearGradient(listOf(Color.White, Color(0xFF8BE5FF))))
+              )
+            }
+          }
+          AurixPlayerSkin.CASSETTE -> {
+            Column(
+              modifier = Modifier.fillMaxSize(),
+              verticalArrangement = Arrangement.SpaceBetween,
+              horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+              Box(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .height(38.dp)
+                  .clip(RoundedCornerShape(6.dp))
+                  .background(Color(0xFF211E1B))
+                  .padding(horizontal = 8.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center
+              ) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                  Box(Modifier.size(14.dp).clip(CircleShape).background(Color(0xFFF6EFE2)).border(2.dp, Color(0xFFD9481F), CircleShape))
+                  Box(Modifier.size(14.dp).clip(CircleShape).background(Color(0xFFF6EFE2)).border(2.dp, Color(0xFFD9481F), CircleShape))
+                }
+              }
+              Box(
+                modifier = Modifier
+                  .fillMaxWidth(0.88f)
+                  .height(11.dp)
+                  .clip(RoundedCornerShape(3.dp))
+                  .background(Color(0xFF132619))
+              )
+              Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                repeat(4) { idx ->
+                  Box(
+                    Modifier
+                      .width(14.dp)
+                      .height(10.dp)
+                      .clip(RoundedCornerShape(2.dp))
+                      .background(if (idx == 1) Color(0xFFD9481F) else Color(0xFF1F1C18))
+                  )
+                }
+              }
+            }
+          }
+          AurixPlayerSkin.SWISS_EDITORIAL -> {
+            Column(
+              modifier = Modifier.fillMaxSize(),
+              verticalArrangement = Arrangement.SpaceBetween
+            ) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                Box(Modifier.width(42.dp).height(16.dp).background(Color(0xFF0D0D0D)))
+                Box(Modifier.width(18.dp).height(16.dp).background(Color(0xFFFF3D00)))
+              }
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                Box(Modifier.size(28.dp).background(Color(0xFF3A3A3A)).border(1.dp, Color(0xFF0D0D0D)))
+                Box(Modifier.width(3.dp).height(26.dp).background(Color(0xFFFF3D00)))
+              }
+              Row(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .height(12.dp)
+                  .border(1.dp, Color(0xFF0D0D0D))
+              ) {
+                Box(Modifier.weight(1f).fillMaxHeight())
+                Box(Modifier.weight(1.2f).fillMaxHeight().background(Color(0xFF0D0D0D)))
+                Box(Modifier.weight(1f).fillMaxHeight())
+              }
+            }
+          }
           AurixPlayerSkin.POP -> {
             Column(
               modifier = Modifier.fillMaxSize(),

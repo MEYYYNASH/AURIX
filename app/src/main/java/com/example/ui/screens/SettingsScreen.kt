@@ -620,7 +620,7 @@ fun SettingsScreen(
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                   Text(
-                    text = "8 Themes & Player Styles",
+                    text = "${AurixPlayerSkin.entries.size} Themes & Player Styles",
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onSurface
                   )
