@@ -65,9 +65,11 @@ sealed interface PlayerSkin {
   fun labelFor(language: String): String =
     if (language.equals("km", ignoreCase = true)) labelKm else labelEn
 
-  fun next(): PlayerSkin {
-    val index = entries.indexOf(this).coerceAtLeast(0)
-    return entries[(index + 1) % entries.size]
+  fun next(): PlayerSkin = when (this) {
+    NoirPoster -> LiquidGlass
+    LiquidGlass -> Cassette
+    Cassette -> SwissEditorial
+    SwissEditorial -> NoirPoster
   }
 
   data object NoirPoster : PlayerSkin {
@@ -103,10 +105,16 @@ sealed interface PlayerSkin {
   }
 
   companion object {
-    val entries: List<PlayerSkin> = listOf(NoirPoster, LiquidGlass, Cassette, SwissEditorial)
+    val entries: List<PlayerSkin>
+      get() = listOf(NoirPoster, LiquidGlass, Cassette, SwissEditorial)
 
-    fun fromId(id: String?): PlayerSkin =
-      entries.firstOrNull { it.id.equals(id?.trim(), ignoreCase = true) } ?: NoirPoster
+    fun fromId(id: String?): PlayerSkin = when (id?.trim()?.lowercase()) {
+      NoirPoster.id -> NoirPoster
+      LiquidGlass.id -> LiquidGlass
+      Cassette.id -> Cassette
+      SwissEditorial.id -> SwissEditorial
+      else -> NoirPoster
+    }
   }
 }
 

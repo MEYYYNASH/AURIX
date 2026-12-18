@@ -261,6 +261,8 @@ fun NoirPosterSkin(
                 .testTag("noir_poster_cover_hero")
             ) {
               val coverWidthDp = maxWidth
+              val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+              val diffPaint = remember { Paint().apply { blendMode = BlendMode.Difference } }
               val isTitleKhmer = containsKhmerText(state.song.title)
               val posterWords = remember(state.song.title) {
                 val raw = state.song.title.ifBlank { "AURIX" }.trim()
@@ -272,9 +274,9 @@ fun NoirPosterSkin(
                   raw to ""
                 }
               }
-              // ~27% of screen width condensed title for Latin poster headlines, safely fitted if longer
-              val rawTitleSp = (coverWidthDp.value * if (isTitleKhmer) 0.115f else 0.255f)
-                .coerceIn(32f, 96f).sp
+              // ~27% of screen width condensed title for Latin poster headlines, normalized against fontScale
+              val rawTitleSp = ((coverWidthDp.value * if (isTitleKhmer) 0.115f else 0.255f) / fontScale)
+                .coerceIn(28f, 92f).sp
 
               // Offscreen layer so BlendMode.Difference composites cleanly against the cover inside
               Box(
@@ -355,10 +357,13 @@ fun NoirPosterSkin(
                 ) { (line1, line2) ->
                   Column(
                     modifier = Modifier.drawWithContent {
-                      val layerPaint = Paint().apply { blendMode = BlendMode.Difference }
-                      drawContext.canvas.saveLayer(Rect(Offset.Zero, size), layerPaint)
-                      drawContent()
-                      drawContext.canvas.restore()
+                      if (size.width > 0f && size.height > 0f) {
+                        drawContext.canvas.saveLayer(Rect(Offset.Zero, size), diffPaint)
+                        drawContent()
+                        drawContext.canvas.restore()
+                      } else {
+                        drawContent()
+                      }
                     }
                   ) {
                     val fontFam = if (isTitleKhmer) StudioFonts.KantumruyPro else StudioFonts.Anton

@@ -26,6 +26,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -191,24 +192,25 @@ fun NowPlayingStudioHost(
     )
   }
 
-  val callbacks = remember(
-    activeSkin,
-    noirAccent,
-    currentLanguage,
-    livePositionMs,
-    durationMs
-  ) {
+  val latestSkin by rememberUpdatedState(activeSkin)
+  val latestNoirAccent by rememberUpdatedState(noirAccent)
+  val latestLanguage by rememberUpdatedState(currentLanguage)
+  val latestPositionMs by rememberUpdatedState(livePositionMs)
+  val latestDurationMs by rememberUpdatedState(durationMs)
+  val latestSongDurationMs by rememberUpdatedState(song.durationSeconds * 1000L)
+
+  val callbacks = remember {
     PlayerCallbacks(
       onBack = onClose,
       onSelectTab = { tab -> onToggleLyricsTab(tab == PlayerTab.LYRICS) },
       onCycleSkin = {
-        val nextSkin = activeSkin.next()
-        toastSkinName = nextSkin.labelFor(currentLanguage)
+        val nextSkin = latestSkin.next()
+        toastSkinName = nextSkin.labelFor(latestLanguage)
         toastTrigger++
         onSelectSkinId(nextSkin.id)
       },
       onCycleNoirAccent = {
-        val nextAccent = noirAccent.next()
+        val nextAccent = latestNoirAccent.next()
         scope.launch { prefs.setStudioNoirAccentHex(nextAccent.hex) }
       },
       onSelectNoirAccent = { chosen ->
@@ -218,10 +220,10 @@ fun NowPlayingStudioHost(
       onNext = onNext,
       onPrevious = onPrevious,
       onSeekTo = onSeekTo,
-      onRewind10 = { onSeekTo((livePositionMs - 10_000L).coerceAtLeast(0L)) },
+      onRewind10 = { onSeekTo((latestPositionMs - 10_000L).coerceAtLeast(0L)) },
       onFastForward10 = {
-        val maxDur = durationMs.coerceAtLeast(song.durationSeconds * 1000L)
-        onSeekTo((livePositionMs + 10_000L).coerceAtMost(maxDur))
+        val maxDur = latestDurationMs.coerceAtLeast(latestSongDurationMs)
+        onSeekTo((latestPositionMs + 10_000L).coerceAtMost(maxDur))
       },
       onToggleShuffle = onToggleShuffle,
       onToggleRepeat = onToggleRepeat,
@@ -247,22 +249,24 @@ fun NowPlayingStudioHost(
         val frac = (animatedOffsetPx / dismissThresholdPx).coerceIn(0f, 1f)
         alpha = 1f - (frac * 0.25f)
       }
-      .pointerInput(dismissThresholdPx) {
-        detectVerticalDragGestures(
-          onVerticalDrag = { _, dragAmount ->
-            if (dragOffsetPx + dragAmount >= 0f) {
-              dragOffsetPx = (dragOffsetPx + dragAmount).coerceAtLeast(0f)
-            }
-          },
-          onDragEnd = {
-            if (dragOffsetPx >= dismissThresholdPx) {
-              haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-              onClose()
-            }
-            dragOffsetPx = 0f
-          },
-          onDragCancel = { dragOffsetPx = 0f }
-        )
+      .pointerInput(dismissThresholdPx, showLyricsTab) {
+        if (!showLyricsTab) {
+          detectVerticalDragGestures(
+            onVerticalDrag = { _, dragAmount ->
+              if (dragOffsetPx + dragAmount >= 0f) {
+                dragOffsetPx = (dragOffsetPx + dragAmount).coerceAtLeast(0f)
+              }
+            },
+            onDragEnd = {
+              if (dragOffsetPx >= dismissThresholdPx) {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                onClose()
+              }
+              dragOffsetPx = 0f
+            },
+            onDragCancel = { dragOffsetPx = 0f }
+          )
+        }
       }
   ) {
     AnimatedContent(

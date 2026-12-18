@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -60,6 +59,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -178,7 +178,8 @@ fun SwissEditorialSkin(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 6.dp)
             ) {
-              val clockSp = (maxWidth.value * 0.245f).coerceIn(58f, 108f).sp
+              val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+              val clockSp = ((maxWidth.value * 0.23f) / fontScale).coerceIn(48f, 96f).sp
               Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Bottom,
@@ -191,11 +192,13 @@ fun SwissEditorialSkin(
                     fontWeight = FontWeight.Bold,
                     fontSize = clockSp,
                     lineHeight = clockSp * 0.92f,
-                    letterSpacing = (-2.5).sp,
+                    letterSpacing = (-2).sp,
                     fontFeatureSettings = "tnum",
                     color = SwissInk
                   ),
-                  maxLines = 1
+                  maxLines = 1,
+                  softWrap = false,
+                  modifier = Modifier.weight(1f, fill = false)
                 )
 
                 Column(
@@ -306,18 +309,28 @@ fun SwissEditorialSkin(
                   overflow = TextOverflow.Ellipsis,
                   modifier = Modifier
                     .layout { measurable, constraints ->
+                      val maxW = if (constraints.hasBoundedHeight) constraints.maxHeight else constraints.maxWidth
+                      val maxH = if (constraints.hasBoundedWidth) constraints.maxWidth else constraints.maxHeight
                       val placeable = measurable.measure(
                         constraints.copy(
-                          minWidth = constraints.minHeight,
-                          maxWidth = constraints.maxHeight,
+                          minWidth = 0,
+                          maxWidth = maxW.coerceAtLeast(0),
                           minHeight = 0,
-                          maxHeight = constraints.maxWidth
+                          maxHeight = maxH.coerceAtLeast(0)
                         )
                       )
-                      layout(placeable.height, placeable.width) {
+                      val outW = placeable.height.coerceIn(
+                        constraints.minWidth,
+                        constraints.maxWidth.coerceAtLeast(constraints.minWidth)
+                      )
+                      val outH = placeable.width.coerceIn(
+                        constraints.minHeight,
+                        constraints.maxHeight.coerceAtLeast(constraints.minHeight)
+                      )
+                      layout(outW, outH) {
                         placeable.place(
-                          x = -(placeable.width / 2 - placeable.height / 2),
-                          y = placeable.width / 2 - placeable.height / 2
+                          x = (outW - placeable.width) / 2,
+                          y = (outH - placeable.height) / 2
                         )
                       }
                     }
@@ -418,7 +431,6 @@ fun SwissEditorialSkin(
             Row(
               modifier = Modifier
                 .fillMaxWidth()
-                .height(IntrinsicSize.Min)
                 .height(64.dp),
               verticalAlignment = Alignment.CenterVertically
             ) {
