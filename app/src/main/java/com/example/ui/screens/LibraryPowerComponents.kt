@@ -2,6 +2,8 @@ package com.example.ui.screens
 
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -605,31 +607,63 @@ fun LibraryMultiSelectActionBar(
   modifier: Modifier = Modifier
 ) {
   val liquidGlass = LocalAurixLiquidGlass.current
+  val ease = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
   AnimatedVisibility(
     visible = visible,
-    enter = slideInVertically { it / 2 } + fadeIn(),
-    exit = slideOutVertically { it / 2 } + fadeOut(),
+    enter = slideInVertically(animationSpec = tween(380, easing = ease)) { it / 2 } + fadeIn(tween(320, easing = ease)),
+    exit = slideOutVertically(animationSpec = tween(320, easing = ease)) { it / 2 } + fadeOut(tween(260, easing = ease)),
     modifier = modifier
   ) {
-    val shape = RoundedCornerShape(24.dp)
-    val bg = if (darkTheme) {
-      Color(0xFF141326).copy(alpha = (0.86f + liquidGlass.surfaceOpacity * 0.14f).coerceIn(0.86f, 0.97f))
+    val shape = RoundedCornerShape(28.dp)
+    val glassGradient = if (darkTheme) {
+      val baseAlpha = (0.82f + liquidGlass.surfaceOpacity * 0.14f).coerceIn(0.80f, 0.96f)
+      Brush.linearGradient(
+        colors = listOf(
+          Color(0xFF281D46).copy(alpha = baseAlpha),
+          Color(0xFF150E2A).copy(alpha = baseAlpha),
+          Color(0xFF1F163B).copy(alpha = baseAlpha)
+        )
+      )
     } else {
-      Color.White.copy(alpha = 0.96f)
+      Brush.linearGradient(
+        colors = listOf(
+          Color.White.copy(alpha = 0.96f),
+          Color(0xFFF3F5FF).copy(alpha = 0.94f)
+        )
+      )
     }
+    val highlightBorder = if (darkTheme) {
+      Brush.linearGradient(
+        colors = listOf(
+          Color.White.copy(alpha = 0.28f),
+          Color.White.copy(alpha = 0.06f),
+          Color.White.copy(alpha = 0.14f)
+        )
+      )
+    } else {
+      Brush.linearGradient(
+        colors = listOf(
+          Color.White,
+          Color.Black.copy(alpha = 0.08f)
+        )
+      )
+    }
+
+    val periwinkle = Color(0xFF7B8CFF)
+    val orangeAccent = Color(0xFFFFB27A)
+    val pinkAccent = Color(0xFFFF7EB6)
+    val violetAccent = Color(0xFFA47BFF)
+    val redAccent = Color(0xFFFF7B8A)
+
     Column(
       modifier = Modifier
         .fillMaxWidth()
         .clip(shape)
-        .background(bg)
-        .border(
-          1.dp,
-          if (darkTheme) Color.White.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.10f),
-          shape
-        )
-        .padding(horizontal = 12.dp, vertical = 10.dp)
+        .background(glassGradient)
+        .border(1.dp, highlightBorder, shape)
+        .padding(horizontal = 14.dp, vertical = 12.dp)
         .testTag("library_multiselect_bar"),
-      verticalArrangement = Arrangement.spacedBy(8.dp)
+      verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
       Row(
         modifier = Modifier.fillMaxWidth(),
@@ -638,45 +672,77 @@ fun LibraryMultiSelectActionBar(
       ) {
         Text(
           text = stringResource(id = R.string.library_multiselect_count, selectedCount),
-          style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-          color = MaterialTheme.colorScheme.primary
+          style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+          color = if (darkTheme) periwinkle else MaterialTheme.colorScheme.primary
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          TextButton(
+        Row(
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          val allSelected = selectedCount >= totalCount && totalCount > 0
+          Surface(
             onClick = onSelectAllToggle,
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-            modifier = Modifier.testTag("multiselect_select_all")
+            shape = CircleShape,
+            color = orangeAccent.copy(alpha = if (darkTheme) 0.22f else 0.24f),
+            border = BorderStroke(1.dp, orangeAccent.copy(alpha = 0.38f)),
+            modifier = Modifier
+              .defaultMinSize(minWidth = 84.dp, minHeight = 36.dp)
+              .testTag("multiselect_select_all")
           ) {
-            Text(
-              text = if (selectedCount >= totalCount && totalCount > 0) {
-                stringResource(id = R.string.library_multiselect_clear_all)
-              } else {
-                stringResource(id = R.string.library_multiselect_select_all)
-              },
-              style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
-            )
+            Box(
+              contentAlignment = Alignment.Center,
+              modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+              Text(
+                text = if (allSelected) {
+                  stringResource(id = R.string.library_multiselect_clear_all)
+                } else {
+                  stringResource(id = R.string.library_multiselect_select_all)
+                },
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                color = if (darkTheme) orangeAccent else Color(0xFFC2410C),
+                maxLines = 1,
+                softWrap = false
+              )
+            }
           }
           IconButton(
             onClick = onCancel,
-            modifier = Modifier.testTag("multiselect_cancel")
+            modifier = Modifier
+              .minimumInteractiveComponentSize()
+              .testTag("multiselect_cancel")
           ) {
-            Icon(
-              imageVector = Icons.Rounded.Close,
-              contentDescription = stringResource(id = R.string.cd_close_sheet),
-              modifier = Modifier.size(18.dp)
-            )
+            Box(
+              contentAlignment = Alignment.Center,
+              modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(
+                  if (darkTheme) Color.White.copy(alpha = 0.12f)
+                  else Color.Black.copy(alpha = 0.06f)
+                )
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.Close,
+                contentDescription = stringResource(id = R.string.cd_close_sheet),
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(16.dp)
+              )
+            }
           }
         }
       }
 
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
       ) {
         MultiSelectChipAction(
           icon = Icons.Rounded.QueuePlayNext,
           label = stringResource(id = R.string.library_batch_queue),
           enabled = selectedCount > 0,
+          tint = if (darkTheme) periwinkle else Color(0xFF4F46E5),
+          darkTheme = darkTheme,
           modifier = Modifier.weight(1f).testTag("multiselect_play_next"),
           onClick = onPlayNextBatch
         )
@@ -684,6 +750,8 @@ fun LibraryMultiSelectActionBar(
           icon = Icons.Rounded.Favorite,
           label = stringResource(id = R.string.library_batch_like),
           enabled = selectedCount > 0,
+          tint = if (darkTheme) pinkAccent else Color(0xFFDB2777),
+          darkTheme = darkTheme,
           modifier = Modifier.weight(1f).testTag("multiselect_favorite"),
           onClick = onFavoriteBatch
         )
@@ -691,6 +759,8 @@ fun LibraryMultiSelectActionBar(
           icon = Icons.Rounded.LibraryAdd,
           label = stringResource(id = R.string.library_batch_album),
           enabled = selectedCount > 0,
+          tint = if (darkTheme) violetAccent else Color(0xFF7C3AED),
+          darkTheme = darkTheme,
           modifier = Modifier.weight(1f).testTag("multiselect_add_album"),
           onClick = onAddToAlbumBatch
         )
@@ -698,7 +768,8 @@ fun LibraryMultiSelectActionBar(
           icon = Icons.Rounded.DeleteOutline,
           label = stringResource(id = R.string.library_batch_remove),
           enabled = selectedCount > 0,
-          tint = Color(0xFFFB7185),
+          tint = if (darkTheme) redAccent else Color(0xFFDC2626),
+          darkTheme = darkTheme,
           modifier = Modifier.weight(1f).testTag("multiselect_remove"),
           onClick = onRemoveBatch
         )
@@ -713,31 +784,33 @@ private fun MultiSelectChipAction(
   label: String,
   enabled: Boolean,
   tint: Color = MaterialTheme.colorScheme.onSurface,
+  darkTheme: Boolean = true,
   modifier: Modifier = Modifier,
   onClick: () -> Unit
 ) {
+  val bgAlpha = if (enabled) (if (darkTheme) 0.16f else 0.12f) else 0.04f
   Surface(
     onClick = onClick,
     enabled = enabled,
-    shape = RoundedCornerShape(14.dp),
-    color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 0.08f else 0.03f),
-    modifier = modifier.defaultMinSize(minHeight = 44.dp)
+    shape = RoundedCornerShape(20.dp),
+    color = tint.copy(alpha = bgAlpha),
+    modifier = modifier.defaultMinSize(minHeight = 52.dp)
   ) {
     Column(
-      modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+      modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(2.dp)
+      verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
       Icon(
         imageVector = icon,
         contentDescription = label,
-        tint = tint.copy(alpha = if (enabled) 1f else 0.4f),
-        modifier = Modifier.size(18.dp)
+        tint = tint.copy(alpha = if (enabled) 1f else 0.36f),
+        modifier = Modifier.size(19.dp)
       )
       Text(
         text = label,
-        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold),
-        color = tint.copy(alpha = if (enabled) 0.92f else 0.4f),
+        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold),
+        color = tint.copy(alpha = if (enabled) 0.96f else 0.36f),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis
       )

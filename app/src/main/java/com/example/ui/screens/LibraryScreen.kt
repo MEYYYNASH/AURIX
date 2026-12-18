@@ -269,6 +269,7 @@ fun LibraryScreen(
   var showLibraryCleanerSheet by remember { mutableStateOf(false) }
   var multiSelectMode by remember { mutableStateOf(false) }
   var selectedSongIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+  var selectedAlbumIds by remember { mutableStateOf<Set<String>>(emptySet()) }
   var showBatchAlbumPicker by remember { mutableStateOf(false) }
   var showLibraryToolsMenu by remember { mutableStateOf(false) }
   val isDesktopStage = LocalAurixDesktopStageActive.current
@@ -276,6 +277,7 @@ fun LibraryScreen(
     if (multiSelectMode) {
       multiSelectMode = false
       selectedSongIds = emptySet()
+      selectedAlbumIds = emptySet()
     }
   }
   var createBackdropFactor by remember { mutableFloatStateOf(0f) }
@@ -387,8 +389,8 @@ fun LibraryScreen(
         Text(
           text = stringResource(id = R.string.library_title),
           style = MaterialTheme.typography.displayLarge.copy(
-            fontSize = 28.sp,
-            lineHeight = 33.sp,
+            fontSize = 32.sp,
+            lineHeight = 36.sp,
             fontWeight = FontWeight.ExtraBold
           ),
           color = MaterialTheme.colorScheme.onBackground,
@@ -417,30 +419,39 @@ fun LibraryScreen(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
       ) {
-        // 1-tap Done exit chip shown only while actively multi-selecting
-        if (multiSelectMode && selectedTab in 0..2) {
+        // Orange Select / Done pill (fixed minWidth avoids layout shift when label changes)
+        if (selectedTab in 0..3) {
+          val orangeTint = Color(0xFFFFB27A)
           Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
               .minimumInteractiveComponentSize()
+              .defaultMinSize(minWidth = 74.dp)
               .height(40.dp)
               .aurixCrystalGlassButton(
                 shape = CircleShape,
                 darkTheme = darkTheme,
                 tone = AurixCrystalTone.TINTED,
-                tintColor = Color(0xFFF97316),
-                pressedScale = 0.93f,
+                tintColor = orangeTint,
+                pressedScale = 0.95f,
                 onClick = {
-                  multiSelectMode = false
-                  selectedSongIds = emptySet()
+                  multiSelectMode = !multiSelectMode
+                  if (!multiSelectMode) {
+                    selectedSongIds = emptySet()
+                    selectedAlbumIds = emptySet()
+                  }
                 }
               )
               .testTag("library_multiselect_toggle_button")
           ) {
             Text(
-              text = stringResource(id = R.string.playlist_done_selecting),
-              style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-              color = if (darkTheme) Color(0xFFFDBA74) else Color(0xFFC2410C),
+              text = if (multiSelectMode) {
+                stringResource(id = R.string.playlist_done_selecting)
+              } else {
+                stringResource(id = R.string.library_multiselect_short)
+              },
+              style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+              color = if (darkTheme) orangeTint else Color(0xFFC2410C),
               maxLines = 1,
               softWrap = false,
               modifier = Modifier.padding(horizontal = 13.dp)
@@ -448,7 +459,7 @@ fun LibraryScreen(
           }
         }
 
-        // Compact Tools menu button (replaces the dedicated Tier 2 pill strip)
+        // Compact Tools / Filter menu button
         Box {
           Box(
             contentAlignment = Alignment.Center,
@@ -459,7 +470,7 @@ fun LibraryScreen(
                 shape = CircleShape,
                 darkTheme = darkTheme,
                 tone = if (cleanerIssueCount > 0 || multiSelectMode) AurixCrystalTone.TINTED else AurixCrystalTone.NEUTRAL,
-                pressedScale = 0.90f,
+                pressedScale = 0.95f,
                 onClick = { showLibraryToolsMenu = true }
               )
               .testTag("library_tools_menu_button")
@@ -487,13 +498,22 @@ fun LibraryScreen(
             onDismissRequest = { showLibraryToolsMenu = false }
           ) {
             DropdownMenuItem(
-              text = { Text(stringResource(id = R.string.studio_hub_title), fontWeight = FontWeight.SemiBold) },
+              text = { Text(stringResource(id = R.string.studio_hub_title), fontWeight = FontWeight.Bold) },
               leadingIcon = {
-                Icon(
-                  imageVector = Icons.Rounded.AutoAwesome,
-                  contentDescription = null,
-                  tint = Color(0xFF8B5CF6)
-                )
+                Box(
+                  contentAlignment = Alignment.Center,
+                  modifier = Modifier
+                    .size(32.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFFA47BFF).copy(alpha = 0.22f))
+                ) {
+                  Icon(
+                    imageVector = Icons.Rounded.AutoAwesome,
+                    contentDescription = null,
+                    tint = Color(0xFFA47BFF),
+                    modifier = Modifier.size(17.dp)
+                  )
+                }
               },
               onClick = {
                 showLibraryToolsMenu = false
@@ -501,15 +521,68 @@ fun LibraryScreen(
               },
               modifier = Modifier.testTag("library_studio_hub_button")
             )
-            if (selectedTab == 0 && onOpenSpotifyOrLinkImporter != null) {
+            if (selectedTab in 0..3) {
+              HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 12.dp),
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
+              )
               DropdownMenuItem(
-                text = { Text("Spotify / Link Import", fontWeight = FontWeight.SemiBold) },
-                leadingIcon = {
-                  Icon(
-                    imageVector = Icons.Rounded.Link,
-                    contentDescription = null,
-                    tint = SpotifyBrandGreen
+                text = {
+                  Text(
+                    if (multiSelectMode) stringResource(id = R.string.playlist_done_selecting)
+                    else stringResource(id = R.string.library_multiselect_short),
+                    fontWeight = FontWeight.Bold
                   )
+                },
+                leadingIcon = {
+                  Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                      .size(32.dp)
+                      .clip(RoundedCornerShape(10.dp))
+                      .background(Color(0xFFFFB27A).copy(alpha = 0.22f))
+                  ) {
+                    Icon(
+                      imageVector = Icons.Rounded.Checklist,
+                      contentDescription = null,
+                      tint = if (darkTheme) Color(0xFFFFB27A) else Color(0xFFC2410C),
+                      modifier = Modifier.size(17.dp)
+                    )
+                  }
+                },
+                onClick = {
+                  showLibraryToolsMenu = false
+                  multiSelectMode = !multiSelectMode
+                  if (!multiSelectMode) {
+                    selectedSongIds = emptySet()
+                    selectedAlbumIds = emptySet()
+                  }
+                },
+                modifier = Modifier.testTag("library_multiselect_menu_item")
+              )
+            }
+            if (selectedTab == 0 && onOpenSpotifyOrLinkImporter != null) {
+              HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 12.dp),
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
+              )
+              DropdownMenuItem(
+                text = { Text("Spotify / Link Import", fontWeight = FontWeight.Bold) },
+                leadingIcon = {
+                  Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                      .size(32.dp)
+                      .clip(RoundedCornerShape(10.dp))
+                      .background(SpotifyBrandGreen.copy(alpha = 0.20f))
+                  ) {
+                    Icon(
+                      imageVector = Icons.Rounded.Link,
+                      contentDescription = null,
+                      tint = SpotifyBrandGreen,
+                      modifier = Modifier.size(17.dp)
+                    )
+                  }
                 },
                 onClick = {
                   showLibraryToolsMenu = false
@@ -518,45 +591,34 @@ fun LibraryScreen(
                 modifier = Modifier.testTag("library_spotify_import_button")
               )
             }
-            if (selectedTab in 0..2) {
-              DropdownMenuItem(
-                text = {
-                  Text(
-                    if (multiSelectMode) stringResource(id = R.string.playlist_done_selecting)
-                    else stringResource(id = R.string.library_multiselect_short),
-                    fontWeight = FontWeight.SemiBold
-                  )
-                },
-                leadingIcon = {
-                  Icon(
-                    imageVector = Icons.Rounded.Checklist,
-                    contentDescription = null,
-                    tint = if (multiSelectMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                  )
-                },
-                onClick = {
-                  showLibraryToolsMenu = false
-                  multiSelectMode = !multiSelectMode
-                  if (!multiSelectMode) selectedSongIds = emptySet()
-                },
-                modifier = Modifier.testTag("library_multiselect_menu_item")
-              )
-            }
             if (selectedTab == 0) {
+              HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 12.dp),
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
+              )
               DropdownMenuItem(
                 text = {
                   Text(
                     if (cleanerIssueCount > 0) "${stringResource(id = R.string.library_cleaner_short)} ($cleanerIssueCount)"
                     else stringResource(id = R.string.library_cleaner_short),
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Bold
                   )
                 },
                 leadingIcon = {
-                  Icon(
-                    imageVector = Icons.Rounded.CleaningServices,
-                    contentDescription = null,
-                    tint = if (cleanerIssueCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                  )
+                  Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                      .size(32.dp)
+                      .clip(RoundedCornerShape(10.dp))
+                      .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
+                  ) {
+                    Icon(
+                      imageVector = Icons.Rounded.CleaningServices,
+                      contentDescription = null,
+                      tint = MaterialTheme.colorScheme.primary,
+                      modifier = Modifier.size(17.dp)
+                    )
+                  }
                 },
                 onClick = {
                   showLibraryToolsMenu = false
@@ -566,14 +628,27 @@ fun LibraryScreen(
               )
             }
             if (selectedTab == 2 && recentlyPlayed.isNotEmpty()) {
+              HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 12.dp),
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
+              )
               DropdownMenuItem(
-                text = { Text(stringResource(id = R.string.insights_pill_title), fontWeight = FontWeight.SemiBold) },
+                text = { Text(stringResource(id = R.string.insights_pill_title), fontWeight = FontWeight.Bold) },
                 leadingIcon = {
-                  Icon(
-                    imageVector = Icons.Rounded.GraphicEq,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                  )
+                  Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                      .size(32.dp)
+                      .clip(RoundedCornerShape(10.dp))
+                      .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
+                  ) {
+                    Icon(
+                      imageVector = Icons.Rounded.GraphicEq,
+                      contentDescription = null,
+                      tint = MaterialTheme.colorScheme.primary,
+                      modifier = Modifier.size(17.dp)
+                    )
+                  }
                 },
                 onClick = {
                   showLibraryToolsMenu = false
@@ -742,10 +817,10 @@ fun LibraryScreen(
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .defaultMinSize(minHeight = 46.dp)
-          .padding(horizontal = 14.dp, vertical = 8.dp),
+          .defaultMinSize(minHeight = 56.dp)
+          .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(11.dp)
       ) {
         Icon(
           imageVector = Icons.Rounded.Search,
@@ -765,8 +840,8 @@ fun LibraryScreen(
           if (librarySearchQuery.isEmpty()) {
             Text(
               text = stringResource(id = R.string.library_search_placeholder),
-              style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
-              color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+              style = MaterialTheme.typography.bodyMedium.copy(fontSize = 16.sp, fontWeight = FontWeight.Medium),
+              color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
               maxLines = 1,
               overflow = TextOverflow.Ellipsis
             )
@@ -776,8 +851,8 @@ fun LibraryScreen(
             onValueChange = { librarySearchQuery = it },
             singleLine = true,
             textStyle = MaterialTheme.typography.bodyMedium.copy(
-              fontSize = 13.5.sp,
-              fontWeight = FontWeight.Medium,
+              fontSize = 16.sp,
+              fontWeight = FontWeight.Bold,
               color = MaterialTheme.colorScheme.onSurface
             ),
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
@@ -1376,75 +1451,154 @@ fun LibraryScreen(
               }
             }
           } else {
-            // 3-Column Frameless Album Grid matching the 3-column reference photo
+            // 3-Column Frameless Album Grid + Selection Bar + "New album" card
             val gridEase = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
-            LazyVerticalGrid(
-              columns = GridCells.Fixed(3),
-              modifier = Modifier
-                .fillMaxSize()
-                .testTag("library_album_grid"),
-              verticalArrangement = Arrangement.spacedBy(14.dp),
-              horizontalArrangement = Arrangement.spacedBy(12.dp),
-              contentPadding = PaddingValues(
-                bottom = if (isDesktopStage) 24.dp else if (currentSong != null) 195.dp else 125.dp
-              )
-            ) {
-              item(
-                key = "album_hold_tip",
-                span = { GridItemSpan(maxLineSpan) }
+            val toggleAlbumSelection: (AlbumInfo) -> Unit = { album ->
+              selectedAlbumIds = if (album.albumId in selectedAlbumIds) {
+                selectedAlbumIds - album.albumId
+              } else {
+                selectedAlbumIds + album.albumId
+              }
+            }
+            val selectedAlbums = remember(displayAlbums, selectedAlbumIds) {
+              displayAlbums.filter { it.albumId in selectedAlbumIds }
+            }
+            val selectedAlbumTracks = remember(selectedAlbums) {
+              selectedAlbums.flatMap { it.tracks }.distinctBy { it.id }
+            }
+
+            Box(modifier = Modifier.fillMaxSize()) {
+              LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                modifier = Modifier
+                  .fillMaxSize()
+                  .testTag("library_album_grid"),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(
+                  bottom = if (isDesktopStage) {
+                    if (multiSelectMode) 110.dp else 24.dp
+                  } else if (multiSelectMode) 250.dp else if (currentSong != null) 195.dp else 125.dp
+                )
               ) {
-                Row(
-                  modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = if (darkTheme) 0.12f else 0.08f))
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(7.dp)
+                item(
+                  key = "album_hold_tip",
+                  span = { GridItemSpan(maxLineSpan) }
                 ) {
-                  Icon(
-                    imageVector = Icons.Rounded.TouchApp,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(16.dp)
+                  Row(
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .clip(RoundedCornerShape(12.dp))
+                      .background(MaterialTheme.colorScheme.primary.copy(alpha = if (darkTheme) 0.12f else 0.08f))
+                      .padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                  ) {
+                    Icon(
+                      imageVector = Icons.Rounded.TouchApp,
+                      contentDescription = null,
+                      tint = MaterialTheme.colorScheme.primary,
+                      modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                      text = stringResource(id = R.string.album_hold_tip),
+                      style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        lineHeight = 16.sp
+                      ),
+                      color = MaterialTheme.colorScheme.onSurface
+                    )
+                  }
+                }
+                items(
+                  items = displayAlbums,
+                  key = { it.albumId }
+                ) { album ->
+                  val isFlyingTarget = flyingCoverPayload?.albumId == album.albumId
+                  val isAlbumSelected = album.albumId in selectedAlbumIds
+                  LibraryAlbumGridCard(
+                    album = album,
+                    darkTheme = darkTheme,
+                    reducedMotion = effectiveReducedMotion,
+                    isHiddenForFlight = isFlyingTarget,
+                    pulseRing = pulsingAlbumId == album.albumId,
+                    multiSelectMode = multiSelectMode,
+                    isSelected = isAlbumSelected,
+                    onCoverBoundsMeasured = { rect -> albumCoverBoundsMap[album.albumId] = rect },
+                    onPulseFinished = {
+                      if (pulsingAlbumId == album.albumId) {
+                        pulsingAlbumId = null
+                      }
+                    },
+                    onClick = {
+                      if (multiSelectMode) toggleAlbumSelection(album)
+                      else handleAlbumClickWithSearchRecord(album)
+                    },
+                    onLongClick = {
+                      if (!multiSelectMode) {
+                        multiSelectMode = true
+                        selectedAlbumIds = selectedAlbumIds + album.albumId
+                      } else {
+                        albumPendingHoldOptions = album
+                      }
+                    },
+                    modifier = Modifier.animateItem(
+                      fadeInSpec = if (effectiveReducedMotion) snap() else tween(260, easing = gridEase),
+                      placementSpec = if (effectiveReducedMotion) snap() else tween(380, easing = gridEase),
+                      fadeOutSpec = if (effectiveReducedMotion) snap() else tween(200)
+                    )
                   )
-                  Text(
-                    text = stringResource(id = R.string.album_hold_tip),
-                    style = MaterialTheme.typography.bodySmall.copy(
-                      fontSize = 11.5.sp,
-                      fontWeight = FontWeight.Medium,
-                      lineHeight = 16.sp
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface
+                }
+                item(key = "album_grid_new_card") {
+                  LibraryNewAlbumSlotCard(
+                    slotIndex = 0,
+                    darkTheme = darkTheme,
+                    onClick = { showCreateAlbumDialog = true }
                   )
                 }
               }
-              items(
-                items = displayAlbums,
-                key = { it.albumId }
-              ) { album ->
-                val isFlyingTarget = flyingCoverPayload?.albumId == album.albumId
-                LibraryAlbumGridCard(
-                  album = album,
-                  darkTheme = darkTheme,
-                  reducedMotion = effectiveReducedMotion,
-                  isHiddenForFlight = isFlyingTarget,
-                  pulseRing = pulsingAlbumId == album.albumId,
-                  onCoverBoundsMeasured = { rect -> albumCoverBoundsMap[album.albumId] = rect },
-                  onPulseFinished = {
-                    if (pulsingAlbumId == album.albumId) {
-                      pulsingAlbumId = null
-                    }
-                  },
-                  onClick = { handleAlbumClickWithSearchRecord(album) },
-                  onLongClick = { albumPendingHoldOptions = album },
-                  modifier = Modifier.animateItem(
-                    fadeInSpec = if (effectiveReducedMotion) snap() else tween(260, easing = gridEase),
-                    placementSpec = if (effectiveReducedMotion) snap() else tween(380, easing = gridEase),
-                    fadeOutSpec = if (effectiveReducedMotion) snap() else tween(200)
-                  )
-                )
-              }
+
+              LibraryMultiSelectActionBar(
+                visible = multiSelectMode,
+                selectedCount = selectedAlbums.size,
+                totalCount = displayAlbums.size,
+                darkTheme = darkTheme,
+                onSelectAllToggle = {
+                  selectedAlbumIds = if (selectedAlbums.size >= displayAlbums.size) {
+                    emptySet()
+                  } else {
+                    displayAlbums.map { it.albumId }.toSet()
+                  }
+                },
+                onPlayNextBatch = {
+                  if (selectedAlbumTracks.isNotEmpty()) onPlayNextBatch(selectedAlbumTracks)
+                  multiSelectMode = false
+                  selectedAlbumIds = emptySet()
+                },
+                onFavoriteBatch = {
+                  if (selectedAlbumTracks.isNotEmpty()) onFavoriteBatch(selectedAlbumTracks)
+                  multiSelectMode = false
+                  selectedAlbumIds = emptySet()
+                },
+                onAddToAlbumBatch = {
+                  showCreateAlbumDialog = true
+                  multiSelectMode = false
+                  selectedAlbumIds = emptySet()
+                },
+                onRemoveBatch = {
+                  selectedAlbums.forEach { onDeleteAlbum(it, false) }
+                  multiSelectMode = false
+                  selectedAlbumIds = emptySet()
+                },
+                onCancel = {
+                  multiSelectMode = false
+                  selectedAlbumIds = emptySet()
+                },
+                modifier = Modifier
+                  .align(Alignment.BottomCenter)
+                  .padding(bottom = if (isDesktopStage) 20.dp else if (currentSong != null) 168.dp else 102.dp)
+              )
             }
           }
         } else {
@@ -2326,6 +2480,8 @@ private fun LibraryAlbumGridCard(
   reducedMotion: Boolean,
   isHiddenForFlight: Boolean = false,
   pulseRing: Boolean = false,
+  multiSelectMode: Boolean = false,
+  isSelected: Boolean = false,
   onCoverBoundsMeasured: (Rect) -> Unit = {},
   onPulseFinished: () -> Unit = {},
   onClick: () -> Unit,
@@ -2333,7 +2489,7 @@ private fun LibraryAlbumGridCard(
   modifier: Modifier = Modifier
 ) {
   val context = LocalContext.current
-  val coverShape = RoundedCornerShape(16.dp)
+  val coverShape = RoundedCornerShape(18.dp)
   val coverUrl = album.coverUrl
   val savedPreset = remember(album.albumId, coverUrl) {
     if (coverUrl.isNullOrBlank()) AlbumCoverPresetStore.getPresetOrNull(context, album.albumId) else null
@@ -2341,9 +2497,14 @@ private fun LibraryAlbumGridCard(
   val haptic = LocalHapticFeedback.current
   val interactionSource = remember { MutableInteractionSource() }
   val isPressed by interactionSource.collectIsPressedAsState()
-  val pressScale by animateFloatAsState(
-    targetValue = if (isPressed && !reducedMotion) 0.94f else 1f,
-    animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.65f, stiffness = 480f),
+  val gridEase = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
+  val cardScale by animateFloatAsState(
+    targetValue = when {
+      isPressed && !reducedMotion -> 0.95f
+      isSelected && !reducedMotion -> 0.96f
+      else -> 1f
+    },
+    animationSpec = if (reducedMotion) snap() else tween(durationMillis = 340, easing = gridEase),
     label = "album_card_press_scale"
   )
 
@@ -2371,12 +2532,20 @@ private fun LibraryAlbumGridCard(
   }
 
   val primaryAccent = MaterialTheme.colorScheme.primary
+  val selectionRingColor = Color(0xFF7B8CFF)
   val lightAccent = androidx.compose.ui.graphics.lerp(primaryAccent, Color.White, 0.32f)
 
   Column(
     modifier = modifier
-      .scale(pressScale)
-      .clip(RoundedCornerShape(16.dp))
+      .scale(cardScale)
+      .clip(RoundedCornerShape(20.dp))
+      .then(
+        if (isSelected) {
+          Modifier.border(2.2.dp, selectionRingColor, RoundedCornerShape(20.dp))
+        } else {
+          Modifier
+        }
+      )
       .combinedClickable(
         interactionSource = interactionSource,
         indication = ripple(color = MaterialTheme.colorScheme.primary),
@@ -2389,7 +2558,7 @@ private fun LibraryAlbumGridCard(
           onLongClick()
         }
       )
-      .padding(vertical = 2.dp)
+      .padding(horizontal = 3.dp, vertical = 3.dp)
       .testTag("library_album_card_${album.albumId}"),
     verticalArrangement = Arrangement.spacedBy(6.dp)
   ) {
@@ -2435,7 +2604,7 @@ private fun LibraryAlbumGridCard(
               val p = ringProgress.value
               val alpha = (1f - p).coerceIn(0f, 1f)
               val expand = p * 6.dp.toPx()
-              val corner = 16.dp.toPx() + expand * 0.4f
+              val corner = 18.dp.toPx() + expand * 0.4f
               drawRoundRect(
                 brush = Brush.linearGradient(colors = listOf(primaryAccent, lightAccent)),
                 topLeft = Offset(-expand, -expand),
@@ -2512,6 +2681,28 @@ private fun LibraryAlbumGridCard(
               tint = Color.White.copy(alpha = 0.88f),
               modifier = Modifier.size(28.dp)
             )
+          }
+        }
+
+        if (multiSelectMode) {
+          Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+              .align(Alignment.TopStart)
+              .padding(5.dp)
+              .size(22.dp)
+              .clip(CircleShape)
+              .background(if (isSelected) selectionRingColor else Color.Black.copy(alpha = 0.48f))
+              .border(1.3.dp, Color.White.copy(alpha = if (isSelected) 0.9f else 0.65f), CircleShape)
+          ) {
+            if (isSelected) {
+              Icon(
+                imageVector = Icons.Rounded.CheckCircle,
+                contentDescription = "Selected",
+                tint = Color.White,
+                modifier = Modifier.size(16.dp)
+              )
+            }
           }
         }
 
