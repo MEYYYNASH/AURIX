@@ -15,7 +15,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -72,8 +74,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.FastForward
-import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FilterFrames
 import androidx.compose.material.icons.rounded.Image
@@ -87,6 +87,8 @@ import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.VolumeUp
@@ -163,6 +165,7 @@ import com.example.model.Song
 import com.example.ui.image.AurixImagePipeline
 import com.example.ui.theme.KhmerLyricsFont
 import com.example.ui.theme.rememberKhmerLyricsText
+import com.example.ui.theme.rememberKhmerTitleText
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
@@ -1005,75 +1008,83 @@ fun CinematicBluePlayerStage(
       )
     }
 
-    // 3. TOP-RIGHT THREE-DOT MENU BUTTON (Small, minimal, clean)
-    Box(
+    // 3. TOP BAR: Minimal Frosted Minimize Chevron & Three-Dot Menu Orbs
+    Row(
       modifier = Modifier
-        .align(Alignment.TopEnd)
+        .align(Alignment.TopCenter)
+        .fillMaxWidth()
         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
-        .padding(top = 10.dp, end = 12.dp)
+        .padding(horizontal = 14.dp, vertical = 8.dp),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically
     ) {
-      IconButton(
+      CinematicTopGlassOrb(
+        icon = Icons.Rounded.KeyboardArrowDown,
+        contentDescription = stringResource(id = R.string.cd_close_player),
+        hazeState = hazeState,
+        reducedMotion = reducedMotion,
+        testTag = "np_cinematic_close_button",
+        onClick = {
+          haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+          onClose()
+        }
+      )
+
+      CinematicTopGlassOrb(
+        icon = Icons.Rounded.MoreVert,
+        contentDescription = stringResource(id = R.string.cd_more_menu),
+        hazeState = hazeState,
+        reducedMotion = reducedMotion,
+        testTag = "np_cinematic_more_button",
         onClick = {
           haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
           showOptionsSheet = true
-        },
-        modifier = Modifier
-          .minimumInteractiveComponentSize()
-          .testTag("np_cinematic_more_button")
-      ) {
-        Icon(
-          imageVector = Icons.Rounded.MoreVert,
-          contentDescription = stringResource(id = R.string.cd_more_menu),
-          tint = Color.White.copy(alpha = 0.90f),
-          modifier = Modifier.size(22.dp)
-        )
-      }
+        }
+      )
     }
 
-    // 4. LOWER-THIRD FOREGROUND STAGE: LEFT-ALIGNED KARAOKE LYRICS + BOTTOM-LEFT INFO + RIGHT VERTICAL PILL CONTROLS
-    val pillWidth = (stageMaxWidth * 0.15f).coerceIn(54.dp, 68.dp)
-    val pillHeight = (stageMaxWidth * 0.11f).coerceIn(40.dp, 50.dp)
-    val currentLyricSp = (stageMaxWidth.value * 0.074f).coerceIn(24f, 32f).sp
-    val nextLyricSp = (stageMaxWidth.value * 0.064f).coerceIn(20f, 26f).sp
+    // 4. LOWER-THIRD FOREGROUND STAGE: FULL-WIDTH LYRICS + TRACK HEADER ROW + FLOATING GLASS TRANSPORT DOCK
+    val currentLyricSp = (stageMaxWidth.value * 0.068f).coerceIn(22f, 29f).sp
+    val nextLyricSp = (stageMaxWidth.value * 0.056f).coerceIn(18f, 23f).sp
 
-    Row(
+    Column(
       modifier = Modifier
         .align(Alignment.BottomCenter)
         .fillMaxWidth()
         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
-        .padding(start = 22.dp, end = 16.dp, bottom = 22.dp),
-      verticalAlignment = Alignment.Bottom,
-      horizontalArrangement = Arrangement.spacedBy(12.dp)
+        .padding(start = 22.dp, end = 22.dp, bottom = 18.dp),
+      verticalArrangement = Arrangement.Bottom
     ) {
-      // Left Column: Oversized Tap-to-Seek Karaoke Lyrics above Bottom-Left Artist + Title (tap/swipe-up opens Queue)
-      Column(
-        modifier = Modifier.weight(1f),
-        verticalArrangement = Arrangement.Bottom
+      // Full-width Karaoke Lyrics Block (uncompressed horizontal breathing room for EN + KH)
+      CinematicKaraokeLyricsBlock(
+        lyricsResult = lyricsResult,
+        positionMs = displayedPositionMs,
+        lyricOffsetMs = lyricOffsetMs,
+        currentFontSize = currentLyricSp,
+        nextFontSize = nextLyricSp,
+        glowColor = moodRim,
+        reducedMotion = reducedMotion,
+        khmerTranslationState = khmerTranslationState,
+        khmerLyricsFont = khmerLyricsFont,
+        onSeekToLine = { timestampMs ->
+          haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+          onSeek(timestampMs)
+        },
+        onRetryLyrics = onRetryLyrics,
+        modifier = Modifier.fillMaxWidth()
+      )
+
+      Spacer(modifier = Modifier.height(18.dp))
+
+      // Track Info + Lightweight Heart & Queue Actions Row
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
       ) {
-        CinematicKaraokeLyricsBlock(
-          lyricsResult = lyricsResult,
-          positionMs = displayedPositionMs,
-          lyricOffsetMs = lyricOffsetMs,
-          currentFontSize = currentLyricSp,
-          nextFontSize = nextLyricSp,
-          glowColor = moodRim,
-          reducedMotion = reducedMotion,
-          khmerTranslationState = khmerTranslationState,
-          khmerLyricsFont = khmerLyricsFont,
-          onSeekToLine = { timestampMs ->
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            onSeek(timestampMs)
-          },
-          onRetryLyrics = onRetryLyrics,
-          modifier = Modifier.fillMaxWidth()
-        )
-
-        Spacer(modifier = Modifier.height(26.dp))
-
-        // Bottom-Left Info: Artist at 70% opacity + Song Title in Medium weight, pure white. Tap/swipe up opens Queue.
         Column(
           modifier = Modifier
-            .fillMaxWidth()
+            .weight(1f)
             .minimumInteractiveComponentSize()
             .clickable(
               interactionSource = remember { MutableInteractionSource() },
@@ -1098,39 +1109,73 @@ fun CinematicBluePlayerStage(
             }
             .testTag("np_cinematic_footer_info")
         ) {
-          Text(
-            text = song.artist,
-            style = TextStyle(
-              fontFamily = CinematicOutfitFamily,
-              fontWeight = FontWeight.Medium,
-              fontSize = 13.5.sp,
-              lineHeight = 18.sp
-            ),
-            color = Color.White.copy(alpha = 0.70f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-          )
+          val artistIsKhmer = remember(song.artist) { containsKhmerScript(song.artist) }
+          if (artistIsKhmer) {
+            Text(
+              text = rememberKhmerTitleText(
+                text = song.artist,
+                baseFontSize = 13.5.sp,
+                isBold = false,
+                fontWeight = FontWeight.Medium
+              ),
+              style = TextStyle(
+                fontSize = 13.5.sp,
+                lineHeight = 20.sp,
+                letterSpacing = 0.sp
+              ),
+              color = Color.White.copy(alpha = 0.78f),
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis
+            )
+          } else {
+            Text(
+              text = song.artist,
+              style = TextStyle(
+                fontFamily = CinematicOutfitFamily,
+                fontWeight = FontWeight.Medium,
+                fontSize = 13.sp,
+                lineHeight = 17.sp
+              ),
+              color = Color.White.copy(alpha = 0.70f),
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis
+            )
+          }
           Spacer(modifier = Modifier.height(2.dp))
-          Text(
-            text = song.title,
-            style = TextStyle(
-              fontFamily = CinematicOutfitFamily,
-              fontWeight = FontWeight.Medium,
-              fontSize = 20.sp,
-              lineHeight = 25.sp
-            ),
-            color = Color.White,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-          )
+          val titleIsKhmer = remember(song.title) { containsKhmerScript(song.title) }
+          if (titleIsKhmer) {
+            Text(
+              text = rememberKhmerTitleText(
+                text = song.title,
+                baseFontSize = 19.sp,
+                isBold = false,
+                fontWeight = FontWeight.SemiBold
+              ),
+              style = TextStyle(
+                fontSize = 19.sp,
+                lineHeight = 27.sp,
+                letterSpacing = 0.sp
+              ),
+              color = Color.White,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis
+            )
+          } else {
+            Text(
+              text = song.title,
+              style = TextStyle(
+                fontFamily = CinematicOutfitFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 19.sp,
+                lineHeight = 24.sp
+              ),
+              color = Color.White,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis
+            )
+          }
         }
-      }
 
-      // Right Edge: Vertical Stack of 4 Frosted Stadium Pill Controls (Heart, Rewind, Pause, Fast-Forward)
-      Column(
-        verticalArrangement = Arrangement.spacedBy(11.dp),
-        horizontalAlignment = Alignment.End
-      ) {
         val heartPulse by animateFloatAsState(
           targetValue = if (song.isFavorite) 1.18f else 1.0f,
           animationSpec = if (reducedMotion) snap() else spring(
@@ -1140,19 +1185,18 @@ fun CinematicBluePlayerStage(
           label = "cinematic_heart_pulse"
         )
         val heartColor by animateColorAsState(
-          targetValue = if (song.isFavorite) CinematicHeartPink else Color.White,
+          targetValue = if (song.isFavorite) CinematicHeartPink else Color.White.copy(alpha = 0.90f),
           animationSpec = if (reducedMotion) snap() else tween(220),
           label = "cinematic_heart_tint"
         )
 
-        CinematicFrostedPillButton(
+        CinematicDockIconButton(
           icon = Icons.Rounded.Favorite,
           contentDescription = stringResource(id = R.string.cd_favorite),
           iconTint = heartColor,
           iconScale = heartPulse,
-          width = pillWidth,
-          height = pillHeight,
-          hazeState = hazeState,
+          isActive = song.isFavorite,
+          activeTint = CinematicHeartPink,
           reducedMotion = reducedMotion,
           testTag = "np_cinematic_heart",
           onClick = {
@@ -1161,59 +1205,53 @@ fun CinematicBluePlayerStage(
           }
         )
 
-        CinematicFrostedPillButton(
-          icon = Icons.Rounded.FastRewind,
-          contentDescription = stringResource(id = R.string.cd_rewind_ten),
-          iconTint = Color.White,
-          width = pillWidth,
-          height = pillHeight,
-          hazeState = hazeState,
+        CinematicDockIconButton(
+          icon = Icons.Rounded.QueueMusic,
+          contentDescription = stringResource(id = R.string.cinematic_menu_queue),
+          iconTint = Color.White.copy(alpha = 0.88f),
           reducedMotion = reducedMotion,
-          testTag = "np_cinematic_rewind",
+          testTag = "np_cinematic_queue_btn",
           onClick = {
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            if (displayedPositionMs < 2500L) {
-              onPrevious()
-            } else {
-              onSeek((displayedPositionMs - 10_000L).coerceAtLeast(0L))
-            }
-          }
-        )
-
-        CinematicFrostedPillButton(
-          icon = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-          contentDescription = stringResource(id = if (isPlaying) R.string.cd_pause else R.string.cd_play),
-          iconTint = Color.White,
-          width = pillWidth,
-          height = pillHeight,
-          hazeState = hazeState,
-          reducedMotion = reducedMotion,
-          testTag = "np_cinematic_play_pause",
-          onClick = {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            onPlayPause()
-          }
-        )
-
-        CinematicFrostedPillButton(
-          icon = Icons.Rounded.FastForward,
-          contentDescription = stringResource(id = R.string.cd_fast_forward_ten),
-          iconTint = Color.White,
-          width = pillWidth,
-          height = pillHeight,
-          hazeState = hazeState,
-          reducedMotion = reducedMotion,
-          testTag = "np_cinematic_forward",
-          onClick = {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            if (safeDuration - displayedPositionMs < 3000L) {
-              onNext()
-            } else {
-              onSeek((displayedPositionMs + 10_000L).coerceAtMost(safeDuration))
-            }
+            onOpenQueue()
           }
         )
       }
+
+      Spacer(modifier = Modifier.height(14.dp))
+
+      // Clean Horizontal Floating Frosted Glass Transport Dock
+      CinematicGlassControlDock(
+        isPlaying = isPlaying,
+        repeatEnabled = repeatEnabled,
+        khmerEnabled = khmerTranslationState.enabled,
+        moodDeep = moodDeep,
+        moodDeepest = moodDeepest,
+        moodRim = moodRim,
+        beatEnergy = liveBeat,
+        hazeState = hazeState,
+        reducedMotion = reducedMotion,
+        onToggleRepeat = {
+          haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+          onToggleRepeat()
+        },
+        onPrevious = {
+          haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+          onPrevious()
+        },
+        onPlayPause = {
+          haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+          onPlayPause()
+        },
+        onNext = {
+          haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+          onNext()
+        },
+        onToggleKhmer = {
+          haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+          onToggleKhmerTranslation()
+        }
+      )
     }
 
     // 5. FROSTED GLASS OPTIONS SHEET (Speed, Repeat, Volume, Load Video Background, Skins, Minimize)
@@ -1846,96 +1884,212 @@ private fun CinematicKaraokeLyricsBlock(
   if (syncedLines.isEmpty()) {
     val line1 = plainLines.getOrNull(0).orEmpty()
     val line2 = plainLines.getOrNull(1).orEmpty()
+    val line1IsKhmer = remember(line1) { containsKhmerScript(line1) }
+    val line2IsKhmer = remember(line2) { containsKhmerScript(line2) }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-      Text(
-        text = line1,
-        style = TextStyle(
-          fontFamily = CinematicOutfitFamily,
-          fontWeight = FontWeight.ExtraBold,
-          fontSize = currentFontSize,
-          lineHeight = currentFontSize * 1.15f,
-          letterSpacing = (-0.8).sp
-        ),
-        color = Color.White,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis
-      )
-      if (line2.isNotEmpty()) {
-        val nextMod = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-          Modifier.blur(1.5.dp)
-        } else {
-          Modifier
-        }
+      if (line1IsKhmer) {
         Text(
-          text = line2,
+          text = rememberKhmerLyricsText(
+            text = line1,
+            khmerLyricsFont = khmerLyricsFont,
+            baseFontSize = currentFontSize,
+            isBold = false,
+            fontWeight = FontWeight.SemiBold
+          ),
+          style = TextStyle(
+            fontSize = currentFontSize,
+            lineHeight = currentFontSize * 1.48f,
+            letterSpacing = 0.sp
+          ),
+          color = Color.White,
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis
+        )
+      } else {
+        Text(
+          text = line1,
           style = TextStyle(
             fontFamily = CinematicOutfitFamily,
             fontWeight = FontWeight.Bold,
-            fontSize = nextFontSize,
-            lineHeight = nextFontSize * 1.12f,
-            letterSpacing = (-0.8).sp
+            fontSize = currentFontSize,
+            lineHeight = currentFontSize * 1.18f,
+            letterSpacing = (-0.4).sp
           ),
-          color = Color.White.copy(alpha = 0.30f),
+          color = Color.White,
           maxLines = 2,
-          overflow = TextOverflow.Ellipsis,
-          modifier = nextMod
+          overflow = TextOverflow.Ellipsis
         )
+      }
+      if (line2.isNotEmpty()) {
+        if (line2IsKhmer) {
+          Text(
+            text = rememberKhmerLyricsText(
+              text = line2,
+              khmerLyricsFont = khmerLyricsFont,
+              baseFontSize = nextFontSize,
+              isBold = false,
+              fontWeight = FontWeight.Normal
+            ),
+            style = TextStyle(
+              fontSize = nextFontSize,
+              lineHeight = nextFontSize * 1.42f,
+              letterSpacing = 0.sp
+            ),
+            color = Color.White.copy(alpha = 0.56f),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+          )
+        } else {
+          val nextMod = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Modifier.blur(0.6.dp)
+          } else {
+            Modifier
+          }
+          Text(
+            text = line2,
+            style = TextStyle(
+              fontFamily = CinematicOutfitFamily,
+              fontWeight = FontWeight.SemiBold,
+              fontSize = nextFontSize,
+              lineHeight = nextFontSize * 1.16f,
+              letterSpacing = (-0.3).sp
+            ),
+            color = Color.White.copy(alpha = 0.38f),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = nextMod
+          )
+        }
       }
     }
     return
   }
 
   val lyricConveyorEasing = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
-  AnimatedContent(
-    targetState = activeIndex,
-    transitionSpec = {
-      if (reducedMotion) {
-        fadeIn(snap()) togetherWith fadeOut(snap())
-      } else {
-        (slideInVertically(tween(460, easing = lyricConveyorEasing)) { (it * 0.36f).toInt() } +
-          fadeIn(tween(380, easing = lyricConveyorEasing)) +
-          scaleIn(initialScale = 0.97f, animationSpec = tween(440, easing = lyricConveyorEasing))) togetherWith
-          (slideOutVertically(tween(300, easing = lyricConveyorEasing)) { -(it * 0.28f).toInt() } +
-            fadeOut(tween(240)))
-      }
-    },
-    label = "cinematic_lyric_line_transition",
-    modifier = modifier.clipToBounds()
-  ) { idx ->
-    val currentLine = syncedLines.getOrNull(idx) ?: return@AnimatedContent
-    val nextLine = syncedLines.getOrNull(idx + 1)
-    val nextTs = nextLine?.timestampMs ?: (currentLine.timestampMs + 3400L)
-    val lineDuration = (nextTs - currentLine.timestampMs).coerceIn(650L, 9000L)
-    val lineProgress = if (effectivePos < currentLine.timestampMs) {
-      0f
+  var lastActiveIdx by remember(syncedLines) { mutableIntStateOf(activeIndex) }
+  var outgoingLineIdx by remember(syncedLines) { mutableIntStateOf(-1) }
+  var transitionDir by remember(syncedLines) { mutableIntStateOf(1) }
+  val conveyorAnim = remember(syncedLines) { Animatable(1f) }
+
+  LaunchedEffect(activeIndex, reducedMotion) {
+    if (reducedMotion || activeIndex == lastActiveIdx) {
+      lastActiveIdx = activeIndex
+      outgoingLineIdx = -1
+      conveyorAnim.snapTo(1f)
     } else {
-      ((effectivePos - currentLine.timestampMs).toFloat() / lineDuration.toFloat()).coerceIn(0f, 1f)
+      outgoingLineIdx = lastActiveIdx
+      transitionDir = if (activeIndex > lastActiveIdx) 1 else -1
+      lastActiveIdx = activeIndex
+      conveyorAnim.snapTo(0f)
+      conveyorAnim.animateTo(
+        targetValue = 1f,
+        animationSpec = tween(durationMillis = 480, easing = lyricConveyorEasing)
+      )
+      outgoingLineIdx = -1
     }
+  }
 
-    val khmerSub = remember(idx, currentLine.text, khmerTranslationState) {
-      if (!khmerTranslationState.enabled) null
-      else {
-        khmerTranslationState.translationsByLineIndex[idx]?.takeIf { it.isNotBlank() }
-          ?: khmerTranslationState.translationsByOriginalLine[currentLine.text.trim()]?.takeIf { it.isNotBlank() }
+  val conveyorP = conveyorAnim.value.coerceIn(0f, 1f)
+  val currentLine = syncedLines.getOrNull(activeIndex) ?: return
+  val nextLine = syncedLines.getOrNull(activeIndex + 1)
+  val prevLine = if (outgoingLineIdx in syncedLines.indices && outgoingLineIdx != activeIndex) {
+    syncedLines[outgoingLineIdx]
+  } else {
+    null
+  }
+
+  val nextTs = nextLine?.timestampMs ?: (currentLine.timestampMs + 3400L)
+  val lineDuration = (nextTs - currentLine.timestampMs).coerceIn(650L, 9000L)
+  val lineProgress = if (effectivePos < currentLine.timestampMs) {
+    0f
+  } else {
+    ((effectivePos - currentLine.timestampMs).toFloat() / lineDuration.toFloat()).coerceIn(0f, 1f)
+  }
+
+  val khmerSub = remember(activeIndex, currentLine.text, khmerTranslationState) {
+    if (!khmerTranslationState.enabled) null
+    else {
+      khmerTranslationState.translationsByLineIndex[activeIndex]?.takeIf { it.isNotBlank() }
+        ?: khmerTranslationState.translationsByOriginalLine[currentLine.text.trim()]?.takeIf { it.isNotBlank() }
+    }
+  }
+
+  val currentIsKhmer = remember(currentLine.text) { containsKhmerScript(currentLine.text) }
+  val wordTokens = remember(currentLine.text) {
+    buildCinematicWordTokens(currentLine.text)
+  }
+  val useFlowWords = remember(currentLine.text, wordTokens, currentIsKhmer) {
+    wordTokens.size > 1 && !currentIsKhmer
+  }
+
+  Box(
+    modifier = modifier
+      .clipToBounds()
+      .padding(vertical = 4.dp)
+  ) {
+    // Outgoing previous line smoothly drifting upward and dissolving out of the spotlight
+    if (prevLine != null && conveyorP < 0.96f && !reducedMotion) {
+      val prevIsKhmer = remember(prevLine.text) { containsKhmerScript(prevLine.text) }
+      val exitAlpha = ((1f - conveyorP) * (1f - conveyorP)).coerceIn(0f, 1f) * 0.72f
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .graphicsLayer {
+            alpha = exitAlpha
+            translationY = -transitionDir * conveyorP * 34.dp.toPx()
+          }
+      ) {
+        if (prevIsKhmer) {
+          Text(
+            text = rememberKhmerLyricsText(
+              text = prevLine.text,
+              khmerLyricsFont = khmerLyricsFont,
+              baseFontSize = currentFontSize,
+              isBold = false,
+              fontWeight = FontWeight.SemiBold
+            ),
+            style = TextStyle(
+              fontSize = currentFontSize,
+              lineHeight = currentFontSize * 1.48f,
+              letterSpacing = 0.sp
+            ),
+            color = Color.White,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis
+          )
+        } else {
+          Text(
+            text = prevLine.text,
+            style = TextStyle(
+              fontFamily = CinematicOutfitFamily,
+              fontWeight = FontWeight.Bold,
+              fontSize = currentFontSize,
+              lineHeight = currentFontSize * 1.20f,
+              letterSpacing = (-0.3).sp
+            ),
+            color = Color.White,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis
+          )
+        }
       }
-    }
-
-    val wordTokens = remember(currentLine.text) {
-      buildCinematicWordTokens(currentLine.text)
-    }
-    val useFlowWords = remember(currentLine.text, wordTokens) {
-      wordTokens.size > 1 &&
-        currentLine.text.none { ch -> ch in '\u1780'..'\u17FF' || ch in '\u19E0'..'\u19FF' }
     }
 
     Column(
       verticalArrangement = Arrangement.spacedBy(10.dp),
       modifier = Modifier.fillMaxWidth()
     ) {
+      // Current hero line physically gliding upward from the next-line slot into active focus
       Box(
         modifier = Modifier
           .fillMaxWidth()
           .minimumInteractiveComponentSize()
+          .graphicsLayer {
+            if (!reducedMotion) {
+              alpha = 0.48f + 0.52f * conveyorP
+              translationY = transitionDir * (1f - conveyorP) * 32.dp.toPx()
+            }
+          }
           .clickable(
             interactionSource = remember { MutableInteractionSource() },
             indication = null,
@@ -1950,33 +2104,67 @@ private fun CinematicKaraokeLyricsBlock(
             glowColor = glowColor,
             reducedMotion = reducedMotion
           )
-        } else {
-          // Intact phrase sweep (Khmer-safe ligature shaping & unbroken CJK)
-          val wipeBrush = remember(lineProgress, reducedMotion) {
-            buildCinematicWipeBrush(if (reducedMotion) 1f else lineProgress)
+        } else if (currentIsKhmer) {
+          // Crisp bundled Khmer typography with accent-to-white luminance sweep (0sp spacing, zero blur)
+          val wipeBrush = remember(lineProgress, glowColor, reducedMotion) {
+            buildCinematicWipeBrush(
+              wordProgress = if (reducedMotion) 1f else lineProgress,
+              glowColor = glowColor,
+              unlitAlpha = 0.56f
+            )
           }
-          val activeLift = if (reducedMotion) 0f else sin(lineProgress * PI).toFloat().coerceIn(0f, 1f)
+          val khmerLineText = rememberKhmerLyricsText(
+            text = currentLine.text,
+            khmerLyricsFont = khmerLyricsFont,
+            baseFontSize = currentFontSize,
+            isBold = false,
+            fontWeight = FontWeight.SemiBold
+          )
+          val activeBuoyancy = if (reducedMotion) 0f else sin(lineProgress * PI).toFloat().coerceIn(0f, 1f)
+          Text(
+            text = khmerLineText,
+            style = TextStyle(
+              fontSize = currentFontSize,
+              lineHeight = currentFontSize * 1.48f,
+              letterSpacing = 0.sp,
+              brush = wipeBrush
+            ),
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.graphicsLayer {
+              translationY = (-1.6f * activeBuoyancy).dp.toPx()
+            }
+          )
+        } else {
+          val wipeBrush = remember(lineProgress, glowColor, reducedMotion) {
+            buildCinematicWipeBrush(
+              wordProgress = if (reducedMotion) 1f else lineProgress,
+              glowColor = glowColor,
+              unlitAlpha = 0.36f
+            )
+          }
+          val activeGlow = if (reducedMotion) 0f else sin(lineProgress * PI).toFloat().coerceIn(0f, 1f)
           Text(
             text = currentLine.text,
             style = TextStyle(
               fontFamily = CinematicOutfitFamily,
-              fontWeight = FontWeight.ExtraBold,
+              fontWeight = FontWeight.Bold,
               fontSize = currentFontSize,
               lineHeight = currentFontSize * 1.24f,
-              letterSpacing = (-0.6).sp,
+              letterSpacing = (-0.3).sp,
               brush = wipeBrush,
-              shadow = if (activeLift > 0.05f) {
+              shadow = if (activeGlow > 0.05f) {
                 Shadow(
-                  color = glowColor.copy(alpha = 0.42f * activeLift),
+                  color = glowColor.copy(alpha = 0.46f * activeGlow),
                   offset = Offset.Zero,
-                  blurRadius = 18f * activeLift
+                  blurRadius = 16f * activeGlow
                 )
               } else null
             ),
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.graphicsLayer {
-              translationY = (-2.5f * activeLift).dp.toPx()
+              translationY = (-2.0f * activeGlow).dp.toPx()
             }
           )
         }
@@ -1986,51 +2174,92 @@ private fun CinematicKaraokeLyricsBlock(
         val khmerText = rememberKhmerLyricsText(
           text = khmerSub,
           khmerLyricsFont = khmerLyricsFont,
-          baseFontSize = 15.sp,
-          isBold = false
+          baseFontSize = 15.5.sp,
+          isBold = false,
+          fontWeight = FontWeight.Normal
         )
         Text(
           text = khmerText,
           style = TextStyle(
-            fontSize = 15.sp,
-            lineHeight = 22.sp
+            fontSize = 15.5.sp,
+            lineHeight = 23.sp,
+            letterSpacing = 0.sp
           ),
-          color = Color.White.copy(alpha = 0.74f),
+          color = Color.White.copy(alpha = 0.86f),
           maxLines = 2,
-          overflow = TextOverflow.Ellipsis
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.graphicsLayer {
+            if (!reducedMotion) {
+              alpha = 0.50f + 0.50f * conveyorP
+              translationY = transitionDir * (1f - conveyorP) * 26.dp.toPx()
+            }
+          }
         )
       }
 
       if (nextLine != null && nextLine.text.isNotBlank()) {
-        val nextModifier = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-          Modifier.blur(1.0.dp)
-        } else {
-          Modifier
-        })
+        val nextIsKhmer = remember(nextLine.text) { containsKhmerScript(nextLine.text) }
+        val baseNextModifier = Modifier
           .fillMaxWidth()
           .minimumInteractiveComponentSize()
+          .graphicsLayer {
+            if (!reducedMotion) {
+              alpha = 0.22f + 0.78f * conveyorP
+              translationY = transitionDir * (1f - conveyorP) * 20.dp.toPx()
+            }
+          }
           .clickable(
             interactionSource = remember { MutableInteractionSource() },
             indication = null,
             onClick = { onSeekToLine(nextLine.timestampMs) }
           )
-        Text(
-          text = nextLine.text,
-          style = TextStyle(
-            fontFamily = CinematicOutfitFamily,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = nextFontSize,
-            lineHeight = nextFontSize * 1.18f,
-            letterSpacing = (-0.5).sp
-          ),
-          color = Color.White.copy(alpha = 0.36f),
-          maxLines = 2,
-          overflow = TextOverflow.Ellipsis,
-          modifier = nextModifier
-        )
+        if (nextIsKhmer) {
+          Text(
+            text = rememberKhmerLyricsText(
+              text = nextLine.text,
+              khmerLyricsFont = khmerLyricsFont,
+              baseFontSize = nextFontSize,
+              isBold = false,
+              fontWeight = FontWeight.Normal
+            ),
+            style = TextStyle(
+              fontSize = nextFontSize,
+              lineHeight = nextFontSize * 1.42f,
+              letterSpacing = 0.sp
+            ),
+            color = Color.White.copy(alpha = 0.56f),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = baseNextModifier
+          )
+        } else {
+          val nextModifier = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Modifier.blur(0.5.dp)
+          } else {
+            Modifier
+          }).then(baseNextModifier)
+          Text(
+            text = nextLine.text,
+            style = TextStyle(
+              fontFamily = CinematicOutfitFamily,
+              fontWeight = FontWeight.SemiBold,
+              fontSize = nextFontSize,
+              lineHeight = nextFontSize * 1.18f,
+              letterSpacing = (-0.25).sp
+            ),
+            color = Color.White.copy(alpha = 0.42f),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = nextModifier
+          )
+        }
       }
     }
   }
+}
+
+private fun containsKhmerScript(text: String): Boolean {
+  return text.any { ch -> ch in '\u1780'..'\u17FF' || ch in '\u19E0'..'\u19FF' }
 }
 
 private data class CinematicWordToken(
@@ -2056,20 +2285,27 @@ private fun buildCinematicWordTokens(line: String): List<CinematicWordToken> {
   }
 }
 
-private fun buildCinematicWipeBrush(wordProgress: Float): Brush {
+private fun buildCinematicWipeBrush(
+  wordProgress: Float,
+  glowColor: Color = Color(0xFFDCE7FF),
+  unlitAlpha: Float = 0.36f
+): Brush {
   val clamped = wordProgress.coerceIn(0f, 1f)
+  val crestTint = lerp(glowColor, Color.White, 0.34f)
   return when {
-    clamped <= 0.01f -> SolidColor(Color.White.copy(alpha = 0.36f))
-    clamped >= 0.99f -> SolidColor(Color.White.copy(alpha = 0.98f))
+    clamped <= 0.01f -> SolidColor(Color.White.copy(alpha = unlitAlpha))
+    clamped >= 0.99f -> SolidColor(Color.White)
     else -> {
-      val feather = 0.16f
-      val s0 = (clamped - feather).coerceIn(0.01f, 0.95f)
-      val s1 = (clamped + feather).coerceIn(s0 + 0.03f, 0.99f)
+      val feather = 0.22f
+      val s0 = (clamped - feather).coerceIn(0.01f, 0.90f)
+      val sMid = (clamped - feather * 0.15f).coerceIn(s0 + 0.02f, 0.95f)
+      val s1 = (clamped + feather * 0.65f).coerceIn(sMid + 0.02f, 0.99f)
       Brush.horizontalGradient(
         0.0f to Color.White,
         s0 to Color.White,
-        s1 to Color.White.copy(alpha = 0.36f),
-        1.0f to Color.White.copy(alpha = 0.36f)
+        sMid to crestTint,
+        s1 to Color.White.copy(alpha = unlitAlpha),
+        1.0f to Color.White.copy(alpha = unlitAlpha)
       )
     }
   }
@@ -2084,8 +2320,6 @@ private fun CinematicFlowKaraokeLine(
   glowColor: Color,
   reducedMotion: Boolean
 ) {
-  val density = LocalDensity.current
-  val maxLiftPx = with(density) { 3.5.dp.toPx() }
   val spaceBetweenWords = remember(fontSize) { (fontSize.value * 0.28f).dp }
 
   FlowRow(
@@ -2096,35 +2330,39 @@ private fun CinematicFlowKaraokeLine(
     tokens.forEach { token ->
       val span = (token.endFrac - token.startFrac).coerceAtLeast(0.02f)
       val wordProgress = if (reducedMotion) 1f else ((lineProgress - token.startFrac) / span).coerceIn(0f, 1f)
-      val isActive = !reducedMotion && wordProgress > 0.01f && wordProgress < 0.99f
-      val swell = if (isActive) sin(wordProgress * PI).toFloat().coerceIn(0f, 1f) else 0f
-      val brush = remember(wordProgress) { buildCinematicWipeBrush(wordProgress) }
+      val wordCenter = (token.startFrac + token.endFrac) * 0.5f
+      val waveDist = lineProgress - wordCenter
+      // Smooth continuous Gaussian wave across neighboring words (pure vertical float — ZERO word zoom collision)
+      val waveCrest = if (reducedMotion || lineProgress <= 0.005f || lineProgress >= 0.995f) {
+        0f
+      } else {
+        exp((-waveDist * waveDist) / 0.020f).coerceIn(0f, 1f)
+      }
+      val brush = remember(wordProgress, glowColor) {
+        buildCinematicWipeBrush(wordProgress, glowColor = glowColor, unlitAlpha = 0.36f)
+      }
 
       Text(
         text = token.text,
         style = TextStyle(
           fontFamily = CinematicOutfitFamily,
-          fontWeight = FontWeight.ExtraBold,
+          fontWeight = FontWeight.Bold,
           fontSize = fontSize,
-          lineHeight = fontSize * 1.18f,
-          letterSpacing = (-0.6).sp,
+          lineHeight = fontSize * 1.22f,
+          letterSpacing = (-0.25).sp,
           brush = brush,
-          shadow = if (swell > 0.05f) {
+          shadow = if (waveCrest > 0.06f) {
             Shadow(
-              color = glowColor.copy(alpha = 0.65f * swell),
+              color = glowColor.copy(alpha = 0.56f * waveCrest),
               offset = Offset.Zero,
-              blurRadius = 22f * swell
+              blurRadius = 18f * waveCrest
             )
           } else null
         ),
         maxLines = 1,
         softWrap = false,
         modifier = Modifier.graphicsLayer {
-          val gpuScale = 1f + 0.13f * swell
-          scaleX = gpuScale
-          scaleY = gpuScale
-          translationY = -maxLiftPx * swell
-          transformOrigin = TransformOrigin(0.5f, 0.72f)
+          translationY = (-3.2f * waveCrest).dp.toPx()
         }
       )
     }
@@ -2132,13 +2370,9 @@ private fun CinematicFlowKaraokeLine(
 }
 
 @Composable
-private fun CinematicFrostedPillButton(
+private fun CinematicTopGlassOrb(
   icon: ImageVector,
   contentDescription: String,
-  iconTint: Color,
-  iconScale: Float = 1f,
-  width: Dp,
-  height: Dp,
   hazeState: HazeState,
   reducedMotion: Boolean,
   testTag: String,
@@ -2149,16 +2383,15 @@ private fun CinematicFrostedPillButton(
   val pressScale by animateFloatAsState(
     targetValue = if (isPressed) 0.88f else 1f,
     animationSpec = if (reducedMotion) snap() else spring(
-      dampingRatio = 0.66f,
+      dampingRatio = 0.68f,
       stiffness = Spring.StiffnessMedium
     ),
-    label = "cinematic_pill_press"
+    label = "cinematic_top_orb_press"
   )
-
   val frostStyle = remember {
     HazeStyle(
-      backgroundColor = Color.White.copy(alpha = 0.17f),
-      tint = HazeTint(Color.White.copy(alpha = 0.17f)),
+      backgroundColor = Color.Black.copy(alpha = 0.24f),
+      tint = HazeTint(Color.White.copy(alpha = 0.12f)),
       blurRadius = 18.dp
     )
   }
@@ -2171,10 +2404,74 @@ private fun CinematicFrostedPillButton(
         scaleX = pressScale
         scaleY = pressScale
       }
-      .size(width = width, height = height)
+      .size(38.dp)
       .clip(CircleShape)
       .hazeChild(state = hazeState, style = frostStyle)
-      .background(Color.White.copy(alpha = 0.17f))
+      .background(Color.White.copy(alpha = 0.12f))
+      .border(
+        width = 0.75.dp,
+        brush = Brush.verticalGradient(
+          listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.06f))
+        ),
+        shape = CircleShape
+      )
+      .clickable(
+        interactionSource = interactionSource,
+        indication = null,
+        onClick = onClick
+      )
+      .testTag(testTag)
+  ) {
+    Icon(
+      imageVector = icon,
+      contentDescription = contentDescription,
+      tint = Color.White.copy(alpha = 0.92f),
+      modifier = Modifier.size(20.dp)
+    )
+  }
+}
+
+@Composable
+private fun CinematicDockIconButton(
+  icon: ImageVector,
+  contentDescription: String,
+  iconTint: Color,
+  iconScale: Float = 1f,
+  isActive: Boolean = false,
+  activeTint: Color = Color.White,
+  reducedMotion: Boolean,
+  testTag: String,
+  onClick: () -> Unit
+) {
+  val interactionSource = remember { MutableInteractionSource() }
+  val isPressed by interactionSource.collectIsPressedAsState()
+  val pressScale by animateFloatAsState(
+    targetValue = if (isPressed) 0.86f else 1f,
+    animationSpec = if (reducedMotion) snap() else spring(
+      dampingRatio = 0.66f,
+      stiffness = Spring.StiffnessMedium
+    ),
+    label = "cinematic_dock_btn_press"
+  )
+
+  Box(
+    contentAlignment = Alignment.Center,
+    modifier = Modifier
+      .minimumInteractiveComponentSize()
+      .graphicsLayer {
+        scaleX = pressScale
+        scaleY = pressScale
+      }
+      .size(40.dp)
+      .clip(CircleShape)
+      .background(
+        if (isActive) activeTint.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.08f)
+      )
+      .border(
+        width = 0.75.dp,
+        color = if (isActive) activeTint.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.14f),
+        shape = CircleShape
+      )
       .clickable(
         interactionSource = interactionSource,
         indication = null,
@@ -2187,11 +2484,265 @@ private fun CinematicFrostedPillButton(
       contentDescription = contentDescription,
       tint = iconTint,
       modifier = Modifier
-        .size(21.dp)
+        .size(19.dp)
         .graphicsLayer {
           scaleX = iconScale
           scaleY = iconScale
         }
+    )
+  }
+}
+
+@Composable
+private fun CinematicGlassControlDock(
+  isPlaying: Boolean,
+  repeatEnabled: Boolean,
+  khmerEnabled: Boolean,
+  moodDeep: Color,
+  moodDeepest: Color,
+  moodRim: Color,
+  beatEnergy: Float,
+  hazeState: HazeState,
+  reducedMotion: Boolean,
+  onToggleRepeat: () -> Unit,
+  onPrevious: () -> Unit,
+  onPlayPause: () -> Unit,
+  onNext: () -> Unit,
+  onToggleKhmer: () -> Unit
+) {
+  val dockFrostStyle = remember(moodDeep) {
+    HazeStyle(
+      backgroundColor = moodDeep.copy(alpha = 0.44f),
+      tint = HazeTint(Color.White.copy(alpha = 0.11f)),
+      blurRadius = 24.dp
+    )
+  }
+
+  val playInteraction = remember { MutableInteractionSource() }
+  val isPlayPressed by playInteraction.collectIsPressedAsState()
+  val playScale by animateFloatAsState(
+    targetValue = if (isPlayPressed) 0.90f else 1f,
+    animationSpec = if (reducedMotion) snap() else spring(
+      dampingRatio = 0.64f,
+      stiffness = Spring.StiffnessMedium
+    ),
+    label = "cinematic_play_orb_press"
+  )
+
+  val repeatTint by animateColorAsState(
+    targetValue = if (repeatEnabled) moodRim else Color.White.copy(alpha = 0.68f),
+    animationSpec = if (reducedMotion) snap() else tween(200),
+    label = "cinematic_repeat_tint"
+  )
+  val khmerTint by animateColorAsState(
+    targetValue = if (khmerEnabled) moodRim else Color.White.copy(alpha = 0.68f),
+    animationSpec = if (reducedMotion) snap() else tween(200),
+    label = "cinematic_khmer_tint"
+  )
+
+  Row(
+    modifier = Modifier
+      .fillMaxWidth()
+      .height(66.dp)
+      .shadow(
+        elevation = 16.dp,
+        shape = CircleShape,
+        ambientColor = moodRim.copy(alpha = 0.18f),
+        spotColor = Color.Black.copy(alpha = 0.55f)
+      )
+      .clip(CircleShape)
+      .hazeChild(state = hazeState, style = dockFrostStyle)
+      .background(
+        Brush.verticalGradient(
+          listOf(
+            Color.White.copy(alpha = 0.15f),
+            moodDeep.copy(alpha = 0.52f)
+          )
+        )
+      )
+      .border(
+        width = 0.9.dp,
+        brush = Brush.verticalGradient(
+          listOf(
+            Color.White.copy(alpha = 0.34f),
+            moodRim.copy(alpha = 0.12f),
+            Color.White.copy(alpha = 0.06f)
+          )
+        ),
+        shape = CircleShape
+      )
+      .padding(horizontal = 10.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.SpaceBetween
+  ) {
+    // 1. Repeat toggle
+    Box(
+      contentAlignment = Alignment.Center,
+      modifier = Modifier
+        .minimumInteractiveComponentSize()
+        .size(44.dp)
+        .clip(CircleShape)
+        .background(if (repeatEnabled) moodRim.copy(alpha = 0.18f) else Color.Transparent)
+        .clickable(onClick = onToggleRepeat)
+        .testTag("np_cinematic_repeat_btn")
+    ) {
+      Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+      ) {
+        Icon(
+          imageVector = Icons.Rounded.Repeat,
+          contentDescription = stringResource(id = R.string.cinematic_menu_repeat),
+          tint = repeatTint,
+          modifier = Modifier.size(20.dp)
+        )
+        if (repeatEnabled) {
+          Spacer(modifier = Modifier.height(2.dp))
+          Box(
+            modifier = Modifier
+              .size(4.dp)
+              .clip(CircleShape)
+              .background(moodRim)
+          )
+        }
+      }
+    }
+
+    // 2. Previous Track
+    CinematicTransportSkipButton(
+      icon = Icons.Rounded.SkipPrevious,
+      contentDescription = stringResource(id = R.string.cd_previous_track),
+      reducedMotion = reducedMotion,
+      testTag = "np_cinematic_rewind",
+      onClick = onPrevious
+    )
+
+    // 3. Hero Luminous Play/Pause Orb
+    Box(
+      contentAlignment = Alignment.Center,
+      modifier = Modifier
+        .minimumInteractiveComponentSize()
+        .graphicsLayer {
+          val beatScale = if (isPlaying && !reducedMotion) 1f + beatEnergy * 0.045f else 1f
+          scaleX = playScale * beatScale
+          scaleY = playScale * beatScale
+        }
+        .size(50.dp)
+        .shadow(
+          elevation = (10f + 8f * beatEnergy).dp,
+          shape = CircleShape,
+          ambientColor = moodRim.copy(alpha = 0.65f),
+          spotColor = moodRim.copy(alpha = 0.55f)
+        )
+        .clip(CircleShape)
+        .background(
+          Brush.radialGradient(
+            listOf(
+              Color.White,
+              lerp(Color.White, moodRim, 0.24f)
+            )
+          )
+        )
+        .clickable(
+          interactionSource = playInteraction,
+          indication = null,
+          onClick = onPlayPause
+        )
+        .testTag("np_cinematic_play_pause")
+    ) {
+      Icon(
+        imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+        contentDescription = stringResource(id = if (isPlaying) R.string.cd_pause else R.string.cd_play),
+        tint = moodDeepest,
+        modifier = Modifier.size(27.dp)
+      )
+    }
+
+    // 4. Next Track
+    CinematicTransportSkipButton(
+      icon = Icons.Rounded.SkipNext,
+      contentDescription = stringResource(id = R.string.cd_next_track),
+      reducedMotion = reducedMotion,
+      testTag = "np_cinematic_forward",
+      onClick = onNext
+    )
+
+    // 5. Khmer Inline Translate Toggle
+    Box(
+      contentAlignment = Alignment.Center,
+      modifier = Modifier
+        .minimumInteractiveComponentSize()
+        .size(44.dp)
+        .clip(CircleShape)
+        .background(if (khmerEnabled) moodRim.copy(alpha = 0.18f) else Color.Transparent)
+        .clickable(onClick = onToggleKhmer)
+        .testTag("np_cinematic_translate_btn")
+    ) {
+      Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+      ) {
+        Icon(
+          imageVector = Icons.Rounded.Translate,
+          contentDescription = stringResource(id = R.string.lyrics_khmer_translate_cd),
+          tint = khmerTint,
+          modifier = Modifier.size(19.dp)
+        )
+        if (khmerEnabled) {
+          Spacer(modifier = Modifier.height(2.dp))
+          Box(
+            modifier = Modifier
+              .size(4.dp)
+              .clip(CircleShape)
+              .background(moodRim)
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun CinematicTransportSkipButton(
+  icon: ImageVector,
+  contentDescription: String,
+  reducedMotion: Boolean,
+  testTag: String,
+  onClick: () -> Unit
+) {
+  val interactionSource = remember { MutableInteractionSource() }
+  val isPressed by interactionSource.collectIsPressedAsState()
+  val pressScale by animateFloatAsState(
+    targetValue = if (isPressed) 0.84f else 1f,
+    animationSpec = if (reducedMotion) snap() else spring(
+      dampingRatio = 0.65f,
+      stiffness = Spring.StiffnessMedium
+    ),
+    label = "cinematic_skip_press"
+  )
+
+  Box(
+    contentAlignment = Alignment.Center,
+    modifier = Modifier
+      .minimumInteractiveComponentSize()
+      .graphicsLayer {
+        scaleX = pressScale
+        scaleY = pressScale
+      }
+      .size(44.dp)
+      .clip(CircleShape)
+      .clickable(
+        interactionSource = interactionSource,
+        indication = null,
+        onClick = onClick
+      )
+      .testTag(testTag)
+  ) {
+    Icon(
+      imageVector = icon,
+      contentDescription = contentDescription,
+      tint = Color.White,
+      modifier = Modifier.size(26.dp)
     )
   }
 }

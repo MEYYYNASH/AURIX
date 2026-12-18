@@ -125,6 +125,17 @@
     <string name="whats_new_title">What\&#39;s New in AURIX v%1$s</string>
     <string name="whats_new_got_it">Got it</string>
     <string name="whats_new_view_updates">Updates</string>
+    <string name="khmer_release_notes_button">Khmer Release Notes (v2.8.8-beta.2)</string>
+    <string name="khmer_release_notes_pill">ភាសាខ្មែរ · v2.8.8-beta.2</string>
+    <string name="khmer_release_notes_title">កំណត់ត្រាកំណែថ្មី (ភាសាខ្មែរ)</string>
+    <string name="khmer_release_notes_subtitle">ព័ត៌មានលម្អិតអំពីការអាប់ដេត AURIX v2.8.8-beta.2</string>
+    <string name="khmer_release_notes_sec1_title">កែលម្អ Radial Arc Player (Radial Arc Polish)</string>
+    <string name="khmer_release_notes_sec1_body">ផ្ទៃលេង AMOLED ខ្មៅសុទ្ធទាក់ទាញ កាតក្របចម្រៀងអណ្តែតរលូន ម៉ឺនុយកំណត់រហ័សនៅជ្រុងលើស្តាំ (Popover) បារសំឡេងរំញ័រ និងពណ៌បត់បែនតាមគម្របអាល់ប៊ុម ព្រមទាំងប៊ូតុងចែករំលែកទំនុកច្រៀង ១ ប៉ះ។</string>
+    <string name="khmer_release_notes_sec2_title">ចលនាតំបន់ក្រហមរំញ័រតាមចង្វាក់ភ្លេង (Beat-Reactive Red Zone)</string>
+    <string name="khmer_release_notes_sec2_body">បន្ទាត់ខ្នាតកោង (Arc Ticks) ក្នុងតំបន់ក្រហមខាងក្រោមក្របចម្រៀង រំញ័រ (ញាក់) មានលំដាប់លំដោយរលូនតាមចង្វាក់ BPM និងកម្រិតសំឡេងពិត ជាមួយពន្លឺគែមកោង និងចំណុច Playhead ភ្លឺស្រស់។</string>
+    <string name="khmer_release_notes_sec3_title">កែសម្រួលកំហុស និងអក្សរខ្មែរ (Bug Fixes &amp; Clarity)</string>
+    <string name="khmer_release_notes_sec3_body">ជួសជុលបញ្ហាទាញរៀបចំបទចម្រៀងក្នុងតារាង Up Next កុំឱ្យត្រួតគ្នាឬព្រិល ដកចេញការពង្រីកពាក្យទំនុកច្រៀងដែលរញ៉េរញ៉ៃជំនួសដោយចលនារលូន (Smooth Sweep) និងកែពុម្ពអក្សរខ្មែរឱ្យច្បាស់ល្អគ្រប់បន្ទាត់។</string>
+    <string name="khmer_release_notes_confirm">យល់ព្រម</string>
     <string name="lang_english">English</string>
     <string name="lang_khmer">ភាសាខ្មែរ</string>
     <string name="home_refresh_cd">Refresh daily recommendations</string>

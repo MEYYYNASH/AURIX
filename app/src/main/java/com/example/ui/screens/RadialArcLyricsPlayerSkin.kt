@@ -3,6 +3,8 @@ package com.example.ui.screens
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -101,6 +103,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -1555,71 +1558,169 @@ private fun RadialGlassLyricsCard(
           syncedLines.indexOfLast { it.timestampMs <= effectivePos + 140L }.coerceAtLeast(0)
         }
 
-        AnimatedContent(
-          targetState = activeIndex,
-          transitionSpec = {
-            if (reducedMotion) {
-              fadeIn(snap()) togetherWith fadeOut(snap())
-            } else {
-              (slideInVertically(tween(260)) { it / 3 } + fadeIn(tween(240))) togetherWith
-                (slideOutVertically(tween(200)) { -it / 3 } + fadeOut(tween(180)))
-            }
-          },
-          label = "radial_card_lyric_anim"
-        ) { idx ->
-          val current = syncedLines.getOrNull(idx) ?: return@AnimatedContent
-          val next = syncedLines.getOrNull(idx + 1)
-          val nextTs = next?.timestampMs ?: (current.timestampMs + 3400L)
-          val lineDur = (nextTs - current.timestampMs).coerceIn(650L, 9000L)
-          val sweep = ((effectivePos - current.timestampMs).toFloat() / lineDur.toFloat()).coerceIn(0f, 1f)
+        val radialEase = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
+        var lastRadialIdx by remember(syncedLines) { mutableIntStateOf(activeIndex) }
+        var radialDir by remember(syncedLines) { mutableIntStateOf(1) }
+        val radialConveyor = remember(syncedLines) { Animatable(1f) }
 
-          val shimmerText = remember(current.text, sweep, accentColor, reducedMotion) {
-            buildRadialShimmerLyricString(
-              text = current.text,
-              progress = sweep,
-              accentColor = accentColor,
-              reducedMotion = reducedMotion
+        LaunchedEffect(activeIndex, reducedMotion) {
+          if (reducedMotion || activeIndex == lastRadialIdx) {
+            lastRadialIdx = activeIndex
+            radialConveyor.snapTo(1f)
+          } else {
+            radialDir = if (activeIndex > lastRadialIdx) 1 else -1
+            lastRadialIdx = activeIndex
+            radialConveyor.snapTo(0f)
+            radialConveyor.animateTo(
+              targetValue = 1f,
+              animationSpec = tween(durationMillis = 380, easing = radialEase)
             )
           }
+        }
 
-          val khmerSub = if (khmerTranslationState.enabled) {
-            khmerTranslationState.translationsByLineIndex[idx]?.takeIf { it.isNotBlank() }
-              ?: khmerTranslationState.translationsByOriginalLine[current.text.trim()]?.takeIf { it.isNotBlank() }
-          } else {
-            null
+        val radialP = radialConveyor.value.coerceIn(0f, 1f)
+        val current = syncedLines.getOrNull(activeIndex) ?: return@Box
+        val next = syncedLines.getOrNull(activeIndex + 1)
+        val nextTs = next?.timestampMs ?: (current.timestampMs + 3400L)
+        val lineDur = (nextTs - current.timestampMs).coerceIn(650L, 9000L)
+        val sweep = ((effectivePos - current.timestampMs).toFloat() / lineDur.toFloat()).coerceIn(0f, 1f)
+
+        val currentIsKhmer = remember(current.text) {
+          current.text.any { ch -> ch in '\u1780'..'\u17FF' || ch in '\u19E0'..'\u19FF' }
+        }
+
+        val khmerSub = if (khmerTranslationState.enabled) {
+          khmerTranslationState.translationsByLineIndex[activeIndex]?.takeIf { it.isNotBlank() }
+            ?: khmerTranslationState.translationsByOriginalLine[current.text.trim()]?.takeIf { it.isNotBlank() }
+        } else {
+          null
+        }
+
+        val clamped = if (reducedMotion) 1f else sweep.coerceIn(0f, 1f)
+        val crestColor = lerp(accentColor, Color.White, 0.28f)
+        val sweepBrush = when {
+          clamped <= 0.02f -> SolidColor(Color.White.copy(alpha = if (currentIsKhmer) 0.56f else 0.44f))
+          clamped >= 0.98f -> SolidColor(Color.White)
+          else -> {
+            val s0 = (clamped - 0.18f).coerceIn(0.01f, 0.90f)
+            val sMid = (clamped - 0.02f).coerceIn(s0 + 0.02f, 0.95f)
+            val s1 = (clamped + 0.14f).coerceIn(sMid + 0.02f, 0.99f)
+            Brush.horizontalGradient(
+              0.0f to Color.White,
+              s0 to Color.White,
+              sMid to crestColor,
+              s1 to Color.White.copy(alpha = if (currentIsKhmer) 0.56f else 0.44f),
+              1.0f to Color.White.copy(alpha = if (currentIsKhmer) 0.56f else 0.44f)
+            )
           }
+        }
 
-          Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
-          ) {
+        Column(
+          modifier = Modifier.fillMaxWidth(),
+          verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+          if (currentIsKhmer) {
             Text(
-              text = shimmerText,
+              text = rememberKhmerLyricsText(
+                text = current.text,
+                khmerLyricsFont = khmerLyricsFont,
+                baseFontSize = 17.sp,
+                isBold = false,
+                fontWeight = FontWeight.SemiBold
+              ),
+              style = TextStyle(
+                fontSize = 17.sp,
+                lineHeight = 26.sp,
+                letterSpacing = 0.sp,
+                brush = sweepBrush
+              ),
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.graphicsLayer {
+                if (!reducedMotion) {
+                  alpha = 0.48f + 0.52f * radialP
+                  translationY = radialDir * (1f - radialP) * 14.dp.toPx()
+                }
+              }
+            )
+          } else {
+            val glowAlpha = if (reducedMotion) 0f else sin(clamped * PI).toFloat().coerceIn(0f, 1f)
+            Text(
+              text = current.text,
               style = TextStyle(
                 fontFamily = RadialBilingualFamily,
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 17.sp,
-                lineHeight = 23.sp
+                lineHeight = 23.sp,
+                brush = sweepBrush,
+                shadow = if (glowAlpha > 0.06f) {
+                  Shadow(
+                    color = accentColor.copy(alpha = 0.62f * glowAlpha),
+                    offset = Offset.Zero,
+                    blurRadius = 14f * glowAlpha
+                  )
+                } else null
               ),
-              color = Color.White,
               maxLines = 1,
-              overflow = TextOverflow.Ellipsis
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.graphicsLayer {
+                if (!reducedMotion) {
+                  alpha = 0.48f + 0.52f * radialP
+                  translationY = radialDir * (1f - radialP) * 14.dp.toPx()
+                }
+              }
             )
-            if (!khmerSub.isNullOrBlank()) {
+          }
+          if (!khmerSub.isNullOrBlank()) {
+            Text(
+              text = rememberKhmerLyricsText(
+                text = khmerSub,
+                khmerLyricsFont = khmerLyricsFont,
+                baseFontSize = 12.5.sp,
+                isBold = false
+              ),
+              style = TextStyle(fontSize = 12.5.sp, lineHeight = 19.sp, letterSpacing = 0.sp),
+              color = accentColor.copy(alpha = 0.88f),
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.graphicsLayer {
+                if (!reducedMotion) {
+                  alpha = 0.50f + 0.50f * radialP
+                  translationY = radialDir * (1f - radialP) * 11.dp.toPx()
+                }
+              }
+            )
+          }
+          if (next != null && next.text.isNotBlank()) {
+            val nextIsKhmer = remember(next.text) {
+              next.text.any { ch -> ch in '\u1780'..'\u17FF' || ch in '\u19E0'..'\u19FF' }
+            }
+            val nextMotionMod = Modifier.graphicsLayer {
+              if (!reducedMotion) {
+                alpha = 0.28f + 0.72f * radialP
+                translationY = radialDir * (1f - radialP) * 10.dp.toPx()
+              }
+            }
+            if (nextIsKhmer) {
               Text(
                 text = rememberKhmerLyricsText(
-                  text = khmerSub,
+                  text = next.text,
                   khmerLyricsFont = khmerLyricsFont,
-                  baseFontSize = 12.5.sp,
-                  isBold = false
+                  baseFontSize = 13.5.sp,
+                  isBold = false,
+                  fontWeight = FontWeight.Normal
                 ),
-                style = TextStyle(fontSize = 12.5.sp, lineHeight = 17.sp),
-                color = accentColor.copy(alpha = 0.88f),
+                style = TextStyle(
+                  fontSize = 13.5.sp,
+                  lineHeight = 20.sp,
+                  letterSpacing = 0.sp
+                ),
+                color = Color.White.copy(alpha = 0.52f),
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = nextMotionMod
               )
-            }
-            if (next != null && next.text.isNotBlank()) {
+            } else {
               Text(
                 text = next.text,
                 style = TextStyle(
@@ -1628,53 +1729,15 @@ private fun RadialGlassLyricsCard(
                   fontSize = 13.5.sp,
                   lineHeight = 18.sp
                 ),
-                color = Color.White.copy(alpha = 0.36f),
+                color = Color.White.copy(alpha = 0.38f),
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = nextMotionMod
               )
             }
           }
         }
       }
-    }
-  }
-}
-
-private fun buildRadialShimmerLyricString(
-  text: String,
-  progress: Float,
-  accentColor: Color,
-  reducedMotion: Boolean
-) = buildAnnotatedString {
-  if (reducedMotion || text.isBlank()) {
-    append(text)
-    return@buildAnnotatedString
-  }
-  val total = text.length.coerceAtLeast(1).toFloat()
-  val split = (progress * total).roundToInt().coerceIn(0, text.length)
-  if (split > 0) {
-    withStyle(
-      SpanStyle(
-        color = Color.White,
-        fontWeight = FontWeight.ExtraBold,
-        shadow = Shadow(
-          color = accentColor.copy(alpha = 0.72f),
-          offset = Offset.Zero,
-          blurRadius = 16f
-        )
-      )
-    ) {
-      append(text.substring(0, split))
-    }
-  }
-  if (split < text.length) {
-    withStyle(
-      SpanStyle(
-        color = Color.White.copy(alpha = 0.48f),
-        fontWeight = FontWeight.Bold
-      )
-    ) {
-      append(text.substring(split))
     }
   }
 }

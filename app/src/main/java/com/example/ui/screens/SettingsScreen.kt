@@ -243,6 +243,7 @@ fun SettingsScreen(
   )
 
   var showReleaseNotesSheet by remember { mutableStateOf(false) }
+  var showKhmerReleaseNotesDialog by remember { mutableStateOf(false) }
   var showEqualizerSheet by remember { mutableStateOf(false) }
   var showCrossfadeSheet by remember { mutableStateOf(false) }
   var showCustomAccentSheet by remember { mutableStateOf(false) }
@@ -502,6 +503,7 @@ fun SettingsScreen(
         reducedMotion = reducedMotion,
         onCheckUpdate = { onCheckUpdate(context) },
         onOpenReleaseNotes = { showReleaseNotesSheet = true },
+        onOpenKhmerReleaseNotes = { showKhmerReleaseNotesDialog = true },
         onMainAction = {
           when (updateUiState.mainAction) {
             UpdateMainAction.DownloadAndInstall,
@@ -618,7 +620,7 @@ fun SettingsScreen(
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                   Text(
-                    text = "6 Themes & Player Styles",
+                    text = "8 Themes & Player Styles",
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onSurface
                   )
@@ -2406,6 +2408,13 @@ fun SettingsScreen(
     )
   }
 
+  if (showKhmerReleaseNotesDialog) {
+    KhmerReleaseNotesDialog(
+      onDismiss = { showKhmerReleaseNotesDialog = false },
+      reducedMotion = reducedMotion
+    )
+  }
+
   if (showEqualizerSheet) {
     EqualizerSheet(
       state = equalizerState,
@@ -2541,6 +2550,7 @@ fun AppUpdateReleaseCard(
   reducedMotion: Boolean = false,
   onCheckUpdate: () -> Unit,
   onOpenReleaseNotes: () -> Unit,
+  onOpenKhmerReleaseNotes: () -> Unit = {},
   onMainAction: () -> Unit = {},
   onPauseDownload: () -> Unit = {},
   onResumeDownload: () -> Unit = {},
@@ -3358,6 +3368,18 @@ fun AppUpdateReleaseCard(
           onClick = onOpenGitHubRepo
         )
       }
+
+      // Dedicated Khmer Release Notes Dialog quick pill
+      GlassActionPill(
+        text = stringResource(id = R.string.khmer_release_notes_button),
+        icon = Icons.Rounded.Translate,
+        darkTheme = darkTheme,
+        enabled = true,
+        modifier = Modifier
+          .fillMaxWidth()
+          .testTag("settings_khmer_release_notes_button"),
+        onClick = onOpenKhmerReleaseNotes
+      )
     }
   }
 }

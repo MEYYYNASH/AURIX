@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -34,6 +35,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
@@ -41,6 +43,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -53,7 +56,9 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -75,11 +80,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.BuildConfig
 import com.example.R
 import com.example.data.APP_RELEASE_DATE
 import com.example.data.RemoteVersionInfo
 import com.example.data.UpdateManager
+import com.example.ui.theme.KhmerLyricsFont
+import com.example.ui.theme.rememberKhmerLyricsText
+import com.example.ui.theme.rememberKhmerTitleText
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -247,6 +257,7 @@ fun ReleaseNotesBottomSheet(
 
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   val sheetShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+  var showKhmerReleaseDialog by remember { mutableStateOf(false) }
 
   val borderBrush = Brush.linearGradient(
     colors = if (isDark) {
@@ -653,6 +664,53 @@ fun ReleaseNotesBottomSheet(
           }
         }
 
+        // Dedicated Khmer Release Notes Dialog Trigger
+        ReleaseSheetStaggeredItem(delayMillis = 175, reducedMotion = reducedMotion) {
+          Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = sheetViolet.copy(alpha = if (isDark) 0.14f else 0.10f),
+            border = BorderStroke(1.dp, sheetLightViolet.copy(alpha = 0.34f)),
+            modifier = Modifier
+              .fillMaxWidth()
+              .heightIn(min = 48.dp)
+              .clip(RoundedCornerShape(16.dp))
+              .clickable { showKhmerReleaseDialog = true }
+              .testTag("open_khmer_release_notes_btn")
+          ) {
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 11.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.Center
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.Translate,
+                contentDescription = null,
+                tint = sheetLightViolet,
+                modifier = Modifier.size(18.dp)
+              )
+              Spacer(modifier = Modifier.width(8.dp))
+              Text(
+                text = rememberKhmerTitleText(
+                  text = stringResource(id = R.string.khmer_release_notes_button),
+                  baseFontSize = 13.5.sp,
+                  isBold = false,
+                  fontWeight = FontWeight.SemiBold
+                ),
+                style = MaterialTheme.typography.bodyMedium.copy(
+                  fontSize = 13.5.sp,
+                  lineHeight = 20.sp,
+                  letterSpacing = 0.sp
+                ),
+                color = palette.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+              )
+            }
+          }
+        }
+
         // Staggered Item 4: Action Buttons
         ReleaseSheetStaggeredItem(delayMillis = 210, reducedMotion = reducedMotion) {
           if (canDownloadUpdate && latestRelease != null) {
@@ -768,6 +826,13 @@ fun ReleaseNotesBottomSheet(
       }
     }
   }
+
+  if (showKhmerReleaseDialog) {
+    KhmerReleaseNotesDialog(
+      onDismiss = { showKhmerReleaseDialog = false },
+      reducedMotion = reducedMotion
+    )
+  }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -791,6 +856,7 @@ fun WhatsNewBottomSheet(
   val formattedDate = remember { formatReleaseSheetDate(APP_RELEASE_DATE) }
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   val sheetShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+  var showKhmerReleaseDialog by remember { mutableStateOf(false) }
 
   val borderBrush = Brush.linearGradient(
     colors = if (isDark) {
@@ -1043,6 +1109,52 @@ fun WhatsNewBottomSheet(
           }
         }
 
+        ReleaseSheetStaggeredItem(delayMillis = 195, reducedMotion = reducedMotion) {
+          Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = sheetViolet.copy(alpha = if (isDark) 0.14f else 0.10f),
+            border = BorderStroke(1.dp, sheetLightViolet.copy(alpha = 0.34f)),
+            modifier = Modifier
+              .fillMaxWidth()
+              .heightIn(min = 48.dp)
+              .clip(RoundedCornerShape(16.dp))
+              .clickable { showKhmerReleaseDialog = true }
+              .testTag("whats_new_khmer_notes_button")
+          ) {
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 11.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.Center
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.Translate,
+                contentDescription = null,
+                tint = sheetLightViolet,
+                modifier = Modifier.size(18.dp)
+              )
+              Spacer(modifier = Modifier.width(8.dp))
+              Text(
+                text = rememberKhmerTitleText(
+                  text = stringResource(id = R.string.khmer_release_notes_button),
+                  baseFontSize = 13.5.sp,
+                  isBold = false,
+                  fontWeight = FontWeight.SemiBold
+                ),
+                style = MaterialTheme.typography.bodyMedium.copy(
+                  fontSize = 13.5.sp,
+                  lineHeight = 20.sp,
+                  letterSpacing = 0.sp
+                ),
+                color = palette.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+              )
+            }
+          }
+        }
+
         ReleaseSheetStaggeredItem(delayMillis = 220, reducedMotion = reducedMotion) {
           Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1102,6 +1214,356 @@ fun WhatsNewBottomSheet(
         }
 
         Spacer(modifier = Modifier.height(4.dp))
+      }
+    }
+  }
+
+  if (showKhmerReleaseDialog) {
+    KhmerReleaseNotesDialog(
+      onDismiss = { showKhmerReleaseDialog = false },
+      reducedMotion = reducedMotion
+    )
+  }
+}
+
+private data class KhmerReleaseHighlight(
+  val title: String,
+  val body: String,
+  val icon: ImageVector,
+  val accent: Color
+)
+
+@Composable
+fun KhmerReleaseNotesDialog(
+  onDismiss: () -> Unit,
+  reducedMotion: Boolean = false
+) {
+  val palette = rememberUpdateSheetPalette()
+  val isDark = palette.isDark
+  val primaryAccent = MaterialTheme.colorScheme.primary
+  val lightAccent = if (isDark) lerp(primaryAccent, Color.White, 0.34f) else primaryAccent
+  val crimsonAccent = if (isDark) Color(0xFFFF6B8B) else Color(0xFFDC2626)
+  val emeraldAccent = palette.emerald
+  val dialogShape = RoundedCornerShape(28.dp)
+
+  val sections = listOf(
+    KhmerReleaseHighlight(
+      title = stringResource(id = R.string.khmer_release_notes_sec1_title),
+      body = stringResource(id = R.string.khmer_release_notes_sec1_body),
+      icon = Icons.Rounded.Album,
+      accent = primaryAccent
+    ),
+    KhmerReleaseHighlight(
+      title = stringResource(id = R.string.khmer_release_notes_sec2_title),
+      body = stringResource(id = R.string.khmer_release_notes_sec2_body),
+      icon = Icons.Rounded.GraphicEq,
+      accent = crimsonAccent
+    ),
+    KhmerReleaseHighlight(
+      title = stringResource(id = R.string.khmer_release_notes_sec3_title),
+      body = stringResource(id = R.string.khmer_release_notes_sec3_body),
+      icon = Icons.Rounded.Build,
+      accent = emeraldAccent
+    )
+  )
+
+  Dialog(
+    onDismissRequest = onDismiss,
+    properties = DialogProperties(usePlatformDefaultWidth = false)
+  ) {
+    Box(
+      modifier = Modifier
+        .fillMaxWidth(0.92f)
+        .widthIn(max = 500.dp)
+        .shadow(
+          elevation = if (isDark) 26.dp else 16.dp,
+          shape = dialogShape,
+          ambientColor = primaryAccent.copy(alpha = if (isDark) 0.34f else 0.14f),
+          spotColor = crimsonAccent.copy(alpha = if (isDark) 0.22f else 0.10f)
+        )
+        .clip(dialogShape)
+        .background(palette.bg)
+        .drawBehind {
+          drawCircle(
+            brush = Brush.radialGradient(
+              colors = listOf(primaryAccent.copy(alpha = if (isDark) 0.22f else 0.10f), Color.Transparent),
+              center = Offset(size.width * 0.15f, size.height * 0.10f),
+              radius = size.maxDimension * 0.65f
+            ),
+            radius = size.maxDimension * 0.65f,
+            center = Offset(size.width * 0.15f, size.height * 0.10f)
+          )
+          drawCircle(
+            brush = Brush.radialGradient(
+              colors = listOf(crimsonAccent.copy(alpha = if (isDark) 0.14f else 0.06f), Color.Transparent),
+              center = Offset(size.width * 0.88f, size.height * 0.84f),
+              radius = size.maxDimension * 0.56f
+            ),
+            radius = size.maxDimension * 0.56f,
+            center = Offset(size.width * 0.88f, size.height * 0.84f)
+          )
+        }
+        .border(
+          width = 1.dp,
+          brush = Brush.linearGradient(
+            colors = if (isDark) {
+              listOf(
+                Color.White.copy(alpha = 0.20f),
+                primaryAccent.copy(alpha = 0.42f),
+                Color.White.copy(alpha = 0.10f)
+              )
+            } else {
+              listOf(
+                Color.White.copy(alpha = 0.96f),
+                primaryAccent.copy(alpha = 0.28f),
+                Color.Black.copy(alpha = 0.08f)
+              )
+            }
+          ),
+          shape = dialogShape
+        )
+        .testTag("khmer_release_notes_dialog")
+    ) {
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 20.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+      ) {
+        // Header row with badge, Khmer title & 48dp Close button
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.Top,
+          horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+          Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+          ) {
+            Surface(
+              shape = RoundedCornerShape(999.dp),
+              color = primaryAccent.copy(alpha = if (isDark) 0.18f else 0.12f),
+              border = BorderStroke(1.dp, lightAccent.copy(alpha = 0.34f))
+            ) {
+              Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.AutoAwesome,
+                  contentDescription = null,
+                  tint = lightAccent,
+                  modifier = Modifier.size(13.dp)
+                )
+                Text(
+                  text = rememberKhmerTitleText(
+                    text = stringResource(id = R.string.khmer_release_notes_pill),
+                    baseFontSize = 11.5.sp,
+                    isBold = false,
+                    fontWeight = FontWeight.SemiBold
+                  ),
+                  style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 11.5.sp,
+                    lineHeight = 17.sp,
+                    letterSpacing = 0.sp
+                  ),
+                  color = lightAccent
+                )
+              }
+            }
+
+            Text(
+              text = rememberKhmerTitleText(
+                text = stringResource(id = R.string.khmer_release_notes_title),
+                baseFontSize = 20.sp,
+                isBold = false,
+                fontWeight = FontWeight.Bold
+              ),
+              style = MaterialTheme.typography.titleLarge.copy(
+                fontSize = 20.sp,
+                lineHeight = 30.sp,
+                letterSpacing = 0.sp
+              ),
+              color = palette.text
+            )
+
+            Text(
+              text = rememberKhmerLyricsText(
+                text = stringResource(id = R.string.khmer_release_notes_subtitle),
+                khmerLyricsFont = KhmerLyricsFont.KANTUMRUY_PRO,
+                baseFontSize = 13.sp,
+                isBold = false,
+                fontWeight = FontWeight.Normal
+              ),
+              style = MaterialTheme.typography.bodySmall.copy(
+                fontSize = 13.sp,
+                lineHeight = 20.sp,
+                letterSpacing = 0.sp
+              ),
+              color = palette.muted
+            )
+          }
+
+          Surface(
+            shape = CircleShape,
+            color = palette.pillBg,
+            border = BorderStroke(1.dp, palette.border),
+            modifier = Modifier
+              .minimumInteractiveComponentSize()
+              .size(48.dp)
+              .clip(CircleShape)
+              .clickable { onDismiss() }
+              .testTag("khmer_release_notes_close_button")
+          ) {
+            Box(contentAlignment = Alignment.Center) {
+              Icon(
+                imageVector = Icons.Rounded.Close,
+                contentDescription = stringResource(id = R.string.cd_close_sheet),
+                tint = palette.muted,
+                modifier = Modifier.size(20.dp)
+              )
+            }
+          }
+        }
+
+        // Scrollable Khmer feature breakdown cards
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = 360.dp)
+            .verticalScroll(rememberScrollState()),
+          verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+          sections.forEachIndexed { idx, section ->
+            ReleaseSheetStaggeredItem(
+              delayMillis = idx * 45,
+              reducedMotion = reducedMotion
+            ) {
+              val itemTint = if (isDark) lerp(section.accent, Color.White, 0.28f) else section.accent
+              Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = palette.card,
+                border = BorderStroke(
+                  1.dp,
+                  section.accent.copy(alpha = if (isDark) 0.34f else 0.28f)
+                ),
+                modifier = Modifier.fillMaxWidth()
+              ) {
+                Row(
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                  horizontalArrangement = Arrangement.spacedBy(12.dp),
+                  verticalAlignment = Alignment.Top
+                ) {
+                  Box(
+                    modifier = Modifier
+                      .size(36.dp)
+                      .clip(RoundedCornerShape(12.dp))
+                      .background(section.accent.copy(alpha = if (isDark) 0.20f else 0.14f))
+                      .border(
+                        1.dp,
+                        section.accent.copy(alpha = if (isDark) 0.38f else 0.28f),
+                        RoundedCornerShape(12.dp)
+                      ),
+                    contentAlignment = Alignment.Center
+                  ) {
+                    Icon(
+                      imageVector = section.icon,
+                      contentDescription = null,
+                      tint = itemTint,
+                      modifier = Modifier.size(18.dp)
+                    )
+                  }
+
+                  Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                  ) {
+                    Text(
+                      text = rememberKhmerTitleText(
+                        text = section.title,
+                        baseFontSize = 14.5.sp,
+                        isBold = false,
+                        fontWeight = FontWeight.Bold
+                      ),
+                      style = MaterialTheme.typography.titleSmall.copy(
+                        fontSize = 14.5.sp,
+                        lineHeight = 23.sp,
+                        letterSpacing = 0.sp
+                      ),
+                      color = palette.text
+                    )
+                    Text(
+                      text = rememberKhmerLyricsText(
+                        text = section.body,
+                        khmerLyricsFont = KhmerLyricsFont.KANTUMRUY_PRO,
+                        baseFontSize = 13.sp,
+                        isBold = false,
+                        fontWeight = FontWeight.Normal
+                      ),
+                      style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 13.sp,
+                        lineHeight = 22.sp,
+                        letterSpacing = 0.sp
+                      ),
+                      color = palette.muted
+                    )
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        // Bottom confirm button
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(50.dp)
+            .shadow(
+              elevation = 10.dp,
+              shape = RoundedCornerShape(16.dp),
+              ambientColor = primaryAccent.copy(alpha = 0.32f)
+            )
+            .clip(RoundedCornerShape(16.dp))
+            .background(
+              Brush.horizontalGradient(
+                colors = listOf(primaryAccent, lerp(primaryAccent, Color.White, 0.22f))
+              )
+            )
+            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(16.dp))
+            .clickable { onDismiss() }
+            .testTag("khmer_release_notes_confirm_button"),
+          contentAlignment = Alignment.Center
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.CheckCircle,
+              contentDescription = null,
+              tint = Color.White,
+              modifier = Modifier.size(18.dp)
+            )
+            Text(
+              text = rememberKhmerTitleText(
+                text = stringResource(id = R.string.khmer_release_notes_confirm),
+                baseFontSize = 14.5.sp,
+                isBold = false,
+                fontWeight = FontWeight.Bold
+              ),
+              style = MaterialTheme.typography.bodyMedium.copy(
+                fontSize = 14.5.sp,
+                lineHeight = 22.sp,
+                letterSpacing = 0.sp
+              ),
+              color = Color.White
+            )
+          }
+        }
       }
     }
   }

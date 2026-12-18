@@ -1,7 +1,10 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -11,6 +14,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -19,6 +24,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -40,6 +47,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -53,8 +61,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -2136,8 +2146,8 @@ private fun DarkSkinTopHeaderBar(
 }
 
 /**
- * Clean 2×3 Visual Theme & Player Skin Picker Bottom Sheet ("6 THEMES · PICK YOUR PLAYER").
- * Clearly communicates Dynamic Background and Ambient Glow (App + Home Screen Widgets) support per theme.
+ * Clean 2×4 Visual Theme & Player Skin Picker Bottom Sheet ("Player Themes · 8 Styles").
+ * Features smooth spring card physics, edge-to-edge live miniature art previews, and uncluttered labels.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -2150,72 +2160,146 @@ fun PlayerSkinPickerBottomSheet(
 ) {
   var syncAppTheme by remember { mutableStateOf(onApplyFullTheme != null) }
   val accent = MaterialTheme.colorScheme.primary
+  val haptic = LocalHapticFeedback.current
+  val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+  val revealEase = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
+  val revealAnim = remember { Animatable(0f) }
+
+  LaunchedEffect(Unit) {
+    revealAnim.animateTo(
+      targetValue = 1f,
+      animationSpec = tween(durationMillis = 360, easing = revealEase)
+    )
+  }
 
   ModalBottomSheet(
     onDismissRequest = onDismiss,
-    containerColor = if (darkTheme) Color(0xFF0E121B) else Color(0xFFF6F7FA),
-    contentColor = if (darkTheme) Color.White else PopInk
+    sheetState = sheetState,
+    containerColor = if (darkTheme) Color(0xFF0C1018) else Color(0xFFF6F7FB),
+    contentColor = if (darkTheme) Color.White else PopInk,
+    dragHandle = {
+      Box(
+        modifier = Modifier
+          .padding(top = 12.dp, bottom = 6.dp)
+          .width(38.dp)
+          .height(4.dp)
+          .clip(CircleShape)
+          .background(
+            if (darkTheme) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.18f)
+          )
+      )
+    }
   ) {
     Column(
       modifier = Modifier
         .fillMaxWidth()
         .verticalScroll(rememberScrollState())
-        .padding(horizontal = 20.dp)
-        .padding(bottom = 28.dp),
-      verticalArrangement = Arrangement.spacedBy(12.dp)
+        .padding(horizontal = 18.dp)
+        .padding(top = 4.dp, bottom = 26.dp),
+      verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-      Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-          text = "8 Themes & Player Styles",
-          style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Black)
-        )
-        Text(
-          text = "Ambient blurred album glow stays live across the app & home screen widgets. High-contrast themes protect crisp player surfaces.",
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-          lineHeight = 17.sp
-        )
+      // Minimal, crisp header
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+      ) {
+        Column(
+          modifier = Modifier.weight(1f),
+          verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+          Text(
+            text = "Player Themes",
+            style = MaterialTheme.typography.titleLarge.copy(
+              fontWeight = FontWeight.ExtraBold,
+              letterSpacing = (-0.3).sp
+            )
+          )
+          Text(
+            text = "Ambient album glow syncs across player & widgets",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+          )
+        }
+        Surface(
+          shape = CircleShape,
+          color = accent.copy(alpha = 0.14f)
+        ) {
+          Text(
+            text = "${AurixPlayerSkin.entries.size} styles",
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+            color = accent,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+          )
+        }
       }
 
+      // Streamlined Sync Toggle Pill
       if (onApplyFullTheme != null) {
         Surface(
-          shape = RoundedCornerShape(14.dp),
-          color = if (darkTheme) Color.White.copy(alpha = 0.05f) else Color.White,
-          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.40f)),
+          shape = RoundedCornerShape(16.dp),
+          color = if (darkTheme) Color.White.copy(alpha = 0.055f) else Color.White,
+          border = BorderStroke(
+            width = 0.8.dp,
+            color = if (syncAppTheme) accent.copy(alpha = 0.35f)
+            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f)
+          ),
           modifier = Modifier.fillMaxWidth()
         ) {
           Row(
             modifier = Modifier
               .fillMaxWidth()
-              .clickable { syncAppTheme = !syncAppTheme }
-              .padding(horizontal = 14.dp, vertical = 10.dp),
+              .clickable {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                syncAppTheme = !syncAppTheme
+              }
+              .padding(horizontal = 14.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
           ) {
-            Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+            Column(
+              modifier = Modifier
+                .weight(1f)
+                .padding(end = 10.dp),
+              verticalArrangement = Arrangement.spacedBy(1.dp)
+            ) {
               Text(
-                text = "Sync full app theme & Ambient Glow",
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                text = "Sync full app theme",
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
               )
               Text(
-                text = "Match app dark/light surface, accent & widget glow to chosen player",
+                text = "Match app dark/light surface & widget accent",
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
               )
             }
             Switch(
               checked = syncAppTheme,
-              onCheckedChange = { syncAppTheme = it },
+              onCheckedChange = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                syncAppTheme = it
+              },
               modifier = Modifier.testTag("skin_picker_sync_theme_toggle")
             )
           }
         }
       }
 
+      // Clean 2-column gallery with smooth staggered entrance
       val rows = AurixPlayerSkin.entries.chunked(2)
-      rows.forEach { rowSkins ->
+      rows.forEachIndexed { rowIdx, rowSkins ->
+        val rowProgress = ((revealAnim.value * 1.35f) - rowIdx * 0.10f).coerceIn(0f, 1f)
         Row(
-          modifier = Modifier.fillMaxWidth(),
+          modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+              alpha = rowProgress
+              translationY = (1f - rowProgress) * 14.dp.toPx()
+            },
           horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
           rowSkins.forEach { skin ->
@@ -2225,6 +2309,7 @@ fun PlayerSkinPickerBottomSheet(
               selected = selected,
               darkTheme = darkTheme,
               onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 if (syncAppTheme && onApplyFullTheme != null) {
                   onApplyFullTheme(skin)
                 } else {
@@ -2242,33 +2327,6 @@ fun PlayerSkinPickerBottomSheet(
           }
         }
       }
-
-      // Active theme Ambient Glow detail caption
-      Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = accent.copy(alpha = 0.10f),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.28f)),
-        modifier = Modifier.fillMaxWidth()
-      ) {
-        Row(
-          modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-          Icon(
-            imageVector = Icons.Rounded.AutoAwesome,
-            contentDescription = null,
-            tint = accent,
-            modifier = Modifier.size(16.dp)
-          )
-          Text(
-            text = "${currentSkin.title}: ${currentSkin.glowSupportDetail}",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-            lineHeight = 15.sp
-          )
-        }
-      }
     }
   }
 }
@@ -2282,39 +2340,87 @@ private fun PlayerSkinPreviewCard(
   modifier: Modifier = Modifier
 ) {
   val accent = MaterialTheme.colorScheme.primary
-  Surface(
-    onClick = onClick,
-    shape = RoundedCornerShape(20.dp),
-    color = if (darkTheme) Color(0xFF151B28) else Color.White,
-    border = BorderStroke(
-      width = if (selected) 2.2.dp else 1.dp,
-      color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+  val interactionSource = remember { MutableInteractionSource() }
+  val isPressed by interactionSource.collectIsPressedAsState()
+  val cardScale by animateFloatAsState(
+    targetValue = if (isPressed) 0.965f else 1f,
+    animationSpec = spring(
+      dampingRatio = 0.70f,
+      stiffness = Spring.StiffnessMedium
     ),
+    label = "skin_card_press_${skin.id}"
+  )
+  val borderColor by animateColorAsState(
+    targetValue = if (selected) accent else if (darkTheme) {
+      Color.White.copy(alpha = 0.10f)
+    } else {
+      Color.Black.copy(alpha = 0.08f)
+    },
+    animationSpec = tween(240),
+    label = "skin_card_border_${skin.id}"
+  )
+  val cardSurfaceColor by animateColorAsState(
+    targetValue = when {
+      selected && darkTheme -> lerp(Color(0xFF141A26), accent, 0.08f)
+      selected && !darkTheme -> lerp(Color.White, accent, 0.05f)
+      darkTheme -> Color(0xFF141925)
+      else -> Color.White
+    },
+    animationSpec = tween(240),
+    label = "skin_card_bg_${skin.id}"
+  )
+  val cardShape = RoundedCornerShape(22.dp)
+
+  Box(
     modifier = modifier
+      .graphicsLayer {
+        scaleX = cardScale
+        scaleY = cardScale
+      }
+      .then(
+        if (selected) {
+          Modifier.shadow(
+            elevation = 12.dp,
+            shape = cardShape,
+            ambientColor = accent.copy(alpha = 0.35f),
+            spotColor = accent.copy(alpha = 0.25f)
+          )
+        } else {
+          Modifier
+        }
+      )
+      .clip(cardShape)
+      .background(cardSurfaceColor)
+      .border(
+        width = if (selected) 1.6.dp else 0.8.dp,
+        color = borderColor,
+        shape = cardShape
+      )
+      .clickable(
+        interactionSource = interactionSource,
+        indication = null,
+        onClick = onClick
+      )
   ) {
-    Column(
-      modifier = Modifier.padding(11.dp),
-      verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-      // Visual Mini-Phone Preview Thumbnail
+    Column(modifier = Modifier.fillMaxWidth()) {
+      // Full-bleed edge-to-edge artistic preview canvas (no inner double-box padding)
       Box(
         modifier = Modifier
           .fillMaxWidth()
-          .height(86.dp)
-          .clip(RoundedCornerShape(14.dp))
+          .height(92.dp)
           .background(
             when (skin) {
               AurixPlayerSkin.POP -> Brush.verticalGradient(listOf(PopLilacBg, PopCreamCard))
-              AurixPlayerSkin.IMMERSIVE -> Brush.verticalGradient(listOf(Color(0xFF5D2A72), Color(0xFF120C1C)))
-              AurixPlayerSkin.ARC -> Brush.verticalGradient(listOf(Color(0xFF1D4A38), Color(0xFF091410)))
-              AurixPlayerSkin.CLASSIC -> Brush.verticalGradient(listOf(Color(0xFF1B2B4B), Color(0xFF0A0F1C)))
-              AurixPlayerSkin.VINYL -> Brush.verticalGradient(listOf(Color(0xFF332314), Color(0xFF100E0C)))
-              AurixPlayerSkin.EDITORIAL -> Brush.verticalGradient(listOf(Color(0xFF1B1D24), Color(0xFF090A0D)))
-              AurixPlayerSkin.RADIAL -> Brush.verticalGradient(listOf(Color(0xFF090D14), Color(0xFF000000)))
-              AurixPlayerSkin.CINEMATIC_BLUE -> Brush.verticalGradient(listOf(Color(0xFF5673B3), Color(0xFF0A142B)))
+              AurixPlayerSkin.IMMERSIVE -> Brush.verticalGradient(listOf(Color(0xFF6B2D86), Color(0xFF140D20)))
+              AurixPlayerSkin.ARC -> Brush.verticalGradient(listOf(Color(0xFF1E523D), Color(0xFF0A1612)))
+              AurixPlayerSkin.CLASSIC -> Brush.verticalGradient(listOf(Color(0xFF20345D), Color(0xFF0A101E)))
+              AurixPlayerSkin.VINYL -> Brush.verticalGradient(listOf(Color(0xFF3A2715), Color(0xFF110E0B)))
+              AurixPlayerSkin.EDITORIAL -> Brush.verticalGradient(listOf(Color(0xFF22252E), Color(0xFF0A0B0E)))
+              AurixPlayerSkin.RADIAL -> Brush.verticalGradient(listOf(Color(0xFF0D1420), Color(0xFF020305)))
+              AurixPlayerSkin.CINEMATIC_BLUE -> Brush.verticalGradient(listOf(Color(0xFF6483C9), Color(0xFF0B1630)))
             }
           )
-          .padding(9.dp)
+          .padding(horizontal = 12.dp, vertical = 10.dp)
       ) {
         when (skin) {
           AurixPlayerSkin.POP -> {
@@ -2325,16 +2431,16 @@ private fun PlayerSkinPreviewCard(
             ) {
               Box(
                 modifier = Modifier
-                  .size(36.dp)
-                  .neoBrutalistShadow(cornerRadius = 8.dp, offsetX = 2.5.dp, offsetY = 2.5.dp)
-                  .clip(RoundedCornerShape(8.dp))
+                  .size(38.dp)
+                  .neoBrutalistShadow(cornerRadius = 9.dp, offsetX = 2.5.dp, offsetY = 2.5.dp)
+                  .clip(RoundedCornerShape(9.dp))
                   .background(Color(0xFFFFA6C9))
-                  .border(1.5.dp, PopInk, RoundedCornerShape(8.dp))
+                  .border(1.5.dp, PopInk, RoundedCornerShape(9.dp))
               )
               Box(
                 modifier = Modifier
-                  .fillMaxWidth()
-                  .height(20.dp)
+                  .fillMaxWidth(0.86f)
+                  .height(19.dp)
                   .neoBrutalistShadow(cornerRadius = 7.dp, offsetX = 2.dp, offsetY = 2.dp)
                   .clip(RoundedCornerShape(7.dp))
                   .background(PopLime)
@@ -2350,9 +2456,9 @@ private fun PlayerSkinPreviewCard(
               Box(
                 modifier = Modifier
                   .fillMaxWidth()
-                  .height(40.dp)
-                  .clip(RoundedCornerShape(8.dp))
-                  .background(Brush.horizontalGradient(listOf(Color(0xFFC054D9), Color(0xFF5E3CE8))))
+                  .height(42.dp)
+                  .clip(RoundedCornerShape(10.dp))
+                  .background(Brush.horizontalGradient(listOf(Color(0xFFC85AE0), Color(0xFF5E3CE8))))
               )
               Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -2373,14 +2479,14 @@ private fun PlayerSkinPreviewCard(
             ) {
               Box(
                 modifier = Modifier
-                  .size(38.dp)
+                  .size(40.dp)
                   .clip(CircleShape)
                   .background(Brush.radialGradient(listOf(Color(0xFF52E5A8), Color(0xFF174534))))
-                  .border(1.dp, Color.White.copy(alpha = 0.3f), CircleShape)
+                  .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
               )
               Box(
                 modifier = Modifier
-                  .width(46.dp)
+                  .width(52.dp)
                   .height(16.dp)
                   .clip(CircleShape)
                   .background(Color.White.copy(alpha = 0.28f))
@@ -2395,16 +2501,17 @@ private fun PlayerSkinPreviewCard(
             ) {
               Box(
                 modifier = Modifier
-                  .size(36.dp)
-                  .clip(RoundedCornerShape(10.dp))
+                  .size(38.dp)
+                  .clip(RoundedCornerShape(11.dp))
                   .background(Brush.linearGradient(listOf(Color(0xFF38BDF8), Color(0xFF6366F1))))
               )
               Box(
                 modifier = Modifier
-                  .fillMaxWidth()
+                  .fillMaxWidth(0.90f)
                   .height(20.dp)
-                  .clip(RoundedCornerShape(10.dp))
-                  .background(Color.White.copy(alpha = 0.14f))
+                  .clip(CircleShape)
+                  .background(Color.White.copy(alpha = 0.16f))
+                  .border(0.6.dp, Color.White.copy(alpha = 0.22f), CircleShape)
               )
             }
           }
@@ -2414,36 +2521,28 @@ private fun PlayerSkinPreviewCard(
               verticalArrangement = Arrangement.SpaceBetween,
               horizontalAlignment = Alignment.CenterHorizontally
             ) {
-              Box(contentAlignment = Alignment.Center, modifier = Modifier.height(42.dp)) {
-                // Peeking vinyl record
+              Box(contentAlignment = Alignment.Center, modifier = Modifier.height(44.dp)) {
                 Box(
                   modifier = Modifier
                     .offset(x = 12.dp)
-                    .size(36.dp)
+                    .size(38.dp)
                     .clip(CircleShape)
                     .background(Color(0xFF151519))
-                    .border(1.dp, Color(0xFFF5B942).copy(alpha = 0.55f), CircleShape),
+                    .border(1.dp, Color(0xFFF5B942).copy(alpha = 0.60f), CircleShape),
                   contentAlignment = Alignment.Center
                 ) {
                   Box(Modifier.size(12.dp).clip(CircleShape).background(Color(0xFFF5B942)))
                 }
-                // Album sleeve
                 Box(
                   modifier = Modifier
                     .offset(x = (-10).dp)
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(7.dp))
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(8.dp))
                     .background(Brush.linearGradient(listOf(Color(0xFFE08E3B), Color(0xFF6B3A1E))))
-                    .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(7.dp))
+                    .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(8.dp))
                 )
               }
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-              ) {
-                Box(Modifier.size(16.dp).clip(CircleShape).background(Color(0xFFF5B942)))
-              }
+              Box(Modifier.size(16.dp).clip(CircleShape).background(Color(0xFFF5B942)))
             }
           }
           AurixPlayerSkin.EDITORIAL -> {
@@ -2453,13 +2552,13 @@ private fun PlayerSkinPreviewCard(
             ) {
               Box(
                 modifier = Modifier
-                  .size(38.dp)
+                  .size(40.dp)
                   .align(Alignment.CenterHorizontally)
-                  .clip(RoundedCornerShape(4.dp))
+                  .clip(RoundedCornerShape(5.dp))
                   .background(Color(0xFF23262F))
-                  .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(4.dp))
+                  .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(5.dp))
               )
-              Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+              Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Box(
                   modifier = Modifier
                     .fillMaxWidth()
@@ -2468,7 +2567,7 @@ private fun PlayerSkinPreviewCard(
                 )
                 Box(
                   modifier = Modifier
-                    .width(26.dp)
+                    .width(28.dp)
                     .height(10.dp)
                     .align(Alignment.CenterHorizontally)
                     .clip(RoundedCornerShape(3.dp))
@@ -2485,19 +2584,17 @@ private fun PlayerSkinPreviewCard(
             ) {
               Box(
                 modifier = Modifier
-                  .size(30.dp)
-                  .clip(RoundedCornerShape(8.dp))
+                  .size(32.dp)
+                  .clip(RoundedCornerShape(9.dp))
                   .background(
-                    Brush.linearGradient(
-                      listOf(Color(0xFF63D2FF), Color(0xFF3B82F6))
-                    )
+                    Brush.linearGradient(listOf(Color(0xFF63D2FF), Color(0xFF3B82F6)))
                   )
-                  .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(8.dp))
+                  .border(0.8.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(9.dp))
               )
               Canvas(
                 modifier = Modifier
                   .fillMaxWidth()
-                  .height(10.dp)
+                  .height(11.dp)
               ) {
                 val ticks = 15
                 val cx = size.width * 0.5f
@@ -2522,10 +2619,10 @@ private fun PlayerSkinPreviewCard(
               }
               Box(
                 modifier = Modifier
-                  .fillMaxWidth(0.76f)
-                  .height(10.dp)
-                  .clip(RoundedCornerShape(5.dp))
-                  .background(Color.White.copy(alpha = 0.12f))
+                  .fillMaxWidth(0.78f)
+                  .height(9.dp)
+                  .clip(CircleShape)
+                  .background(Color.White.copy(alpha = 0.14f))
               )
               Box(
                 modifier = Modifier
@@ -2537,161 +2634,159 @@ private fun PlayerSkinPreviewCard(
             }
           }
           AurixPlayerSkin.CINEMATIC_BLUE -> {
-            Box(modifier = Modifier.fillMaxSize()) {
-              Column(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.SpaceBetween
-              ) {
-                Box(
-                  modifier = Modifier
-                    .fillMaxWidth()
-                    .height(29.dp)
-                    .clip(RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 6.dp, topStart = 6.dp, topEnd = 6.dp))
-                    .background(
-                      Brush.linearGradient(
-                        listOf(Color(0xFF9CB6FA), Color(0xFF516CA8), Color(0xFF283D6D))
-                      )
+            Column(
+              modifier = Modifier.fillMaxSize(),
+              verticalArrangement = Arrangement.SpaceBetween
+            ) {
+              // Top curved cinema frame
+              Box(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .height(26.dp)
+                  .clip(RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 6.dp, topStart = 7.dp, topEnd = 7.dp))
+                  .background(
+                    Brush.linearGradient(
+                      listOf(Color(0xFFA9C0FF), Color(0xFF5673B3), Color(0xFF283D6D))
                     )
-                    .border(
-                      width = 0.8.dp,
-                      brush = Brush.verticalGradient(
-                        listOf(Color.Transparent, Color.White.copy(alpha = 0.36f))
-                      ),
-                      shape = RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 6.dp, topStart = 6.dp, topEnd = 6.dp)
-                    )
-                )
-                Canvas(
-                  modifier = Modifier
-                    .fillMaxWidth()
-                    .height(10.dp)
-                ) {
-                  val count = 11
-                  for (i in 0 until count) {
-                    val x = size.width * (i.toFloat() / (count - 1).toFloat())
-                    val yTop = (1f - i.toFloat() / count.toFloat()) * 4.dp.toPx()
-                    val len = if (i % 5 == 0) 6.dp.toPx() else 3.5.dp.toPx()
-                    drawLine(
-                      color = Color.White.copy(alpha = 0.85f),
-                      start = Offset(x, yTop),
-                      end = Offset(x, yTop + len),
-                      strokeWidth = 1.2.dp.toPx(),
-                      cap = StrokeCap.Round
-                    )
-                  }
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                  Box(
-                    modifier = Modifier
-                      .fillMaxWidth(0.62f)
-                      .height(5.dp)
-                      .clip(CircleShape)
-                      .background(Color.White)
                   )
-                  Box(
-                    modifier = Modifier
-                      .fillMaxWidth(0.54f)
-                      .height(5.dp)
-                      .clip(CircleShape)
-                      .background(Color.White.copy(alpha = 0.30f))
+                  .border(
+                    width = 0.7.dp,
+                    brush = Brush.verticalGradient(
+                      listOf(Color.Transparent, Color.White.copy(alpha = 0.42f))
+                    ),
+                    shape = RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 6.dp, topStart = 7.dp, topEnd = 7.dp)
+                  )
+              )
+              // Concentric radial ticks
+              Canvas(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .height(9.dp)
+              ) {
+                val count = 11
+                for (i in 0 until count) {
+                  val x = size.width * (i.toFloat() / (count - 1).toFloat())
+                  val yTop = (1f - i.toFloat() / count.toFloat()) * 3.5.dp.toPx()
+                  val len = if (i % 5 == 0) 5.5.dp.toPx() else 3.dp.toPx()
+                  drawLine(
+                    color = Color.White.copy(alpha = 0.85f),
+                    start = Offset(x, yTop),
+                    end = Offset(x, yTop + len),
+                    strokeWidth = 1.1.dp.toPx(),
+                    cap = StrokeCap.Round
                   )
                 }
               }
-              Column(
-                modifier = Modifier.align(Alignment.BottomEnd),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-              ) {
-                repeat(4) {
-                  Box(
-                    modifier = Modifier
-                      .width(10.dp)
-                      .height(7.dp)
-                      .clip(CircleShape)
-                      .background(Color.White.copy(alpha = 0.25f))
-                  )
+              // Full-width lyric line + Clean Horizontal Frosted Glass Control Dock
+              Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Box(
+                  modifier = Modifier
+                    .fillMaxWidth(0.76f)
+                    .height(4.5.dp)
+                    .clip(CircleShape)
+                    .background(Color.White)
+                )
+                Row(
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .height(14.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.16f))
+                    .border(0.5.dp, Color.White.copy(alpha = 0.24f), CircleShape)
+                    .padding(horizontal = 6.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                  Box(Modifier.size(4.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.55f)))
+                  Box(Modifier.size(9.dp).clip(CircleShape).background(Color.White))
+                  Box(Modifier.size(4.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.55f)))
                 }
               }
             }
           }
         }
 
-        // Badge Pill
-        Surface(
-          shape = CircleShape,
-          color = if (skin == AurixPlayerSkin.POP) PopInk else Color.Black.copy(alpha = 0.52f),
-          modifier = Modifier.align(Alignment.TopEnd)
+        // Subtle style tag at top-left
+        Box(
+          modifier = Modifier
+            .align(Alignment.TopStart)
+            .clip(CircleShape)
+            .background(
+              if (skin == AurixPlayerSkin.POP) PopInk.copy(alpha = 0.85f)
+              else Color.Black.copy(alpha = 0.36f)
+            )
+            .padding(horizontal = 6.dp, vertical = 2.dp)
         ) {
           Text(
             text = skin.badge,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, fontWeight = FontWeight.Black),
-            color = if (skin == AurixPlayerSkin.POP) PopLime else Color.White,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+            style = MaterialTheme.typography.labelSmall.copy(
+              fontSize = 8.sp,
+              fontWeight = FontWeight.Bold,
+              letterSpacing = 0.4.sp
+            ),
+            color = if (skin == AurixPlayerSkin.POP) PopLime else Color.White.copy(alpha = 0.92f)
           )
+        }
+
+        // Smooth animated checkmark badge on active selection
+        Box(modifier = Modifier.align(Alignment.TopEnd)) {
+          androidx.compose.animation.AnimatedVisibility(
+            visible = selected,
+            enter = scaleIn(
+              animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium)
+            ) + fadeIn(tween(180)),
+            exit = scaleOut(tween(120)) + fadeOut(tween(120))
+          ) {
+            Box(
+              contentAlignment = Alignment.Center,
+              modifier = Modifier
+                .size(20.dp)
+                .clip(CircleShape)
+                .background(accent)
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.Check,
+                contentDescription = "Selected",
+                tint = Color.White,
+                modifier = Modifier.size(13.dp)
+              )
+            }
+          }
         }
       }
 
-      Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-          Text(
-            text = skin.title,
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-          )
-          if (selected) {
-            Icon(
-              imageVector = Icons.Rounded.CheckCircle,
-              contentDescription = "Selected",
-              tint = accent,
-              modifier = Modifier.size(16.dp)
-            )
-          }
-        }
+      // Clean uncluttered footer (Title + 1-line descriptor + subtle capability dot)
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+      ) {
         Text(
-          text = skin.subtitle,
-          style = MaterialTheme.typography.labelSmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-          maxLines = 2,
-          overflow = TextOverflow.Ellipsis,
-          lineHeight = 13.5.sp
+          text = skin.title,
+          style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis
         )
-
-        // Explicit Dynamic Background & Ambient Glow capability badge
-        Surface(
-          shape = RoundedCornerShape(8.dp),
-          color = if (skin.supportsDynamicBg) {
-            accent.copy(alpha = 0.14f)
-          } else {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
-          },
-          modifier = Modifier.padding(top = 2.dp)
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-          Row(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-          ) {
-            Box(
-              modifier = Modifier
-                .size(6.dp)
-                .clip(CircleShape)
-                .background(if (skin.supportsDynamicBg) accent else Color(0xFFF59E0B))
-            )
-            Text(
-              text = skin.glowSupportBadge,
-              style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = 9.5.sp,
-                fontWeight = FontWeight.Bold
-              ),
-              color = if (skin.supportsDynamicBg) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis
-            )
-          }
+          Box(
+            modifier = Modifier
+              .size(5.dp)
+              .clip(CircleShape)
+              .background(
+                if (skin.supportsDynamicBg) accent else Color(0xFFF59E0B)
+              )
+          )
+          Text(
+            text = skin.glowSupportBadge,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+          )
         }
       }
     }
