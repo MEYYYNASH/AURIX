@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.palette.graphics.Palette
@@ -165,11 +166,15 @@ data class PlayerUiState(
     get() = (effectiveDurationMs - positionMs).coerceAtLeast(0L)
 }
 
+val LocalStudioPositionMs = staticCompositionLocalOf<(() -> Long)?> { null }
+val LocalStudioBeatEnergy = staticCompositionLocalOf<(() -> Float)?> { null }
+
 @Immutable
 data class PlayerCallbacks(
   val onBack: () -> Unit = {},
   val onSelectTab: (PlayerTab) -> Unit = {},
   val onCycleSkin: () -> Unit = {},
+  val onSelectSkin: (PlayerSkin) -> Unit = {},
   val onCycleNoirAccent: () -> Unit = {},
   val onSelectNoirAccent: (NoirAccent) -> Unit = {},
   val onTogglePlayPause: () -> Unit = {},

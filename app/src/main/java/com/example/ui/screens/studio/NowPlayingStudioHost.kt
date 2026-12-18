@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -42,7 +43,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.PreferencesManager
 import com.example.model.LyricsResult
 import com.example.model.Song
+import com.example.playback.AudioSpectrumBus
 import com.example.playback.EqualizerUiState
+import com.example.ui.screens.computeOrbiBeatEnergy
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -106,20 +109,34 @@ fun NowPlayingStudioHost(
 
   val (paletteColors, _) = rememberStudioPaletteAndBitmap(song.artworkUrl, song.source)
 
-  // Live 60fps position tracker when playing
-  var livePositionMs by remember(song.id) { mutableLongStateOf(currentPositionMs) }
+  // Leaf-isolated live position & beat state (zero root recomposition on tick)
+  val livePositionState = remember(song.id) { mutableLongStateOf(currentPositionMs) }
+  val liveBeatState = remember { mutableFloatStateOf(beatEnergy) }
   LaunchedEffect(currentPositionMs) {
-    livePositionMs = currentPositionMs
+    livePositionState.longValue = currentPositionMs
+  }
+  LaunchedEffect(beatEnergy) {
+    liveBeatState.floatValue = beatEnergy
   }
   LaunchedEffect(isPlaying, song.id, reducedMotion) {
     if (isPlaying) {
-      val stepDelay = if (reducedMotion) 180L else 32L
+      val stepDelay = if (reducedMotion) 180L else 33L
       while (isActive) {
-        livePositionMs = positionProvider().coerceAtLeast(0L)
+        livePositionState.longValue = positionProvider().coerceAtLeast(0L)
+        val rawBars = AudioSpectrumBus.bars.value
+        liveBeatState.floatValue = if (rawBars.isNotEmpty()) {
+          computeOrbiBeatEnergy(rawBars, true, reducedMotion)
+        } else {
+          0f
+        }
         delay(stepDelay)
       }
+    } else {
+      liveBeatState.floatValue = 0f
     }
   }
+  val positionReader = remember(song.id) { { livePositionState.longValue } }
+  val beatReader = remember { { liveBeatState.floatValue } }
 
   // Skin-name Toast on skin switch
   var toastVisible by remember { mutableStateOf(false) }
@@ -144,7 +161,6 @@ fun NowPlayingStudioHost(
 
   val uiState = remember(
     song,
-    livePositionMs,
     durationMs,
     isPlaying,
     shuffleEnabled,
@@ -160,14 +176,13 @@ fun NowPlayingStudioHost(
     sleepRemainingSeconds,
     sleepEndOfTrack,
     currentLanguage,
-    beatEnergy,
     reducedMotion,
     equalizerState,
     queue
   ) {
     PlayerUiState(
       song = song,
-      positionMs = livePositionMs,
+      positionMs = currentPositionMs,
       durationMs = durationMs,
       isPlaying = isPlaying,
       shuffleEnabled = shuffleEnabled,
@@ -185,7 +200,7 @@ fun NowPlayingStudioHost(
       sleepRemainingSeconds = sleepRemainingSeconds,
       sleepEndOfTrack = sleepEndOfTrack,
       language = currentLanguage,
-      beatEnergy = beatEnergy,
+      beatEnergy = 0f,
       reducedMotion = reducedMotion,
       equalizerState = equalizerState,
       queue = queue
@@ -195,7 +210,6 @@ fun NowPlayingStudioHost(
   val latestSkin by rememberUpdatedState(activeSkin)
   val latestNoirAccent by rememberUpdatedState(noirAccent)
   val latestLanguage by rememberUpdatedState(currentLanguage)
-  val latestPositionMs by rememberUpdatedState(livePositionMs)
   val latestDurationMs by rememberUpdatedState(durationMs)
   val latestSongDurationMs by rememberUpdatedState(song.durationSeconds * 1000L)
 
@@ -209,6 +223,13 @@ fun NowPlayingStudioHost(
         toastTrigger++
         onSelectSkinId(nextSkin.id)
       },
+      onSelectSkin = { chosen ->
+        if (chosen != latestSkin) {
+          toastSkinName = chosen.labelFor(latestLanguage)
+          toastTrigger++
+          onSelectSkinId(chosen.id)
+        }
+      },
       onCycleNoirAccent = {
         val nextAccent = latestNoirAccent.next()
         scope.launch { prefs.setStudioNoirAccentHex(nextAccent.hex) }
@@ -220,10 +241,10 @@ fun NowPlayingStudioHost(
       onNext = onNext,
       onPrevious = onPrevious,
       onSeekTo = onSeekTo,
-      onRewind10 = { onSeekTo((latestPositionMs - 10_000L).coerceAtLeast(0L)) },
+      onRewind10 = { onSeekTo((positionReader() - 10_000L).coerceAtLeast(0L)) },
       onFastForward10 = {
         val maxDur = latestDurationMs.coerceAtLeast(latestSongDurationMs)
-        onSeekTo((latestPositionMs + 10_000L).coerceAtMost(maxDur))
+        onSeekTo((positionReader() + 10_000L).coerceAtMost(maxDur))
       },
       onToggleShuffle = onToggleShuffle,
       onToggleRepeat = onToggleRepeat,
@@ -269,24 +290,29 @@ fun NowPlayingStudioHost(
         }
       }
   ) {
-    AnimatedContent(
-      targetState = uiState.skin,
-      transitionSpec = {
-        if (reducedMotion) {
-          fadeIn(tween(80)) togetherWith fadeOut(tween(80))
-        } else {
-          (fadeIn(tween(240)) + slideInHorizontally { it / 10 }) togetherWith
-            (fadeOut(tween(190)) + slideOutHorizontally { -it / 12 })
+    CompositionLocalProvider(
+      LocalStudioPositionMs provides positionReader,
+      LocalStudioBeatEnergy provides beatReader
+    ) {
+      AnimatedContent(
+        targetState = uiState.skin,
+        transitionSpec = {
+          if (reducedMotion) {
+            fadeIn(tween(80)) togetherWith fadeOut(tween(80))
+          } else {
+            (fadeIn(tween(240)) + slideInHorizontally { it / 10 }) togetherWith
+              (fadeOut(tween(190)) + slideOutHorizontally { -it / 12 })
+          }
+        },
+        label = "studio_skin_switch",
+        modifier = Modifier.fillMaxSize()
+      ) { skin ->
+        when (skin) {
+          PlayerSkin.NoirPoster -> NoirPosterSkin(state = uiState, callbacks = callbacks)
+          PlayerSkin.LiquidGlass -> LiquidGlassSkin(state = uiState, callbacks = callbacks)
+          PlayerSkin.Cassette -> CassetteSkin(state = uiState, callbacks = callbacks)
+          PlayerSkin.SwissEditorial -> SwissEditorialSkin(state = uiState, callbacks = callbacks)
         }
-      },
-      label = "studio_skin_switch",
-      modifier = Modifier.fillMaxSize()
-    ) { skin ->
-      when (skin) {
-        PlayerSkin.NoirPoster -> NoirPosterSkin(state = uiState, callbacks = callbacks)
-        PlayerSkin.LiquidGlass -> LiquidGlassSkin(state = uiState, callbacks = callbacks)
-        PlayerSkin.Cassette -> CassetteSkin(state = uiState, callbacks = callbacks)
-        PlayerSkin.SwissEditorial -> SwissEditorialSkin(state = uiState, callbacks = callbacks)
       }
     }
 

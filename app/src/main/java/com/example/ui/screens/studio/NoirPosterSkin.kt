@@ -101,38 +101,21 @@ fun NoirPosterSkin(
   val accent = state.noirAccent.color
   val isReduced = state.reducedMotion
   val haptic = LocalHapticFeedback.current
+  val beatProvider = rememberStudioBeatProvider(state.beatEnergy)
 
   val infiniteTransition = if (isReduced) null else rememberInfiniteTransition(label = "noir_bg_motion")
-  val filmGrainSeed by (
-    infiniteTransition?.animateFloat(
-      initialValue = 0f,
-      targetValue = 100f,
-      animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Restart),
-      label = "noir_grain_seed"
-    ) ?: remember { mutableStateOf(7f) }
-  )
-  val slowZoom by (
-    infiniteTransition?.animateFloat(
-      initialValue = 1.0f,
-      targetValue = 1.07f,
-      animationSpec = infiniteRepeatable(tween(9000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-      label = "noir_slow_zoom"
-    ) ?: remember { mutableStateOf(1f) }
-  )
-  val marqueeOffset by (
-    infiniteTransition?.animateFloat(
-      initialValue = 0f,
-      targetValue = 1f,
-      animationSpec = infiniteRepeatable(tween(9500, easing = LinearEasing), RepeatMode.Restart),
-      label = "noir_tape_marquee"
-    ) ?: remember { mutableStateOf(0f) }
-  )
-
-  val beatScale by animateFloatAsState(
-    targetValue = if (state.isPlaying && !isReduced) 1f + state.beatEnergy.coerceIn(0f, 1f) * 0.032f else 1f,
-    animationSpec = if (isReduced) snap() else tween(110),
-    label = "noir_beat_pulse"
-  )
+  val slowZoomState = infiniteTransition?.animateFloat(
+    initialValue = 1.0f,
+    targetValue = 1.07f,
+    animationSpec = infiniteRepeatable(tween(9000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+    label = "noir_slow_zoom"
+  ) ?: remember { mutableStateOf(1f) }
+  val marqueeState = infiniteTransition?.animateFloat(
+    initialValue = 0f,
+    targetValue = 1f,
+    animationSpec = infiniteRepeatable(tween(9500, easing = LinearEasing), RepeatMode.Restart),
+    label = "noir_tape_marquee"
+  ) ?: remember { mutableStateOf(0f) }
 
   // Track-change glitch trigger
   val glitchAnim = remember { Animatable(0f) }
@@ -171,22 +154,8 @@ fun NoirPosterSkin(
       .background(Color(0xFF070709))
       .windowInsetsPadding(WindowInsets.safeDrawing)
   ) {
-    // Animated film grain backdrop
-    Canvas(modifier = Modifier.fillMaxSize()) {
-      val step = (filmGrainSeed * 3.7f).roundToInt()
-      val rng = Random(step)
-      val dots = if (isReduced) 140 else 220
-      repeat(dots) {
-        val x = rng.nextFloat() * size.width
-        val y = rng.nextFloat() * size.height
-        val a = 0.03f + rng.nextFloat() * 0.06f
-        drawRect(
-          color = Color.White.copy(alpha = a),
-          topLeft = Offset(x, y),
-          size = Size(2.2f, 2.2f)
-        )
-      }
-    }
+    // Leaf-isolated animated film grain backdrop (zero parent recomposition)
+    NoirFilmGrainBackdrop(isReduced = isReduced)
 
     Column(
       modifier = Modifier.fillMaxSize(),
@@ -295,7 +264,8 @@ fun NoirPosterSkin(
                   modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                      val scale = slowZoom * beatScale
+                      val beat = if (state.isPlaying && !isReduced) beatProvider().coerceIn(0f, 1f) * 0.032f else 0f
+                      val scale = slowZoomState.value * (1f + beat)
                       scaleX = scale
                       scaleY = scale
                       translationX = if (glitchAnim.value > 0.2f) glitchOffsetPx else 0f
@@ -315,7 +285,7 @@ fun NoirPosterSkin(
                     )
                 )
 
-                // Subtle CRT scanlines + glitch bars on track switch
+                // Subtle CRT scanlines + glitch bars on track switch (reads glitchAnim strictly in draw phase)
                 Canvas(modifier = Modifier.fillMaxSize()) {
                   val gap = 4.dp.toPx()
                   var y = 0f
@@ -328,14 +298,15 @@ fun NoirPosterSkin(
                     )
                     y += gap
                   }
-                  if (glitchAnim.value > 0.05f) {
+                  val g = glitchAnim.value
+                  if (g > 0.05f) {
                     drawRect(
-                      color = accent.copy(alpha = 0.40f * glitchAnim.value),
+                      color = accent.copy(alpha = 0.40f * g),
                       topLeft = Offset(0f, size.height * 0.26f),
                       size = Size(size.width * 0.85f, 10.dp.toPx())
                     )
                     drawRect(
-                      color = Color.Cyan.copy(alpha = 0.35f * glitchAnim.value),
+                      color = Color.Cyan.copy(alpha = 0.35f * g),
                       topLeft = Offset(size.width * 0.15f, size.height * 0.64f),
                       size = Size(size.width * 0.85f, 7.dp.toPx())
                     )
@@ -410,7 +381,6 @@ fun NoirPosterSkin(
                   .clipToBounds()
                   .padding(vertical = 4.dp)
               ) {
-                val shiftDp = -(marqueeOffset * 180f)
                 Text(
                   text = "$tickerText$tickerText$tickerText",
                   fontFamily = if (containsKhmerText(tickerText)) StudioFonts.KantumruyPro else StudioFonts.SpaceMono,
@@ -420,7 +390,7 @@ fun NoirPosterSkin(
                   color = if (isTapeLightInk) Color(0xFF0A0A0D) else Color.White,
                   maxLines = 1,
                   softWrap = false,
-                  modifier = Modifier.graphicsLayer { translationX = shiftDp }
+                  modifier = Modifier.graphicsLayer { translationX = -(marqueeState.value * 180f) }
                 )
               }
 
@@ -527,17 +497,22 @@ fun NoirPosterSkin(
               modifier = Modifier.fillMaxWidth(),
               horizontalArrangement = Arrangement.SpaceBetween
             ) {
-              Text(
-                text = formatStudioElapsed(state.positionMs),
-                fontFamily = StudioFonts.SpaceMono,
-                fontSize = 11.sp,
-                color = accent
+              StudioElapsedText(
+                fallbackPositionMs = state.positionMs,
+                style = androidx.compose.ui.text.TextStyle(
+                  fontFamily = StudioFonts.SpaceMono,
+                  fontSize = 11.sp,
+                  color = accent
+                )
               )
-              Text(
-                text = formatStudioRemaining(state.positionMs, state.effectiveDurationMs),
-                fontFamily = StudioFonts.SpaceMono,
-                fontSize = 11.sp,
-                color = Color.White.copy(alpha = 0.56f)
+              StudioRemainingText(
+                fallbackPositionMs = state.positionMs,
+                durationMs = state.effectiveDurationMs,
+                style = androidx.compose.ui.text.TextStyle(
+                  fontFamily = StudioFonts.SpaceMono,
+                  fontSize = 11.sp,
+                  color = Color.White.copy(alpha = 0.56f)
+                )
               )
             }
 
@@ -587,7 +562,8 @@ fun NoirPosterSkin(
                 iconTint = Color(0xFF070709),
                 discSize = 62.dp,
                 reducedMotion = isReduced,
-                onClick = callbacks.onTogglePlayPause
+                onClick = callbacks.onTogglePlayPause,
+                durationMs = state.effectiveDurationMs
               )
 
               StudioPressable(
@@ -628,6 +604,33 @@ fun NoirPosterSkin(
         language = state.language,
         reducedMotion = isReduced,
         callbacks = callbacks
+      )
+    }
+  }
+}
+
+@Composable
+private fun NoirFilmGrainBackdrop(isReduced: Boolean) {
+  val grainAnim = if (isReduced) null else rememberInfiniteTransition(label = "noir_grain")
+  val grainSeedState = grainAnim?.animateFloat(
+    initialValue = 0f,
+    targetValue = 36f,
+    animationSpec = infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Restart),
+    label = "noir_grain_seed"
+  ) ?: remember { mutableStateOf(7f) }
+
+  Canvas(modifier = Modifier.fillMaxSize()) {
+    val step = grainSeedState.value.roundToInt()
+    val rng = Random(step)
+    val dots = if (isReduced) 70 else 110
+    repeat(dots) {
+      val x = rng.nextFloat() * size.width
+      val y = rng.nextFloat() * size.height
+      val a = 0.03f + rng.nextFloat() * 0.055f
+      drawRect(
+        color = Color.White.copy(alpha = a),
+        topLeft = Offset(x, y),
+        size = Size(2f, 2f)
       )
     }
   }

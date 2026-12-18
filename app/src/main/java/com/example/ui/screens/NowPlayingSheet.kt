@@ -207,11 +207,19 @@ fun NowPlayingSheet(
   var showControlsExtras by rememberSaveable { mutableStateOf(false) }
   var dynamicControlsBlur by rememberSaveable { mutableStateOf(true) }
   val activeSkin = remember(playerSkinId) { AurixPlayerSkin.fromId(playerSkinId) }
+  val isStudioFourSkin = activeSkin == AurixPlayerSkin.NOIR_POSTER ||
+    activeSkin == AurixPlayerSkin.LIQUID_GLASS ||
+    activeSkin == AurixPlayerSkin.CASSETTE ||
+    activeSkin == AurixPlayerSkin.SWISS_EDITORIAL
 
-  val (c1, c2) = rememberArtworkColors(song.artworkUrl, song.title)
+  val (c1, c2) = if (isStudioFourSkin) {
+    Color(0xFF141824) to Color(0xFF0A0B10)
+  } else {
+    rememberArtworkColors(song.artworkUrl, song.title)
+  }
 
   val heartScale by animateFloatAsState(
-    targetValue = if (song.isFavorite) 1.25f else 1.0f,
+    targetValue = if (!isStudioFourSkin && song.isFavorite) 1.25f else 1.0f,
     animationSpec = if (reducedMotion) snap() else spring(dampingRatio = Spring.DampingRatioMediumBouncy),
     label = "np_heart"
   )
@@ -257,12 +265,7 @@ fun NowPlayingSheet(
         onToggleKhmerTranslation = onToggleKhmerTranslation,
         onRetryKhmerTranslation = onRetryKhmerTranslation
       )
-    } else if (
-      activeSkin == AurixPlayerSkin.NOIR_POSTER ||
-      activeSkin == AurixPlayerSkin.LIQUID_GLASS ||
-      activeSkin == AurixPlayerSkin.CASSETTE ||
-      activeSkin == AurixPlayerSkin.SWISS_EDITORIAL
-    ) {
+    } else if (isStudioFourSkin) {
       val mappedStudioSkin = when (activeSkin) {
         AurixPlayerSkin.NOIR_POSTER -> PlayerSkin.NoirPoster
         AurixPlayerSkin.LIQUID_GLASS -> PlayerSkin.LiquidGlass
@@ -288,7 +291,7 @@ fun NowPlayingSheet(
         sleepMinutes = sleepMinutes,
         sleepRemainingSeconds = sleepRemainingSeconds,
         sleepEndOfTrack = sleepEndOfTrack,
-        beatEnergy = computeOrbiBeatEnergy(spectrumBars, isPlaying, reducedMotion),
+        beatEnergy = 0f,
         appReducedMotion = reducedMotion,
         currentLanguage = currentLanguage,
         onSetLanguage = onSetLanguage,

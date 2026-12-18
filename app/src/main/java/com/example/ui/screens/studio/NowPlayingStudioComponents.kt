@@ -13,9 +13,11 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -43,25 +45,29 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -69,6 +75,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,7 +84,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -102,7 +108,6 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -183,6 +188,107 @@ fun formatStudioRemaining(positionMs: Long, durationMs: Long): String {
   return "-${formatStudioElapsed(rem)}"
 }
 
+@Composable
+fun rememberStudioPositionProvider(fallbackPositionMs: Long): () -> Long {
+  val local = LocalStudioPositionMs.current
+  val fallbackState = rememberUpdatedState(fallbackPositionMs)
+  return remember(local) { local ?: { fallbackState.value } }
+}
+
+@Composable
+fun rememberStudioBeatProvider(fallbackBeat: Float): () -> Float {
+  val local = LocalStudioBeatEnergy.current
+  val fallbackState = rememberUpdatedState(fallbackBeat)
+  return remember(local) { local ?: { fallbackState.value } }
+}
+
+/**
+ * Leaf timestamp composable that only recomposes once per second, never at 30-60fps.
+ */
+@Composable
+fun StudioElapsedText(
+  fallbackPositionMs: Long,
+  style: TextStyle,
+  modifier: Modifier = Modifier,
+  suffixTotalMs: Long? = null
+) {
+  val posProvider = rememberStudioPositionProvider(fallbackPositionMs)
+  val elapsedSec by remember(posProvider) {
+    derivedStateOf { (posProvider() / 1000L).coerceAtLeast(0L) }
+  }
+  val text = if (suffixTotalMs != null) {
+    "${formatStudioElapsed(elapsedSec * 1000L)} / ${formatStudioElapsed(suffixTotalMs)}"
+  } else {
+    formatStudioElapsed(elapsedSec * 1000L)
+  }
+  Text(
+    text = text,
+    style = style,
+    maxLines = 1,
+    softWrap = false,
+    modifier = modifier
+  )
+}
+
+@Composable
+fun StudioRemainingText(
+  fallbackPositionMs: Long,
+  durationMs: Long,
+  style: TextStyle,
+  modifier: Modifier = Modifier
+) {
+  val posProvider = rememberStudioPositionProvider(fallbackPositionMs)
+  val remSec by remember(posProvider, durationMs) {
+    derivedStateOf {
+      val rem = (durationMs - posProvider()).coerceAtLeast(0L)
+      rem / 1000L
+    }
+  }
+  Text(
+    text = "-${formatStudioElapsed(remSec * 1000L)}",
+    style = style,
+    maxLines = 1,
+    softWrap = false,
+    modifier = modifier
+  )
+}
+
+/**
+ * Leaf active-lyric preview text that only recomposes when the current lyric line changes.
+ */
+@Composable
+fun StudioLiveLyricLine(
+  lyrics: List<LyricLine>,
+  fallbackPositionMs: Long,
+  lyricOffsetMs: Long,
+  emptyFallback: String,
+  latinFont: FontFamily,
+  fontWeight: FontWeight = FontWeight.Medium,
+  fontSize: androidx.compose.ui.unit.TextUnit = 14.sp,
+  lineHeight: androidx.compose.ui.unit.TextUnit = 21.sp,
+  color: Color,
+  textDecoration: TextDecoration? = null,
+  modifier: Modifier = Modifier
+) {
+  val posProvider = rememberStudioPositionProvider(fallbackPositionMs)
+  val lineText by remember(lyrics, posProvider, lyricOffsetMs, emptyFallback) {
+    derivedStateOf {
+      val pos = posProvider() + lyricOffsetMs
+      lyrics.lastOrNull { it.timestampMs <= pos }?.text ?: emptyFallback
+    }
+  }
+  Text(
+    text = rememberMixedStudioText(lineText, latinFont, fontWeight),
+    fontSize = fontSize,
+    lineHeight = lineHeight,
+    color = color,
+    textDecoration = textDecoration,
+    maxLines = 1,
+    overflow = TextOverflow.Ellipsis,
+    modifier = modifier
+  )
+}
+
 /**
  * Accessible 48dp touch-target pressable container with 0.88x scale press animation + light haptic.
  */
@@ -251,14 +357,11 @@ fun WaveformSeekBar(
   modifier: Modifier = Modifier
 ) {
   val haptic = LocalHapticFeedback.current
+  val posProvider = rememberStudioPositionProvider(positionMs)
+  val beatProvider = rememberStudioBeatProvider(beatEnergy)
   val dur = durationMs.coerceAtLeast(1L)
   var isDragging by remember { mutableStateOf(false) }
   var dragFraction by remember { mutableFloatStateOf(0f) }
-
-  val targetFraction = (positionMs.toFloat() / dur.toFloat()).coerceIn(0f, 1f)
-  val displayedFraction by remember(isDragging, dragFraction, targetFraction) {
-    derivedStateOf { if (isDragging) dragFraction else targetFraction }
-  }
 
   val barAmplitudes = remember(songId) {
     val seed = songId.hashCode().toLong()
@@ -268,14 +371,6 @@ fun WaveformSeekBar(
       (0.24f + 0.76f * (0.62f * v1 + 0.38f * v2)).coerceIn(0.22f, 1.0f)
     }
   }
-
-  val animatedEnergy by animateFloatAsState(
-    targetValue = if (isPlaying && !reducedMotion) beatEnergy.coerceIn(0f, 1f) else 0f,
-    animationSpec = if (reducedMotion) snap() else tween(durationMillis = 120),
-    label = "waveform_energy"
-  )
-
-  val seekCd = stringResource(id = R.string.studio_cd_rewind)
 
   Box(
     modifier = modifier
@@ -312,6 +407,10 @@ fun WaveformSeekBar(
       .testTag("studio_waveform_seekbar")
   ) {
     Canvas(modifier = Modifier.fillMaxSize()) {
+      val liveFraction = (posProvider().toFloat() / dur.toFloat()).coerceIn(0f, 1f)
+      val displayedFraction = if (isDragging) dragFraction else liveFraction
+      val liveEnergy = if (isPlaying && !reducedMotion) beatProvider().coerceIn(0f, 1f) else 0f
+
       val count = barAmplitudes.size
       val slotW = size.width / count.toFloat()
       val barW = (slotW * 0.56f).coerceIn(2.dp.toPx(), 4.5.dp.toPx())
@@ -321,7 +420,7 @@ fun WaveformSeekBar(
       for (i in 0 until count) {
         val distFromHead = abs(i.toFloat() - playheadIdx)
         val nearFactor = (1f - (distFromHead / 5.5f)).coerceIn(0f, 1f)
-        val beatLift = if (reducedMotion) 0f else nearFactor * animatedEnergy * 0.36f
+        val beatLift = if (reducedMotion) 0f else nearFactor * liveEnergy * 0.36f
         val dragLift = if (isDragging && nearFactor > 0.3f) 0.16f else 0f
         val amp = (barAmplitudes[i] + beatLift + dragLift).coerceIn(0.18f, 1.0f)
 
@@ -366,13 +465,10 @@ fun TickDial(
   needleColor: Color = Color(0xFFD9381E)
 ) {
   val haptic = LocalHapticFeedback.current
+  val posProvider = rememberStudioPositionProvider(positionMs)
   val dur = durationMs.coerceAtLeast(1000L)
   var isDragging by remember { mutableStateOf(false) }
   var dragPosMs by remember { mutableFloatStateOf(positionMs.toFloat()) }
-
-  val effectiveMs = if (isDragging) dragPosMs.roundToLong() else positionMs.coerceIn(0L, dur)
-  val totalSec = (dur / 1000f).coerceAtLeast(1f)
-  val currentSec = (effectiveMs / 1000f).coerceIn(0f, totalSec)
 
   Box(
     modifier = modifier
@@ -387,7 +483,7 @@ fun TickDial(
         detectHorizontalDragGestures(
           onDragStart = {
             isDragging = true
-            dragPosMs = positionMs.toFloat()
+            dragPosMs = posProvider().toFloat()
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
           },
           onHorizontalDrag = { change, dragAmount ->
@@ -407,6 +503,10 @@ fun TickDial(
       .testTag("studio_cassette_tick_dial")
   ) {
     Canvas(modifier = Modifier.fillMaxSize()) {
+      val effectiveMs = if (isDragging) dragPosMs.roundToLong() else posProvider().coerceIn(0L, dur)
+      val totalSec = (dur / 1000f).coerceAtLeast(1f)
+      val currentSec = (effectiveMs / 1000f).coerceIn(0f, totalSec)
+
       val centerX = size.width * 0.5f
       val pxPerSec = 10.dp.toPx()
       val minSecVisible = ((currentSec - (centerX / pxPerSec)).toInt() - 2).coerceAtLeast(0)
@@ -456,12 +556,10 @@ fun VerticalSeekRuler(
   modifier: Modifier = Modifier
 ) {
   val haptic = LocalHapticFeedback.current
+  val posProvider = rememberStudioPositionProvider(positionMs)
   val dur = durationMs.coerceAtLeast(1L)
   var isDragging by remember { mutableStateOf(false) }
   var dragFrac by remember { mutableFloatStateOf(0f) }
-
-  val targetFrac = (positionMs.toFloat() / dur.toFloat()).coerceIn(0f, 1f)
-  val frac = if (isDragging) dragFrac else targetFrac
 
   Box(
     modifier = modifier
@@ -498,6 +596,8 @@ fun VerticalSeekRuler(
       .testTag("studio_swiss_vertical_ruler")
   ) {
     Canvas(modifier = Modifier.fillMaxSize()) {
+      val liveFrac = (posProvider().toFloat() / dur.toFloat()).coerceIn(0f, 1f)
+      val frac = if (isDragging) dragFrac else liveFrac
       val ticks = 28
       val markerY = frac * (size.height - 8.dp.toPx()) + 4.dp.toPx()
 
@@ -544,13 +644,10 @@ fun RingPlayButton(
   discSize: Dp = 64.dp,
   reducedMotion: Boolean = false,
   onClick: () -> Unit,
-  modifier: Modifier = Modifier
+  modifier: Modifier = Modifier,
+  durationMs: Long = 0L
 ) {
-  val animatedProgress by animateFloatAsState(
-    targetValue = progress.coerceIn(0f, 1f),
-    animationSpec = if (reducedMotion) snap() else tween(140, easing = FastOutSlowInEasing),
-    label = "ring_play_progress"
-  )
+  val posProvider = LocalStudioPositionMs.current
   val cd = stringResource(id = if (isPlaying) R.string.cd_pause else R.string.cd_play)
 
   StudioPressable(
@@ -561,6 +658,11 @@ fun RingPlayButton(
     modifier = modifier.size(discSize + 14.dp)
   ) {
     Canvas(modifier = Modifier.fillMaxSize()) {
+      val liveProg = if (posProvider != null && durationMs > 0L) {
+        (posProvider().toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+      } else {
+        progress.coerceIn(0f, 1f)
+      }
       val strokePx = 3.dp.toPx()
       val inset = strokePx * 0.5f + 1.dp.toPx()
       val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
@@ -576,7 +678,7 @@ fun RingPlayButton(
       drawArc(
         color = ringColor,
         startAngle = -90f,
-        sweepAngle = 360f * animatedProgress,
+        sweepAngle = 360f * liveProg,
         useCenter = false,
         topLeft = Offset(inset, inset),
         size = arcSize,
@@ -630,12 +732,15 @@ fun LyricsList(
 ) {
   val listState = rememberLazyListState()
   val haptic = LocalHapticFeedback.current
-  val effectivePos = positionMs + lyricOffsetMs
+  val posProvider = rememberStudioPositionProvider(positionMs)
 
-  val activeIndex by remember(lyrics, effectivePos) {
+  val activeIndex by remember(lyrics, posProvider, lyricOffsetMs) {
     derivedStateOf {
       if (lyrics.isEmpty()) -1
-      else lyrics.indexOfLast { it.timestampMs <= effectivePos }.coerceAtLeast(0)
+      else {
+        val effectivePos = posProvider() + lyricOffsetMs
+        lyrics.indexOfLast { it.timestampMs <= effectivePos }.coerceAtLeast(0)
+      }
     }
   }
 
@@ -872,9 +977,12 @@ fun LyricsList(
 }
 
 /**
- * Shared Studio Top Bar across all 4 skins:
- * Back chevron, Player/Lyrics segmented toggle, Skin cycler button, and 3-dot Menu (Language, Speed, Sleep).
+ * Clean 3-slot Studio Top Bar across all 4 skins:
+ * [Back]   [Player | Lyrics]   [Controls Menu (⋮)]
+ * Moves skin switching into the clean Studio Control Sheet (with long-press quick-cycle)
+ * so the header stays balanced and clutter-free.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun StudioSharedHeader(
   activeTab: PlayerTab,
@@ -893,7 +1001,8 @@ fun StudioSharedHeader(
   pillBorderColor: Color? = null,
   contentTint: Color? = null
 ) {
-  var menuExpanded by remember { mutableStateOf(false) }
+  var sheetOpen by remember { mutableStateOf(false) }
+  val haptic = LocalHapticFeedback.current
   val ink = contentTint ?: if (isLightSurface) Color(0xFF0D0D0D) else Color.White
   val pillBg = pillContainerColor ?: if (isLightSurface) Color(0x14000000) else Color(0x1FFFFFFF)
   val pillBorder = pillBorderColor ?: if (isLightSurface) Color(0x2E000000) else Color(0x33FFFFFF)
@@ -913,7 +1022,7 @@ fun StudioSharedHeader(
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.SpaceBetween
   ) {
-    // Back Chevron
+    // Left: Back Chevron
     StudioPressable(
       onClick = callbacks.onBack,
       contentDescription = stringResource(id = R.string.studio_cd_back),
@@ -932,7 +1041,7 @@ fun StudioSharedHeader(
       )
     }
 
-    // Player / Lyrics Segmented Toggle
+    // Center: Player / Lyrics Segmented Toggle
     Surface(
       shape = CircleShape,
       color = pillBg,
@@ -966,7 +1075,7 @@ fun StudioSharedHeader(
               .background(if (selected) accentColor else Color.Transparent)
               .clickable { callbacks.onSelectTab(tab) }
               .testTag(if (tab == PlayerTab.PLAYER) "studio_tab_player" else "studio_tab_lyrics")
-              .padding(horizontal = 14.dp, vertical = 7.dp)
+              .padding(horizontal = 16.dp, vertical = 7.dp)
           ) {
             val activeTextInk = if (
               accentColor == Color.White ||
@@ -991,132 +1100,436 @@ fun StudioSharedHeader(
       }
     }
 
-    // Skin cycler + More Menu
-    Row(
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-      StudioPressable(
-        onClick = callbacks.onCycleSkin,
-        contentDescription = stringResource(id = R.string.studio_cd_cycle_skin),
-        testTag = "studio_cycle_skin_button",
-        reducedMotion = reducedMotion,
-        modifier = Modifier
-          .size(48.dp)
-          .background(pillBg, CircleShape)
-          .border(1.dp, pillBorder, CircleShape)
-      ) {
-        Icon(
-          imageVector = Icons.Rounded.Palette,
-          contentDescription = null,
-          tint = accentColor,
-          modifier = Modifier.size(21.dp)
-        )
-      }
-
-      Box {
-        StudioPressable(
-          onClick = { menuExpanded = true },
-          contentDescription = stringResource(id = R.string.cd_more_menu),
-          testTag = "studio_more_menu_button",
-          reducedMotion = reducedMotion,
-          modifier = Modifier
-            .size(48.dp)
-            .background(pillBg, CircleShape)
-            .border(1.dp, pillBorder, CircleShape)
-        ) {
-          Icon(
-            imageVector = Icons.Rounded.MoreVert,
-            contentDescription = null,
-            tint = ink,
-            modifier = Modifier.size(21.dp)
-          )
-        }
-
-        DropdownMenu(
-          expanded = menuExpanded,
-          onDismissRequest = { menuExpanded = false }
-        ) {
-          // Language EN / KM
-          val nextLang = if (language.equals("km", ignoreCase = true)) "en" else "km"
-          DropdownMenuItem(
-            text = {
-              Text(
-                text = "${stringResource(id = R.string.studio_menu_language)}: " +
-                  if (language.equals("km", ignoreCase = true)) "ភាសាខ្មែរ -> EN" else "English -> ខ្មែរ",
-                fontFamily = StudioFonts.KantumruyPro,
-                letterSpacing = 0.sp
-              )
-            },
-            onClick = {
-              callbacks.onSetLanguage(nextLang)
-              menuExpanded = false
-            },
-            modifier = Modifier.testTag("studio_menu_language_item")
-          )
-
-          HorizontalDivider()
-
-          // Speed 0.75x - 1.5x quick cycle
-          val speeds = listOf(0.75f, 1.0f, 1.25f, 1.5f)
-          val nextSpeed = speeds[(speeds.indexOfFirst { abs(it - playbackSpeed) < 0.08f } + 1) % speeds.size]
-          DropdownMenuItem(
-            text = {
-              val formatted = if (abs(playbackSpeed - 1f) < 0.03f) "1.0x" else "${playbackSpeed}x"
-              Text("${stringResource(id = R.string.studio_menu_speed)}: $formatted -> ${nextSpeed}x")
-            },
-            onClick = {
-              callbacks.onSetPlaybackSpeed(nextSpeed)
-              menuExpanded = false
-            },
-            modifier = Modifier.testTag("studio_menu_speed_item")
-          )
-
-          // Sleep Timer 0 -> 15m -> 30m -> End of track -> Off
-          val sleepLabel = when {
-            sleepEndOfTrack -> stringResource(id = R.string.studio_sleep_end_of_track)
-            sleepMinutes > 0 -> "${sleepMinutes}m"
-            else -> stringResource(id = R.string.studio_sleep_off)
+    // Right: Single clean Studio Controls button (tap opens sheet; long-press quick-cycles skin)
+    val moreCd = stringResource(id = R.string.cd_more_menu)
+    Box(
+      contentAlignment = Alignment.Center,
+      modifier = Modifier
+        .size(48.dp)
+        .clip(CircleShape)
+        .background(pillBg, CircleShape)
+        .border(1.dp, pillBorder, CircleShape)
+        .semantics { contentDescription = moreCd }
+        .combinedClickable(
+          onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            sheetOpen = true
+          },
+          onLongClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            callbacks.onCycleSkin()
           }
-          DropdownMenuItem(
-            text = {
-              Text("${stringResource(id = R.string.studio_menu_sleep)}: $sleepLabel")
-            },
-            onClick = {
-              when {
-                !sleepEndOfTrack && sleepMinutes == 0 -> callbacks.onSetSleepMinutes(15)
-                sleepMinutes == 15 -> callbacks.onSetSleepMinutes(30)
-                sleepMinutes == 30 -> callbacks.onSetSleepEndOfTrack()
-                else -> callbacks.onCancelSleep()
-              }
-              menuExpanded = false
-            },
-            modifier = Modifier.testTag("studio_menu_sleep_item")
-          )
+        )
+        .testTag("studio_more_menu_button")
+    ) {
+      Icon(
+        imageVector = Icons.Rounded.MoreVert,
+        contentDescription = null,
+        tint = ink,
+        modifier = Modifier.size(21.dp)
+      )
+      // Subtle active accent indicator dot
+      Box(
+        modifier = Modifier
+          .align(Alignment.TopEnd)
+          .padding(9.dp)
+          .size(6.dp)
+          .clip(CircleShape)
+          .background(accentColor)
+      )
+    }
+  }
 
-          if (skin == PlayerSkin.NoirPoster) {
-            DropdownMenuItem(
-              text = {
-                Text("${stringResource(id = R.string.studio_menu_accent)}: ${noirAccent.labelEn}")
-              },
-              onClick = {
-                callbacks.onCycleNoirAccent()
-                menuExpanded = false
-              },
-              modifier = Modifier.testTag("studio_menu_noir_accent_item")
+  if (sheetOpen) {
+    StudioControlSheet(
+      skin = skin,
+      language = language,
+      playbackSpeed = playbackSpeed,
+      sleepMinutes = sleepMinutes,
+      sleepEndOfTrack = sleepEndOfTrack,
+      noirAccent = noirAccent,
+      accentColor = accentColor,
+      callbacks = callbacks,
+      onDismiss = { sheetOpen = false }
+    )
+  }
+}
+
+/**
+ * Clean, skin-harmonized Studio Controls Bottom Sheet replacing the legacy dark DropdownMenu:
+ * 1-tap Skin Switcher (plus Noir accent dots & All Themes link), Speed pills, Sleep pills, and Language toggle.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun StudioControlSheet(
+  skin: PlayerSkin,
+  language: String,
+  playbackSpeed: Float,
+  sleepMinutes: Int,
+  sleepEndOfTrack: Boolean,
+  noirAccent: NoirAccent,
+  accentColor: Color,
+  callbacks: PlayerCallbacks,
+  onDismiss: () -> Unit
+) {
+  val isKm = language.equals("km", ignoreCase = true)
+  val haptic = LocalHapticFeedback.current
+  val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+  val (containerColor, cardColor, inkColor) = when (skin) {
+    PlayerSkin.NoirPoster -> Triple(Color(0xFF0E0F14), Color(0xFF191B23), Color.White)
+    PlayerSkin.LiquidGlass -> Triple(Color(0xFF101626), Color(0xFF1A233A), Color.White)
+    PlayerSkin.Cassette -> Triple(Color(0xFFF3ECE0), Color(0xFFE7DEC9), Color(0xFF1F1C18))
+    PlayerSkin.SwissEditorial -> Triple(Color(0xFFF2EFE8), Color(0xFFE6E1D5), Color(0xFF0D0D0D))
+  }
+  val borderColor = inkColor.copy(alpha = if (skin.isLightSurface) 0.16f else 0.14f)
+  val selectedInk = if (
+    accentColor == Color.White ||
+    accentColor == NoirAccent.LIME.color ||
+    accentColor == Color(0xFF4CC9FF)
+  ) {
+    Color(0xFF0A0A0D)
+  } else {
+    Color.White
+  }
+  val sectionFont = if (isKm) StudioFonts.KantumruyPro else StudioFonts.Manrope
+
+  ModalBottomSheet(
+    onDismissRequest = onDismiss,
+    sheetState = sheetState,
+    containerColor = containerColor,
+    contentColor = inkColor,
+    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+  ) {
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 20.dp)
+        .padding(bottom = 26.dp),
+      verticalArrangement = Arrangement.spacedBy(18.dp)
+    ) {
+      // 1. Player Skin + All Themes link
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.Palette,
+              contentDescription = null,
+              tint = accentColor,
+              modifier = Modifier.size(18.dp)
+            )
+            Text(
+              text = if (isKm) "រចនាបថកម្មវិធីចាក់" else "Player Theme",
+              fontFamily = sectionFont,
+              fontSize = 14.sp,
+              fontWeight = FontWeight.Bold,
+              letterSpacing = if (isKm) 0.sp else 0.2.sp,
+              color = inkColor
             )
           }
+          Surface(
+            shape = CircleShape,
+            color = cardColor,
+            border = BorderStroke(1.dp, borderColor),
+            modifier = Modifier
+              .defaultMinSize(minHeight = 36.dp)
+              .clip(CircleShape)
+              .clickable {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onDismiss()
+                callbacks.onOpenAllSkins()
+              }
+              .testTag("studio_menu_all_skins_item")
+          ) {
+            Text(
+              text = stringResource(id = R.string.studio_menu_all_skins),
+              fontFamily = if (isKm) StudioFonts.KantumruyPro else StudioFonts.Manrope,
+              fontSize = 12.sp,
+              fontWeight = FontWeight.SemiBold,
+              letterSpacing = if (isKm) 0.sp else 0.1.sp,
+              color = inkColor.copy(alpha = 0.85f),
+              modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+            )
+          }
+        }
 
-          HorizontalDivider()
+        // 4 Clean Skin Chips in 1 Row
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+          PlayerSkin.entries.forEach { entry ->
+            val selected = entry == skin
+            val shortLabel = when (entry) {
+              PlayerSkin.NoirPoster -> if (isKm) "Noir" else "Noir"
+              PlayerSkin.LiquidGlass -> if (isKm) "កញ្ចក់" else "Glass"
+              PlayerSkin.Cassette -> if (isKm) "កាសែត" else "Tape"
+              PlayerSkin.SwissEditorial -> if (isKm) "Swiss" else "Swiss"
+            }
+            Surface(
+              shape = RoundedCornerShape(14.dp),
+              color = if (selected) accentColor else cardColor,
+              border = BorderStroke(1.dp, if (selected) accentColor else borderColor),
+              modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .clickable {
+                  haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  callbacks.onSelectSkin(entry)
+                }
+                .testTag("studio_sheet_skin_${entry.id}")
+            ) {
+              Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp, vertical = 12.dp)) {
+                Text(
+                  text = shortLabel,
+                  fontFamily = if (containsKhmerText(shortLabel)) StudioFonts.KantumruyPro else sectionFont,
+                  fontSize = 12.5.sp,
+                  fontWeight = FontWeight.Bold,
+                  letterSpacing = 0.sp,
+                  color = if (selected) selectedInk else inkColor,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis
+                )
+              }
+            }
+          }
+        }
 
-          DropdownMenuItem(
-            text = { Text(stringResource(id = R.string.studio_menu_all_skins)) },
-            onClick = {
-              menuExpanded = false
-              callbacks.onOpenAllSkins()
-            },
-            modifier = Modifier.testTag("studio_menu_all_skins_item")
+        // Noir Accent Swatches (only when Noir Poster is active)
+        if (skin == PlayerSkin.NoirPoster) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+          ) {
+            NoirAccent.entries.forEach { accentOpt ->
+              val active = accentOpt == noirAccent
+              Surface(
+                shape = CircleShape,
+                color = if (active) accentOpt.color.copy(alpha = 0.22f) else cardColor,
+                border = BorderStroke(1.2.dp, if (active) accentOpt.color else borderColor),
+                modifier = Modifier
+                  .weight(1f)
+                  .defaultMinSize(minHeight = 42.dp)
+                  .clip(CircleShape)
+                  .clickable {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    callbacks.onSelectNoirAccent(accentOpt)
+                  }
+                  .testTag("studio_menu_noir_accent_${accentOpt.name.lowercase()}")
+              ) {
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.Center,
+                  modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp)
+                ) {
+                  Box(
+                    modifier = Modifier
+                      .size(10.dp)
+                      .clip(CircleShape)
+                      .background(accentOpt.color)
+                  )
+                }
+              }
+            }
+          }
+        }
+      }
+
+      HorizontalDivider(color = borderColor)
+
+      // 2. Playback Speed: Direct 1-tap Pills
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.Speed,
+            contentDescription = null,
+            tint = accentColor,
+            modifier = Modifier.size(18.dp)
           )
+          Text(
+            text = stringResource(id = R.string.studio_menu_speed),
+            fontFamily = sectionFont,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = if (isKm) 0.sp else 0.2.sp,
+            color = inkColor
+          )
+        }
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+          listOf(0.75f, 1.0f, 1.25f, 1.5f).forEach { speed ->
+            val selected = abs(playbackSpeed - speed) < 0.06f
+            val label = if (speed == 1.0f) "1.0x" else "${speed}x"
+            Surface(
+              shape = RoundedCornerShape(14.dp),
+              color = if (selected) accentColor else cardColor,
+              border = BorderStroke(1.dp, if (selected) accentColor else borderColor),
+              modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .clickable {
+                  haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  callbacks.onSetPlaybackSpeed(speed)
+                }
+                .testTag("studio_sheet_speed_$label")
+            ) {
+              Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 12.dp)) {
+                Text(
+                  text = label,
+                  fontFamily = StudioFonts.SpaceMono,
+                  fontSize = 12.5.sp,
+                  fontWeight = FontWeight.Bold,
+                  color = if (selected) selectedInk else inkColor
+                )
+              }
+            }
+          }
+        }
+      }
+
+      // 3. Sleep Timer: Direct 1-tap Chips
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.Bedtime,
+            contentDescription = null,
+            tint = accentColor,
+            modifier = Modifier.size(18.dp)
+          )
+          Text(
+            text = stringResource(id = R.string.studio_menu_sleep),
+            fontFamily = sectionFont,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = if (isKm) 0.sp else 0.2.sp,
+            color = inkColor
+          )
+        }
+        val sleepOptions = listOf(
+          0 to stringResource(id = R.string.studio_sleep_off),
+          15 to "15m",
+          30 to "30m",
+          -1 to stringResource(id = R.string.studio_sleep_end_of_track)
+        )
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+          sleepOptions.forEach { (mins, label) ->
+            val selected = when (mins) {
+              -1 -> sleepEndOfTrack
+              0 -> !sleepEndOfTrack && sleepMinutes == 0
+              else -> !sleepEndOfTrack && sleepMinutes == mins
+            }
+            Surface(
+              shape = RoundedCornerShape(14.dp),
+              color = if (selected) accentColor else cardColor,
+              border = BorderStroke(1.dp, if (selected) accentColor else borderColor),
+              modifier = Modifier
+                .weight(if (mins == -1) 1.3f else 0.9f)
+                .defaultMinSize(minHeight = 48.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .clickable {
+                  haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  when (mins) {
+                    0 -> callbacks.onCancelSleep()
+                    -1 -> callbacks.onSetSleepEndOfTrack()
+                    else -> callbacks.onSetSleepMinutes(mins)
+                  }
+                }
+                .testTag("studio_sheet_sleep_$mins")
+            ) {
+              Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp, vertical = 12.dp)) {
+                Text(
+                  text = label,
+                  fontFamily = if (containsKhmerText(label)) StudioFonts.KantumruyPro else sectionFont,
+                  fontSize = 12.sp,
+                  fontWeight = FontWeight.Bold,
+                  letterSpacing = 0.sp,
+                  color = if (selected) selectedInk else inkColor,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis
+                )
+              }
+            }
+          }
+        }
+      }
+
+      // 4. Language Toggle: EN / ខ្មែរ
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+      ) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.Language,
+            contentDescription = null,
+            tint = accentColor,
+            modifier = Modifier.size(18.dp)
+          )
+          Text(
+            text = stringResource(id = R.string.studio_menu_language),
+            fontFamily = sectionFont,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = if (isKm) 0.sp else 0.2.sp,
+            color = inkColor
+          )
+        }
+        Surface(
+          shape = CircleShape,
+          color = cardColor,
+          border = BorderStroke(1.dp, borderColor)
+        ) {
+          Row(modifier = Modifier.padding(3.dp)) {
+            listOf("en" to "English", "km" to "ខ្មែរ").forEach { (code, title) ->
+              val selected = language.equals(code, ignoreCase = true)
+              Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                  .defaultMinSize(minHeight = 40.dp)
+                  .clip(CircleShape)
+                  .background(if (selected) accentColor else Color.Transparent)
+                  .clickable {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    callbacks.onSetLanguage(code)
+                  }
+                  .padding(horizontal = 14.dp, vertical = 8.dp)
+                  .testTag("studio_sheet_lang_$code")
+              ) {
+                Text(
+                  text = title,
+                  fontFamily = if (code == "km") StudioFonts.KantumruyPro else StudioFonts.Manrope,
+                  fontSize = 12.5.sp,
+                  fontWeight = FontWeight.Bold,
+                  letterSpacing = 0.sp,
+                  color = if (selected) selectedInk else inkColor.copy(alpha = 0.78f)
+                )
+              }
+            }
+          }
         }
       }
     }

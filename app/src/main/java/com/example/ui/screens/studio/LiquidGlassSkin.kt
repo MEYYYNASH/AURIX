@@ -113,39 +113,12 @@ fun LiquidGlassSkin(
   val haptic = LocalHapticFeedback.current
 
   val infinite = if (isReduced) null else rememberInfiniteTransition(label = "liquid_glass_motion")
-  val driftA by (
-    infinite?.animateFloat(
-      initialValue = -0.12f,
-      targetValue = 0.14f,
-      animationSpec = infiniteRepeatable(tween(9000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-      label = "blob_a"
-    ) ?: remember { mutableStateOf(0f) }
-  )
-  val driftB by (
-    infinite?.animateFloat(
-      initialValue = 0.12f,
-      targetValue = -0.15f,
-      animationSpec = infiniteRepeatable(tween(11200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-      label = "blob_b"
-    ) ?: remember { mutableStateOf(0f) }
-  )
-  val floatOffsetY by (
-    infinite?.animateFloat(
-      initialValue = -6f,
-      targetValue = 6f,
-      animationSpec = infiniteRepeatable(tween(4200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-      label = "cover_float_y"
-    ) ?: remember { mutableStateOf(0f) }
-  )
-  // Light sweep crossing cover every 6 seconds
-  val sweepPhase by (
-    infinite?.animateFloat(
-      initialValue = -0.6f,
-      targetValue = 2.4f,
-      animationSpec = infiniteRepeatable(tween(6000, easing = LinearEasing), RepeatMode.Restart),
-      label = "cover_light_sweep"
-    ) ?: remember { mutableStateOf(-0.6f) }
-  )
+  val floatOffsetYState = infinite?.animateFloat(
+    initialValue = -6f,
+    targetValue = 6f,
+    animationSpec = infiniteRepeatable(tween(4200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+    label = "cover_float_y"
+  ) ?: remember { mutableStateOf(0f) }
 
   val coverScale by animateFloatAsState(
     targetValue = if (state.isPlaying) 1.0f else 0.92f,
@@ -161,60 +134,13 @@ fun LiquidGlassSkin(
     }
   }
 
-  val activeLyricText by remember(state.lyrics, state.positionMs, state.lyricOffsetMs) {
-    derivedStateOf {
-      val pos = state.positionMs + state.lyricOffsetMs
-      state.lyrics.lastOrNull { it.timestampMs <= pos }?.text
-    }
-  }
-
   Box(
     modifier = modifier
       .fillMaxSize()
       .background(Color(0xFF06070C))
   ) {
-    // Aurora Background Layer: RenderEffect blur on Android 12+, radial soft fallback below
-    Box(
-      modifier = Modifier
-        .fillMaxSize()
-        .then(
-          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            Modifier.graphicsLayer {
-              renderEffect = RenderEffect.createBlurEffect(
-                140f,
-                140f,
-                Shader.TileMode.CLAMP
-              ).asComposeRenderEffect()
-            }
-          } else {
-            Modifier
-          }
-        )
-    ) {
-      Canvas(modifier = Modifier.fillMaxSize()) {
-        drawCircle(
-          brush = Brush.radialGradient(
-            listOf(AuroraViolet.copy(alpha = 0.56f), Color.Transparent)
-          ),
-          radius = size.width * 0.65f,
-          center = Offset(size.width * (0.28f + driftA), size.height * (0.24f + driftB * 0.5f))
-        )
-        drawCircle(
-          brush = Brush.radialGradient(
-            listOf(AuroraCyan.copy(alpha = 0.48f), Color.Transparent)
-          ),
-          radius = size.width * 0.60f,
-          center = Offset(size.width * (0.76f + driftB), size.height * (0.42f + driftA * 0.6f))
-        )
-        drawCircle(
-          brush = Brush.radialGradient(
-            listOf(AuroraPink.copy(alpha = 0.42f), Color.Transparent)
-          ),
-          radius = size.width * 0.62f,
-          center = Offset(size.width * (0.50f - driftA * 0.8f), size.height * (0.78f + driftB * 0.4f))
-        )
-      }
-    }
+    // Hardware-friendly soft aurora blobs shifted purely via graphicsLayer (eliminates per-frame 140px GPU RenderEffect blur lag)
+    LiquidGlassAuroraBackdrop(isReduced = isReduced)
 
     Column(
       modifier = Modifier
@@ -283,7 +209,7 @@ fun LiquidGlassSkin(
                 .graphicsLayer {
                   scaleX = coverScale
                   scaleY = coverScale
-                  translationY = if (state.isPlaying && !isReduced) floatOffsetY * density else 0f
+                  translationY = if (state.isPlaying && !isReduced) floatOffsetYState.value * density else 0f
                 }
                 .shadow(28.dp, RoundedCornerShape(36.dp), ambientColor = AuroraViolet, spotColor = AuroraCyan)
                 .clip(RoundedCornerShape(36.dp))
@@ -326,26 +252,13 @@ fun LiquidGlassSkin(
                   .clip(RoundedCornerShape(29.dp))
               )
 
-              // Periodic 6s diagonal light sweep across cover
-              if (!isReduced && sweepPhase in -0.2f..1.4f) {
-                Canvas(
+              // Periodic 6s diagonal light sweep across cover (stays mounted, zero composition churn)
+              if (!isReduced) {
+                LiquidGlassSweepOverlay(
                   modifier = Modifier
                     .fillMaxSize()
                     .clip(RoundedCornerShape(29.dp))
-                ) {
-                  val xCenter = size.width * sweepPhase
-                  drawRect(
-                    brush = Brush.linearGradient(
-                      colors = listOf(
-                        Color.Transparent,
-                        Color.White.copy(alpha = 0.28f),
-                        Color.Transparent
-                      ),
-                      start = Offset(xCenter - size.width * 0.3f, 0f),
-                      end = Offset(xCenter + size.width * 0.3f, size.height)
-                    )
-                  )
-                }
+                )
               }
 
               if (doubleTapHeartVisible) {
@@ -407,7 +320,7 @@ fun LiquidGlassSkin(
               }
             }
 
-            // Frosted Glass Lyric Pill (tap opens synced lyrics)
+            // Frosted Glass Lyric Pill (tap opens synced lyrics — leaf recomposes only on line change)
             Surface(
               shape = RoundedCornerShape(999.dp),
               color = Color.White.copy(alpha = 0.11f),
@@ -418,17 +331,16 @@ fun LiquidGlassSkin(
                 .clickable { callbacks.onSelectTab(PlayerTab.LYRICS) }
                 .testTag("glass_lyric_pill")
             ) {
-              Text(
-                text = rememberMixedStudioText(
-                  text = activeLyricText ?: if (state.language.equals("km", true)) "ចុចដើម្បីមើលទំនុកច្រៀង" else "Tap to view synced lyrics",
-                  latinFamily = StudioFonts.Manrope,
-                  fontWeight = FontWeight.Medium
-                ),
+              StudioLiveLyricLine(
+                lyrics = state.lyrics,
+                fallbackPositionMs = state.positionMs,
+                lyricOffsetMs = state.lyricOffsetMs,
+                emptyFallback = if (state.language.equals("km", true)) "ចុចដើម្បីមើលទំនុកច្រៀង" else "Tap to view synced lyrics",
+                latinFont = StudioFonts.Manrope,
+                fontWeight = FontWeight.Medium,
                 fontSize = 13.5.sp,
                 lineHeight = 21.sp,
                 color = Color.White.copy(alpha = 0.92f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
               )
             }
@@ -445,17 +357,22 @@ fun LiquidGlassSkin(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
               ) {
-                Text(
-                  text = formatStudioElapsed(state.positionMs),
-                  fontFamily = StudioFonts.Manrope,
-                  fontSize = 11.5.sp,
-                  color = Color.White.copy(alpha = 0.72f)
+                StudioElapsedText(
+                  fallbackPositionMs = state.positionMs,
+                  style = androidx.compose.ui.text.TextStyle(
+                    fontFamily = StudioFonts.Manrope,
+                    fontSize = 11.5.sp,
+                    color = Color.White.copy(alpha = 0.72f)
+                  )
                 )
-                Text(
-                  text = formatStudioRemaining(state.positionMs, state.effectiveDurationMs),
-                  fontFamily = StudioFonts.Manrope,
-                  fontSize = 11.5.sp,
-                  color = Color.White.copy(alpha = 0.72f)
+                StudioRemainingText(
+                  fallbackPositionMs = state.positionMs,
+                  durationMs = state.effectiveDurationMs,
+                  style = androidx.compose.ui.text.TextStyle(
+                    fontFamily = StudioFonts.Manrope,
+                    fontSize = 11.5.sp,
+                    color = Color.White.copy(alpha = 0.72f)
+                  )
                 )
               }
             }
@@ -570,6 +487,83 @@ fun LiquidGlassSkin(
 }
 
 @Composable
+private fun LiquidGlassAuroraBackdrop(isReduced: Boolean) {
+  val infinite = if (isReduced) null else rememberInfiniteTransition(label = "liquid_aurora_drift")
+  val driftAState = infinite?.animateFloat(
+    initialValue = -0.10f,
+    targetValue = 0.12f,
+    animationSpec = infiniteRepeatable(tween(9500, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+    label = "blob_a"
+  ) ?: remember { mutableStateOf(0f) }
+  val driftBState = infinite?.animateFloat(
+    initialValue = 0.10f,
+    targetValue = -0.12f,
+    animationSpec = infiniteRepeatable(tween(11800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+    label = "blob_b"
+  ) ?: remember { mutableStateOf(0f) }
+
+  Canvas(modifier = Modifier.fillMaxSize()) {
+    val da = driftAState.value
+    val db = driftBState.value
+    drawCircle(
+      brush = Brush.radialGradient(
+        0.0f to AuroraViolet.copy(alpha = 0.48f),
+        0.52f to AuroraViolet.copy(alpha = 0.18f),
+        1.0f to Color.Transparent
+      ),
+      radius = size.width * 0.78f,
+      center = Offset(size.width * (0.28f + da), size.height * (0.24f + db * 0.45f))
+    )
+    drawCircle(
+      brush = Brush.radialGradient(
+        0.0f to AuroraCyan.copy(alpha = 0.40f),
+        0.52f to AuroraCyan.copy(alpha = 0.15f),
+        1.0f to Color.Transparent
+      ),
+      radius = size.width * 0.72f,
+      center = Offset(size.width * (0.76f + db), size.height * (0.42f + da * 0.55f))
+    )
+    drawCircle(
+      brush = Brush.radialGradient(
+        0.0f to AuroraPink.copy(alpha = 0.36f),
+        0.52f to AuroraPink.copy(alpha = 0.12f),
+        1.0f to Color.Transparent
+      ),
+      radius = size.width * 0.74f,
+      center = Offset(size.width * (0.50f - da * 0.75f), size.height * (0.78f + db * 0.35f))
+    )
+  }
+}
+
+@Composable
+private fun LiquidGlassSweepOverlay(modifier: Modifier = Modifier) {
+  val infinite = rememberInfiniteTransition(label = "glass_sweep_inf")
+  val sweepPhaseState = infinite.animateFloat(
+    initialValue = -0.6f,
+    targetValue = 2.4f,
+    animationSpec = infiniteRepeatable(tween(6000, easing = LinearEasing), RepeatMode.Restart),
+    label = "cover_light_sweep"
+  )
+  Canvas(modifier = modifier) {
+    val phase = sweepPhaseState.value
+    if (phase in -0.2f..1.4f) {
+      val xCenter = size.width * phase
+      drawRect(
+        brush = Brush.linearGradient(
+          colors = listOf(
+            Color.Transparent,
+            Color.White.copy(alpha = 0.26f),
+            Color.Transparent
+          ),
+          start = Offset(xCenter - size.width * 0.3f, 0f),
+          end = Offset(xCenter + size.width * 0.3f, size.height)
+        )
+      )
+    }
+  }
+}
+
+@Composable
 private fun LiquidGlassSeekBar(
   positionMs: Long,
   durationMs: Long,
@@ -577,12 +571,11 @@ private fun LiquidGlassSeekBar(
   onSeekTo: (Long) -> Unit
 ) {
   val haptic = LocalHapticFeedback.current
+  val posProvider = rememberStudioPositionProvider(positionMs)
   val dur = durationMs.coerceAtLeast(1L)
   var isDragging by remember { mutableStateOf(false) }
   var dragFrac by remember { mutableFloatStateOf(0f) }
 
-  val targetFrac = (positionMs.toFloat() / dur.toFloat()).coerceIn(0f, 1f)
-  val frac = if (isDragging) dragFrac else targetFrac
   val knobRadius by animateDpAsState(
     targetValue = if (isDragging) 13.dp else 8.dp,
     animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
@@ -621,6 +614,8 @@ private fun LiquidGlassSeekBar(
       .testTag("liquid_glass_seekbar")
   ) {
     Canvas(modifier = Modifier.fillMaxSize()) {
+      val liveFrac = (posProvider().toFloat() / dur.toFloat()).coerceIn(0f, 1f)
+      val frac = if (isDragging) dragFrac else liveFrac
       val cy = size.height * 0.5f
       val trackH = 6.dp.toPx()
       val activeW = (size.width * frac).coerceAtLeast(trackH)

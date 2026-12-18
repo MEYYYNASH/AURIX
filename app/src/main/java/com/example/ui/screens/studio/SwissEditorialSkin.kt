@@ -104,13 +104,6 @@ fun SwissEditorialSkin(
     }
   }
 
-  val activeLyric by remember(state.lyrics, state.positionMs, state.lyricOffsetMs) {
-    derivedStateOf {
-      val pos = state.positionMs + state.lyricOffsetMs
-      state.lyrics.lastOrNull { it.timestampMs <= pos }?.text
-    }
-  }
-
   Box(
     modifier = modifier
       .fillMaxSize()
@@ -185,8 +178,8 @@ fun SwissEditorialSkin(
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.SpaceBetween
               ) {
-                Text(
-                  text = formatStudioElapsed(state.positionMs),
+                StudioElapsedText(
+                  fallbackPositionMs = state.positionMs,
                   style = TextStyle(
                     fontFamily = StudioFonts.SpaceGrotesk,
                     fontWeight = FontWeight.Bold,
@@ -196,8 +189,6 @@ fun SwissEditorialSkin(
                     fontFeatureSettings = "tnum",
                     color = SwissInk
                   ),
-                  maxLines = 1,
-                  softWrap = false,
                   modifier = Modifier.weight(1f, fill = false)
                 )
 
@@ -206,8 +197,9 @@ fun SwissEditorialSkin(
                   verticalArrangement = Arrangement.spacedBy(2.dp),
                   modifier = Modifier.padding(bottom = 8.dp)
                 ) {
-                  Text(
-                    text = formatStudioRemaining(state.positionMs, state.effectiveDurationMs),
+                  StudioRemainingText(
+                    fallbackPositionMs = state.positionMs,
+                    durationMs = state.effectiveDurationMs,
                     style = TextStyle(
                       fontFamily = StudioFonts.SpaceGrotesk,
                       fontWeight = FontWeight.Bold,
@@ -396,7 +388,7 @@ fun SwissEditorialSkin(
               }
 
               // Orange-underlined active lyric strip (tap opens full Lyrics tab)
-              val previewLine = activeLyric ?: if (state.language.equals("km", true)) {
+              val emptySwissLine = if (state.language.equals("km", true)) {
                 "ចុចដើម្បីបើកទំនុកច្រៀង"
               } else {
                 "Tap to open synced lyrics index"
@@ -407,14 +399,17 @@ fun SwissEditorialSkin(
                   .clickable { callbacks.onSelectTab(PlayerTab.LYRICS) }
                   .testTag("swiss_lyric_strip")
               ) {
-                Text(
-                  text = rememberMixedStudioText(previewLine, StudioFonts.SpaceGrotesk, FontWeight.Medium),
-                  fontSize = if (containsKhmerText(previewLine)) 14.5.sp else 14.sp,
-                  lineHeight = if (containsKhmerText(previewLine)) 22.sp else 20.sp,
+                StudioLiveLyricLine(
+                  lyrics = state.lyrics,
+                  fallbackPositionMs = state.positionMs,
+                  lyricOffsetMs = state.lyricOffsetMs,
+                  emptyFallback = emptySwissLine,
+                  latinFont = StudioFonts.SpaceGrotesk,
+                  fontWeight = FontWeight.Medium,
+                  fontSize = if (state.language.equals("km", true)) 14.5.sp else 14.sp,
+                  lineHeight = if (state.language.equals("km", true)) 22.sp else 20.sp,
                   color = SwissInk,
-                  textDecoration = TextDecoration.Underline,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis
+                  textDecoration = TextDecoration.Underline
                 )
                 Spacer(modifier = Modifier.height(3.dp))
                 Box(

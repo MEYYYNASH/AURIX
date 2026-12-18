@@ -1855,10 +1855,28 @@ private fun AurixMainShell(
         }
       ) {
         retainedSheetSong?.let { song ->
-          val nowPlayingPosition by viewModel.currentPosition.collectAsStateWithLifecycle()
-          val nowPlayingSpectrum by viewModel.spectrumBars.collectAsStateWithLifecycle()
-          val nowPlayingBeatEnergy = remember(nowPlayingSpectrum, isPlaying, reducedMotion) {
-            computeOrbiBeatEnergy(nowPlayingSpectrum, isPlaying, reducedMotion)
+          val isStudioFourSkin = playerSkinId == AurixPlayerSkin.NOIR_POSTER.id ||
+            playerSkinId == AurixPlayerSkin.LIQUID_GLASS.id ||
+            playerSkinId == AurixPlayerSkin.CASSETTE.id ||
+            playerSkinId == AurixPlayerSkin.SWISS_EDITORIAL.id
+          val nowPlayingPosition = if (isStudioFourSkin) {
+            0L
+          } else {
+            val pos by viewModel.currentPosition.collectAsStateWithLifecycle()
+            pos
+          }
+          val nowPlayingSpectrum = if (isStudioFourSkin) {
+            FloatArray(0)
+          } else {
+            val spec by viewModel.spectrumBars.collectAsStateWithLifecycle()
+            spec
+          }
+          val nowPlayingBeatEnergy = if (isStudioFourSkin) {
+            0f
+          } else {
+            remember(nowPlayingSpectrum, isPlaying, reducedMotion) {
+              computeOrbiBeatEnergy(nowPlayingSpectrum, isPlaying, reducedMotion)
+            }
           }
           NowPlayingSheet(
             song = song,

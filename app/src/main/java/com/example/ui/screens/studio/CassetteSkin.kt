@@ -115,22 +115,17 @@ fun CassetteSkin(
 ) {
   val isReduced = state.reducedMotion
   val haptic = LocalHapticFeedback.current
+  val posProvider = rememberStudioPositionProvider(state.positionMs)
+  val beatProvider = rememberStudioBeatProvider(state.beatEnergy)
+  val dur = state.effectiveDurationMs.coerceAtLeast(1L)
 
   val infinite = if (isReduced || !state.isPlaying) null else rememberInfiniteTransition(label = "cassette_spin")
-  val reelAngle by (
-    infinite?.animateFloat(
-      initialValue = 0f,
-      targetValue = 360f,
-      animationSpec = infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Restart),
-      label = "reel_angle"
-    ) ?: remember { mutableStateOf(0f) }
-  )
-
-  val vuSwing by animateFloatAsState(
-    targetValue = if (state.isPlaying && !isReduced) state.beatEnergy.coerceIn(0.05f, 1f) else 0.05f,
-    animationSpec = if (isReduced) snap() else tween(durationMillis = 110),
-    label = "vu_needle_swing"
-  )
+  val reelAngleState = infinite?.animateFloat(
+    initialValue = 0f,
+    targetValue = 360f,
+    animationSpec = infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Restart),
+    label = "reel_angle"
+  ) ?: remember { mutableStateOf(0f) }
 
   var doubleTapHeartVisible by remember { mutableStateOf(false) }
   LaunchedEffect(doubleTapHeartVisible) {
@@ -140,32 +135,13 @@ fun CassetteSkin(
     }
   }
 
-  val activeLyric by remember(state.lyrics, state.positionMs, state.lyricOffsetMs) {
-    derivedStateOf {
-      val pos = state.positionMs + state.lyricOffsetMs
-      state.lyrics.lastOrNull { it.timestampMs <= pos }?.text
-    }
-  }
-
   Box(
     modifier = modifier
       .fillMaxSize()
       .background(RetroCreamBg)
   ) {
-    // Faint warm scanlines
-    Canvas(modifier = Modifier.fillMaxSize()) {
-      val step = 5.dp.toPx()
-      var y = 0f
-      while (y < size.height) {
-        drawLine(
-          color = RetroInk.copy(alpha = 0.035f),
-          start = Offset(0f, y),
-          end = Offset(size.width, y),
-          strokeWidth = 1.dp.toPx()
-        )
-        y += step
-      }
-    }
+    // Faint warm scanlines drawn once in isolated static Canvas
+    CassetteScanlinesBackdrop()
 
     Column(
       modifier = Modifier
@@ -240,17 +216,14 @@ fun CassetteSkin(
               songArtist = state.song.artist,
               artworkUrl = state.song.artworkUrl,
               source = state.song.source,
-              progress = state.progress,
-              reelRotationDeg = reelAngle,
-              isFavorite = state.isFavorite,
+              progressProvider = { (posProvider().toFloat() / dur.toFloat()).coerceIn(0f, 1f) },
+              reelRotationProvider = { reelAngleState.value },
               doubleTapHeartVisible = doubleTapHeartVisible,
               onDoubleTapCover = {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 doubleTapHeartVisible = true
                 callbacks.onToggleFavorite()
-              },
-              onToggleFavorite = callbacks.onToggleFavorite,
-              reducedMotion = isReduced
+              }
             )
 
             // Green LCD Counter (VT323) + Analog VU Meter
@@ -276,11 +249,14 @@ fun CassetteSkin(
                   horizontalArrangement = Arrangement.SpaceBetween,
                   verticalAlignment = Alignment.CenterVertically
                 ) {
-                  Text(
-                    text = "${formatStudioElapsed(state.positionMs)} / ${formatStudioElapsed(state.effectiveDurationMs)}",
-                    fontFamily = StudioFonts.Vt323,
-                    fontSize = 23.sp,
-                    color = LcdGreen
+                  StudioElapsedText(
+                    fallbackPositionMs = state.positionMs,
+                    suffixTotalMs = state.effectiveDurationMs,
+                    style = androidx.compose.ui.text.TextStyle(
+                      fontFamily = StudioFonts.Vt323,
+                      fontSize = 23.sp,
+                      color = LcdGreen
+                    )
                   )
                   Text(
                     text = if (state.isPlaying) "PLAY" else "HOLD",
@@ -290,27 +266,32 @@ fun CassetteSkin(
                   )
                 }
 
-                val lyricPreview = activeLyric ?: if (state.language.equals("km", true)) {
+                val emptyTapeMsg = if (state.language.equals("km", true)) {
                   "♪ កំពុងចាក់កាសែត..."
                 } else {
                   "♪ TAPE DECK READY..."
                 }
-                Text(
-                  text = rememberMixedStudioText(lyricPreview, StudioFonts.Vt323, FontWeight.Normal),
-                  fontSize = if (containsKhmerText(lyricPreview)) 13.5.sp else 17.sp,
-                  lineHeight = if (containsKhmerText(lyricPreview)) 20.sp else 18.sp,
+                StudioLiveLyricLine(
+                  lyrics = state.lyrics,
+                  fallbackPositionMs = state.positionMs,
+                  lyricOffsetMs = state.lyricOffsetMs,
+                  emptyFallback = emptyTapeMsg,
+                  latinFont = StudioFonts.Vt323,
+                  fontWeight = FontWeight.Normal,
+                  fontSize = if (state.language.equals("km", true)) 13.5.sp else 17.sp,
+                  lineHeight = if (state.language.equals("km", true)) 20.sp else 18.sp,
                   color = LcdGreen.copy(alpha = 0.92f),
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
                   modifier = Modifier
                     .fillMaxWidth()
                     .clickable { callbacks.onSelectTab(PlayerTab.LYRICS) }
                 )
               }
 
-              // Analog VU Meter Needle
+              // Analog VU Meter Needle (draw-phase only)
               AnalogVuMeter(
-                level = vuSwing,
+                isPlaying = state.isPlaying,
+                reducedMotion = isReduced,
+                beatProvider = beatProvider,
                 modifier = Modifier
                   .weight(1f)
                   .fillMaxHeight()
@@ -437,18 +418,32 @@ fun CassetteSkin(
 }
 
 @Composable
+private fun CassetteScanlinesBackdrop() {
+  Canvas(modifier = Modifier.fillMaxSize()) {
+    val step = 5.dp.toPx()
+    var y = 0f
+    while (y < size.height) {
+      drawLine(
+        color = RetroInk.copy(alpha = 0.035f),
+        start = Offset(0f, y),
+        end = Offset(size.width, y),
+        strokeWidth = 1.dp.toPx()
+      )
+      y += step
+    }
+  }
+}
+
+@Composable
 private fun CassetteTapeBody(
   songTitle: String,
   songArtist: String,
   artworkUrl: String,
   source: String,
-  progress: Float,
-  reelRotationDeg: Float,
-  isFavorite: Boolean,
+  progressProvider: () -> Float,
+  reelRotationProvider: () -> Float,
   doubleTapHeartVisible: Boolean,
-  onDoubleTapCover: () -> Unit,
-  onToggleFavorite: () -> Unit,
-  reducedMotion: Boolean
+  onDoubleTapCover: () -> Unit
 ) {
   Box(
     modifier = Modifier
@@ -459,8 +454,10 @@ private fun CassetteTapeBody(
       }
       .testTag("cassette_canvas_shell")
   ) {
-    // Full Canvas Shell + Window + Dynamic Tape Spools & Spinning Reels
+    // Full Canvas Shell + Window + Dynamic Tape Spools & Spinning Reels (draw-phase only)
     Canvas(modifier = Modifier.fillMaxSize()) {
+      val progress = progressProvider()
+      val reelRotationDeg = reelRotationProvider()
       val shellW = size.width
       val shellH = size.height
       val corner = 16.dp.toPx()
@@ -641,7 +638,9 @@ private fun CassetteTapeBody(
 
 @Composable
 private fun AnalogVuMeter(
-  level: Float,
+  isPlaying: Boolean,
+  reducedMotion: Boolean,
+  beatProvider: () -> Float,
   modifier: Modifier = Modifier
 ) {
   Box(
@@ -652,6 +651,7 @@ private fun AnalogVuMeter(
       .padding(6.dp)
   ) {
     Canvas(modifier = Modifier.fillMaxSize()) {
+      val level = if (isPlaying && !reducedMotion) beatProvider().coerceIn(0.05f, 1f) else 0.05f
       val pivot = Offset(size.width * 0.5f, size.height * 0.92f)
       val arcRadius = size.height * 0.78f
       // Normal arc + Red peak zone
@@ -674,7 +674,7 @@ private fun AnalogVuMeter(
         style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
       )
 
-      // Swinging needle (-52 deg to +52 deg from vertical up)
+      // Swinging needle (-48 deg to +48 deg from vertical up)
       val sweepDeg = -48f + (level.coerceIn(0f, 1f) * 96f)
       val rad = (sweepDeg - 90f) * (PI / 180f).toFloat()
       val tip = Offset(
