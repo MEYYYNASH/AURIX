@@ -206,7 +206,7 @@ fun VideoHomeTabPills(
     modifier = modifier.fillMaxWidth(),
     horizontalArrangement = Arrangement.spacedBy(10.dp)
   ) {
-    listOf("For You", "Community & Mixes").forEachIndexed { index, label ->
+    listOf("For You", "Discover & Mixes").forEachIndexed { index, label ->
       val selected = selectedTab == index
       val contentColor = if (selected) {
         if (darkTheme) Color.White else Color(0xFF0F172A)
@@ -490,7 +490,7 @@ fun VideoThemeAndSkinQuickStrip(
               modifier = Modifier.size(15.dp)
             )
             Text(
-              text = "6 Themes · ${activeSkin.title}",
+              text = "Player Themes · ${activeSkin.title}",
               style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
               color = MaterialTheme.colorScheme.onSurface,
               maxLines = 1,
@@ -520,7 +520,7 @@ fun VideoThemeAndSkinQuickStrip(
             .testTag("home_open_skin_picker_chip")
         ) {
           Text(
-            text = "All 6",
+            text = "All ${AurixPlayerSkin.entries.size}",
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
             color = accent,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)

@@ -68,6 +68,7 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.NightlightRound
 import androidx.compose.material.icons.rounded.NorthWest
@@ -616,7 +617,7 @@ fun LibraryScreen(
             horizontalArrangement = Arrangement.spacedBy(5.dp)
           ) {
             Icon(
-              imageVector = Icons.Rounded.AutoAwesome,
+              imageVector = Icons.Rounded.Link,
               contentDescription = "Import from Spotify or Link",
               tint = SpotifyBrandGreen,
               modifier = Modifier.size(15.dp)
@@ -842,8 +843,6 @@ fun LibraryScreen(
             },
             interactionSource = clearSearchInteraction,
             modifier = Modifier
-              .minimumInteractiveComponentSize()
-              .size(28.dp)
               .aurixLiquidTouch(
                 interactionSource = clearSearchInteraction,
                 pressedScale = 0.86f,
@@ -1010,9 +1009,7 @@ fun LibraryScreen(
                   )
                   IconButton(
                     onClick = { onRemoveRecentSearch(recentItem) },
-                    modifier = Modifier
-                      .size(26.dp)
-                      .testTag("library_recent_search_remove_$index")
+                    modifier = Modifier.testTag("library_recent_search_remove_$index")
                   ) {
                     Icon(
                       imageVector = Icons.Rounded.Close,
@@ -1807,8 +1804,7 @@ fun LibraryScreen(
                           ) {
                             if (multiSelectMode) {
                               IconButton(
-                                onClick = { toggleSongSelection(song) },
-                                modifier = Modifier.size(36.dp)
+                                onClick = { toggleSongSelection(song) }
                               ) {
                                 Icon(
                                   imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
@@ -1873,8 +1869,7 @@ fun LibraryScreen(
                         ) {
                           if (multiSelectMode) {
                             IconButton(
-                              onClick = { toggleSongSelection(song) },
-                              modifier = Modifier.size(36.dp)
+                              onClick = { toggleSongSelection(song) }
                             ) {
                               Icon(
                                 imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,

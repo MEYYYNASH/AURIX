@@ -310,10 +310,7 @@ fun ArtistMixCard(
         )
         IconButton(
           onClick = onShuffleMix,
-          modifier = Modifier
-            .minimumInteractiveComponentSize()
-            .size(32.dp)
-            .testTag("artist_mix_shuffle_${mix.id}")
+          modifier = Modifier.testTag("artist_mix_shuffle_${mix.id}")
         ) {
           Icon(
             imageVector = Icons.Rounded.Shuffle,
@@ -458,11 +455,8 @@ fun PersonalMixCard(
           style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
           color = accentColor
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-          IconButton(
-            onClick = onShuffleMix,
-            modifier = Modifier.minimumInteractiveComponentSize().size(32.dp)
-          ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(0.dp)) {
+          IconButton(onClick = onShuffleMix) {
             Icon(
               imageVector = Icons.Rounded.Shuffle,
               contentDescription = stringResource(id = R.string.mix_shuffle),
@@ -470,10 +464,7 @@ fun PersonalMixCard(
               modifier = Modifier.size(16.dp)
             )
           }
-          IconButton(
-            onClick = onSaveMix,
-            modifier = Modifier.minimumInteractiveComponentSize().size(32.dp)
-          ) {
+          IconButton(onClick = onSaveMix) {
             Icon(
               imageVector = Icons.Rounded.BookmarkAdd,
               contentDescription = stringResource(id = R.string.mix_save_to_library),
@@ -481,10 +472,7 @@ fun PersonalMixCard(
               modifier = Modifier.size(16.dp)
             )
           }
-          IconButton(
-            onClick = onShareMix,
-            modifier = Modifier.minimumInteractiveComponentSize().size(32.dp)
-          ) {
+          IconButton(onClick = onShareMix) {
             Icon(
               imageVector = Icons.Rounded.Share,
               contentDescription = stringResource(id = R.string.mix_share),

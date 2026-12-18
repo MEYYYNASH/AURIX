@@ -652,8 +652,7 @@ fun AurixPcDesktopStudioShell(
               }
               if (currentSong != null) {
                 IconButton(
-                  onClick = onFavoriteClick,
-                  modifier = Modifier.size(36.dp)
+                  onClick = onFavoriteClick
                 ) {
                   Icon(
                     imageVector = if (currentSong.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
@@ -673,9 +672,9 @@ fun AurixPcDesktopStudioShell(
             ) {
               Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
               ) {
-                IconButton(onClick = onToggleShuffle, modifier = Modifier.size(34.dp)) {
+                IconButton(onClick = onToggleShuffle) {
                   Icon(
                     imageVector = Icons.Rounded.Shuffle,
                     contentDescription = "Shuffle",
@@ -683,7 +682,7 @@ fun AurixPcDesktopStudioShell(
                     modifier = Modifier.size(18.dp)
                   )
                 }
-                IconButton(onClick = onPrevious, modifier = Modifier.size(36.dp)) {
+                IconButton(onClick = onPrevious) {
                   Icon(
                     imageVector = Icons.Rounded.SkipPrevious,
                     contentDescription = "Previous",
@@ -697,7 +696,7 @@ fun AurixPcDesktopStudioShell(
                     containerColor = accent,
                     contentColor = MaterialTheme.colorScheme.onPrimary
                   ),
-                  modifier = Modifier.size(40.dp)
+                  modifier = Modifier.size(48.dp)
                 ) {
                   Icon(
                     imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
@@ -705,7 +704,7 @@ fun AurixPcDesktopStudioShell(
                     modifier = Modifier.size(22.dp)
                   )
                 }
-                IconButton(onClick = onNext, modifier = Modifier.size(36.dp)) {
+                IconButton(onClick = onNext) {
                   Icon(
                     imageVector = Icons.Rounded.SkipNext,
                     contentDescription = "Next",
@@ -713,7 +712,7 @@ fun AurixPcDesktopStudioShell(
                     modifier = Modifier.size(22.dp)
                   )
                 }
-                IconButton(onClick = onToggleRepeat, modifier = Modifier.size(34.dp)) {
+                IconButton(onClick = onToggleRepeat) {
                   Icon(
                     imageVector = Icons.Rounded.Repeat,
                     contentDescription = "Repeat",
@@ -771,7 +770,7 @@ fun AurixPcDesktopStudioShell(
               horizontalArrangement = Arrangement.End,
               verticalAlignment = Alignment.CenterVertically
             ) {
-              IconButton(onClick = onOpenEqualizer, modifier = Modifier.size(38.dp)) {
+              IconButton(onClick = onOpenEqualizer) {
                 Icon(
                   imageVector = Icons.Rounded.Equalizer,
                   contentDescription = "Equalizer",
@@ -780,8 +779,7 @@ fun AurixPcDesktopStudioShell(
                 )
               }
               IconButton(
-                onClick = { showRightInspector = !showRightInspector },
-                modifier = Modifier.size(38.dp)
+                onClick = { showRightInspector = !showRightInspector }
               ) {
                 Icon(
                   imageVector = Icons.Rounded.QueueMusic,
@@ -792,8 +790,7 @@ fun AurixPcDesktopStudioShell(
               }
               IconButton(
                 onClick = onOpenFullNowPlaying,
-                enabled = currentSong != null,
-                modifier = Modifier.size(38.dp)
+                enabled = currentSong != null
               ) {
                 Icon(
                   imageVector = Icons.Rounded.OpenInFull,
@@ -849,7 +846,7 @@ fun AurixPcDesktopStudioShell(
               }
 
               Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onPrevious, modifier = Modifier.size(36.dp)) {
+                IconButton(onClick = onPrevious) {
                   Icon(Icons.Rounded.SkipPrevious, "Previous", tint = primaryText, modifier = Modifier.size(20.dp))
                 }
                 FilledIconButton(
@@ -858,7 +855,7 @@ fun AurixPcDesktopStudioShell(
                     containerColor = accent,
                     contentColor = MaterialTheme.colorScheme.onPrimary
                   ),
-                  modifier = Modifier.size(38.dp)
+                  modifier = Modifier.size(48.dp)
                 ) {
                   Icon(
                     if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
@@ -866,10 +863,10 @@ fun AurixPcDesktopStudioShell(
                     modifier = Modifier.size(20.dp)
                   )
                 }
-                IconButton(onClick = onNext, modifier = Modifier.size(36.dp)) {
+                IconButton(onClick = onNext) {
                   Icon(Icons.Rounded.SkipNext, "Next", tint = primaryText, modifier = Modifier.size(20.dp))
                 }
-                IconButton(onClick = onOpenEqualizer, modifier = Modifier.size(34.dp)) {
+                IconButton(onClick = onOpenEqualizer) {
                   Icon(Icons.Rounded.Equalizer, "Equalizer", tint = secondaryText, modifier = Modifier.size(18.dp))
                 }
               }
@@ -1015,7 +1012,7 @@ private fun DesktopRightMusicEngineInspector(
           style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
           color = MaterialTheme.colorScheme.onSurface
         )
-        IconButton(onClick = onClose, modifier = Modifier.size(30.dp)) {
+        IconButton(onClick = onClose) {
           Icon(
             imageVector = Icons.Rounded.Close,
             contentDescription = "Close inspector",

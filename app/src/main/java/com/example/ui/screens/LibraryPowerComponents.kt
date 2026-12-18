@@ -517,8 +517,7 @@ private fun CompactGroupSongRow(
         )
       }
       IconButton(
-        onClick = onFavoriteClick,
-        modifier = Modifier.size(38.dp)
+        onClick = onFavoriteClick
       ) {
         Icon(
           imageVector = if (song.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
@@ -528,8 +527,7 @@ private fun CompactGroupSongRow(
         )
       }
       IconButton(
-        onClick = onMoreClick,
-        modifier = Modifier.size(38.dp)
+        onClick = onMoreClick
       ) {
         Icon(
           imageVector = Icons.Rounded.MoreVert,
@@ -660,9 +658,7 @@ fun LibraryMultiSelectActionBar(
           }
           IconButton(
             onClick = onCancel,
-            modifier = Modifier
-              .size(34.dp)
-              .testTag("multiselect_cancel")
+            modifier = Modifier.testTag("multiselect_cancel")
           ) {
             Icon(
               imageVector = Icons.Rounded.Close,

@@ -2337,41 +2337,68 @@ fun PlayerSkinPickerBottomSheet(
         }
       }
 
-      // Clean 2-column gallery with smooth staggered entrance
-      val rows = AurixPlayerSkin.entries.chunked(2)
-      rows.forEachIndexed { rowIdx, rowSkins ->
-        val rowProgress = ((revealAnim.value * 1.35f) - rowIdx * 0.10f).coerceIn(0f, 1f)
-        Row(
-          modifier = Modifier
-            .fillMaxWidth()
-            .graphicsLayer {
-              alpha = rowProgress
-              translationY = (1f - rowProgress) * 14.dp.toPx()
-            },
-          horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-          rowSkins.forEach { skin ->
-            val selected = skin == currentSkin
-            PlayerSkinPreviewCard(
-              skin = skin,
-              selected = selected,
-              darkTheme = darkTheme,
-              onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                if (syncAppTheme && onApplyFullTheme != null) {
-                  onApplyFullTheme(skin)
-                } else {
-                  onSelectSkin(skin)
-                }
-                onDismiss()
+      // Organized 2-column gallery: Studio Collection vs Classic & Lyric Collection
+      val studioSkins = remember {
+        listOf(
+          AurixPlayerSkin.NOIR_POSTER,
+          AurixPlayerSkin.LIQUID_GLASS,
+          AurixPlayerSkin.CASSETTE,
+          AurixPlayerSkin.SWISS_EDITORIAL
+        )
+      }
+      val classicSkins = remember {
+        AurixPlayerSkin.entries.filterNot { it in studioSkins }
+      }
+      val sections = listOf(
+        "Studio Collection" to studioSkins,
+        "Classic & Lyric Collection" to classicSkins
+      )
+      var runningRowIdx = 0
+      sections.forEach { (sectionTitle, sectionSkins) ->
+        Text(
+          text = sectionTitle,
+          style = MaterialTheme.typography.labelLarge.copy(
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.2.sp
+          ),
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.padding(top = if (runningRowIdx == 0) 2.dp else 6.dp)
+        )
+        sectionSkins.chunked(2).forEach { rowSkins ->
+          val rowIdx = runningRowIdx++
+          val rowProgress = ((revealAnim.value * 1.35f) - rowIdx * 0.08f).coerceIn(0f, 1f)
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .graphicsLayer {
+                alpha = rowProgress
+                translationY = (1f - rowProgress) * 14.dp.toPx()
               },
-              modifier = Modifier
-                .weight(1f)
-                .testTag("skin_card_${skin.id}")
-            )
-          }
-          if (rowSkins.size == 1) {
-            Spacer(modifier = Modifier.weight(1f))
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+          ) {
+            rowSkins.forEach { skin ->
+              val selected = skin == currentSkin
+              PlayerSkinPreviewCard(
+                skin = skin,
+                selected = selected,
+                darkTheme = darkTheme,
+                onClick = {
+                  haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  if (syncAppTheme && onApplyFullTheme != null) {
+                    onApplyFullTheme(skin)
+                  } else {
+                    onSelectSkin(skin)
+                  }
+                  onDismiss()
+                },
+                modifier = Modifier
+                  .weight(1f)
+                  .testTag("skin_card_${skin.id}")
+              )
+            }
+            if (rowSkins.size == 1) {
+              Spacer(modifier = Modifier.weight(1f))
+            }
           }
         }
       }

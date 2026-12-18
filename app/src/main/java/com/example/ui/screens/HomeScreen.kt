@@ -162,7 +162,6 @@ fun HomeScreen(
   onFavoriteClick: (Song) -> Unit
 ) {
   var homeVideoTab by rememberSaveable { mutableStateOf(0) }
-  var showHomeSkinPicker by remember { mutableStateOf(false) }
 
   val greetingRes = remember {
     when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
@@ -249,80 +248,50 @@ fun HomeScreen(
             }
           }
 
-          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val skinPickerInteraction = remember { MutableInteractionSource() }
-            IconButton(
-              onClick = { showHomeSkinPicker = true },
-              interactionSource = skinPickerInteraction,
-              modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .size(44.dp)
-                .aurixLiquidTouch(
-                  interactionSource = skinPickerInteraction,
-                  pressedScale = 0.89f,
-                  glowShape = CircleShape
-                )
-                .aurixCrystalGlass(
-                  shape = CircleShape,
-                  darkTheme = darkTheme,
-                  tone = AurixCrystalTone.NEUTRAL
-                )
-                .testTag("home_skin_picker_header_button")
-            ) {
+          val refreshFeedInteraction = remember { MutableInteractionSource() }
+          IconButton(
+            onClick = {
+              if (!isLoadingFeatured) {
+                onRefreshDailyFeed()
+              }
+            },
+            enabled = !isLoadingFeatured,
+            interactionSource = refreshFeedInteraction,
+            modifier = Modifier
+              .minimumInteractiveComponentSize()
+              .aurixLiquidTouch(
+                interactionSource = refreshFeedInteraction,
+                enabled = !isLoadingFeatured,
+                pressedScale = 0.89f,
+                glowShape = CircleShape
+              )
+              .aurixCrystalGlass(
+                shape = CircleShape,
+                darkTheme = darkTheme,
+                tone = AurixCrystalTone.NEUTRAL
+              )
+              .testTag("home_refresh_feed_button")
+          ) {
+            if (isLoadingFeatured) {
+              OrbiView(
+                state = OrbiState.Scanning,
+                size = 30.dp,
+                runner = OrbiRunner.Refresh,
+                reducedMotion = reducedMotion
+              )
+            } else {
               Icon(
-                imageVector = Icons.Rounded.Palette,
-                contentDescription = "Pick Player Skin",
-                tint = MaterialTheme.colorScheme.primary,
+                imageVector = Icons.Rounded.Refresh,
+                contentDescription = stringResource(id = R.string.home_refresh_cd),
+                tint = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.size(20.dp)
               )
-            }
-
-            val refreshFeedInteraction = remember { MutableInteractionSource() }
-            IconButton(
-              onClick = {
-                if (!isLoadingFeatured) {
-                  onRefreshDailyFeed()
-                }
-              },
-              enabled = !isLoadingFeatured,
-              interactionSource = refreshFeedInteraction,
-              modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .size(44.dp)
-                .aurixLiquidTouch(
-                  interactionSource = refreshFeedInteraction,
-                  enabled = !isLoadingFeatured,
-                  pressedScale = 0.89f,
-                  glowShape = CircleShape
-                )
-                .aurixCrystalGlass(
-                  shape = CircleShape,
-                  darkTheme = darkTheme,
-                  tone = AurixCrystalTone.NEUTRAL
-                )
-                .testTag("home_refresh_feed_button")
-            ) {
-              if (isLoadingFeatured) {
-                OrbiView(
-                  state = OrbiState.Scanning,
-                  size = 30.dp,
-                  runner = OrbiRunner.Refresh,
-                  reducedMotion = reducedMotion
-                )
-              } else {
-                Icon(
-                  imageVector = Icons.Rounded.Refresh,
-                  contentDescription = stringResource(id = R.string.home_refresh_cd),
-                  tint = MaterialTheme.colorScheme.onSurface,
-                  modifier = Modifier.size(20.dp)
-                )
-              }
             }
           }
         }
       }
 
-      // Clean 2-Pill Home Switcher ("For You" | "Community & Mixes" — Video 00:01–00:04)
+      // Clean 2-Pill Home Switcher ("For You" | "Discover & Mixes")
       item {
         VideoHomeTabPills(
           selectedTab = homeVideoTab,
@@ -331,21 +300,20 @@ fun HomeScreen(
         )
       }
 
-      // Clean 2x2 Quick Playlist Grid (Liked Songs, My Songs, Recently Played, + Create playlist — Video 00:01–00:04)
-      item {
-        VideoHomeQuickPlaylistGrid(
-          favoritesCount = favoritesCount,
-          localSongsCount = localSongsCount,
-          recentArtworkUrl = recentlyPlayed.firstOrNull()?.artworkUrl,
-          darkTheme = darkTheme,
-          onOpenLikedSongs = { onOpenLibraryTab(1) },
-          onOpenMySongs = { onOpenLibraryTab(0) },
-          onOpenRecent = { onOpenLibraryTab(2) },
-          onCreateOrImportPlaylist = onOpenAlbum
-        )
-      }
-
       if (homeVideoTab == 0) {
+        // Clean 2x2 Quick Playlist Grid (For You only — keeps Discover & Mixes focused)
+        item {
+          VideoHomeQuickPlaylistGrid(
+            favoritesCount = favoritesCount,
+            localSongsCount = localSongsCount,
+            recentArtworkUrl = recentlyPlayed.firstOrNull()?.artworkUrl,
+            darkTheme = darkTheme,
+            onOpenLikedSongs = { onOpenLibraryTab(1) },
+            onOpenMySongs = { onOpenLibraryTab(0) },
+            onOpenRecent = { onOpenLibraryTab(2) },
+            onCreateOrImportPlaylist = onOpenAlbum
+          )
+        }
         // Optional Continue Listening strip right above Trending when a recent track exists
         val latestPlay = recentPlayEntries.firstOrNull()
         if (latestPlay != null) {
@@ -636,23 +604,6 @@ fun HomeScreen(
           }
         }
       } // end Discover tab branch
-    }
-
-    if (showHomeSkinPicker) {
-      PlayerSkinPickerBottomSheet(
-        currentSkin = AurixPlayerSkin.fromId(activePlayerSkinId),
-        darkTheme = darkTheme,
-        onSelectSkin = { chosen -> onSelectPlayerSkin(chosen.id) },
-        onApplyFullTheme = { chosen ->
-          val preset = AurixVideoThemePresets.firstOrNull { it.playerSkinId == chosen.id }
-          if (preset != null) {
-            onApplyVideoThemePreset(preset)
-          } else {
-            onSelectPlayerSkin(chosen.id)
-          }
-        },
-        onDismiss = { showHomeSkinPicker = false }
-      )
     }
   }
 }

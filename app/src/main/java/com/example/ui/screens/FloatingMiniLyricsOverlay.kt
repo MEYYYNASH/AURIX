@@ -340,9 +340,7 @@ fun FloatingMiniLyricsOverlay(
             // Play/Pause Mini Button
             IconButton(
               onClick = onTogglePlayPause,
-              modifier = Modifier
-                .size(32.dp)
-                .testTag("floating_mini_lyrics_play_pause")
+              modifier = Modifier.testTag("floating_mini_lyrics_play_pause")
             ) {
               Icon(
                 imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
@@ -355,9 +353,7 @@ fun FloatingMiniLyricsOverlay(
             // Close PiP Button
             IconButton(
               onClick = onClosePip,
-              modifier = Modifier
-                .size(30.dp)
-                .testTag("floating_mini_lyrics_close_button")
+              modifier = Modifier.testTag("floating_mini_lyrics_close_button")
             ) {
               Icon(
                 imageVector = Icons.Rounded.Close,

@@ -416,10 +416,10 @@ fun SettingsScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
           ) {
             val quickItems = listOf(
-              Triple(Icons.Rounded.DesktopWindows, if (isDesktopMode) "Exit PC" else "Desktop", "settings_toggle_desktop_mode" to onToggleDesktopMode),
-              Triple(Icons.Rounded.GraphicEq, stringResource(id = R.string.settings_quick_audio_pro), "settings_open_audio_pro" to { showEqualizerSheet = true }),
+              Triple(Icons.Rounded.Palette, "Themes", "settings_quick_themes" to { showPlayerSkinSheet = true }),
+              Triple(Icons.Rounded.AutoAwesome, stringResource(id = R.string.studio_short_label), "settings_open_studio_hub_quick" to onOpenStudioHub),
               Triple(Icons.Rounded.DownloadForOffline, stringResource(id = R.string.settings_quick_downloads), "settings_open_downloads" to onOpenDownloads),
-              Triple(Icons.Rounded.AutoAwesome, stringResource(id = R.string.settings_quick_recap), "settings_open_recap" to onOpenMonthlyRecap)
+              Triple(Icons.Rounded.Insights, stringResource(id = R.string.settings_quick_recap), "settings_open_recap" to onOpenMonthlyRecap)
             )
             quickItems.forEach { (icon, label, tagAction) ->
               val (tag, action) = tagAction
@@ -767,66 +767,82 @@ fun SettingsScreen(
                     (hex == "#007AFF" && currentAccentHex.equals("#3B77F5", ignoreCase = true))
                   )
                 Box(
+                  contentAlignment = Alignment.Center,
                   modifier = Modifier
-                    .size(34.dp)
+                    .minimumInteractiveComponentSize()
                     .clip(CircleShape)
-                    .then(
-                      if (selected) Modifier.border(2.5.dp, MaterialTheme.colorScheme.onSurface, CircleShape).padding(3.dp)
-                      else Modifier
-                    )
-                    .clip(CircleShape)
-                    .background(color)
                     .clickable {
                       onDynamicAlbumThemeChanged(false)
                       onAccentChanged(hex)
                     }
+                    .padding(6.dp)
                     .testTag("accent_dot_$hex")
-                )
+                ) {
+                  Box(
+                    modifier = Modifier
+                      .size(32.dp)
+                      .clip(CircleShape)
+                      .then(
+                        if (selected) Modifier.border(2.5.dp, MaterialTheme.colorScheme.onSurface, CircleShape).padding(3.dp)
+                        else Modifier
+                      )
+                      .clip(CircleShape)
+                      .background(color)
+                  )
+                }
               }
 
               // Custom color wheel / palette dot
               val customSelected = !dynamicAlbumTheme && !isPresetAccent
               Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
-                  .size(34.dp)
+                  .minimumInteractiveComponentSize()
                   .clip(CircleShape)
-                  .then(
-                    if (customSelected) {
-                      Modifier.border(2.5.dp, MaterialTheme.colorScheme.onSurface, CircleShape).padding(3.dp)
-                    } else {
-                      Modifier.border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
-                    }
-                  )
-                  .clip(CircleShape)
-                  .background(
-                    if (customSelected) {
-                      Brush.linearGradient(
-                        colors = listOf(activeAccentColor, lerp(activeAccentColor, Color.White, 0.30f))
-                      )
-                    } else {
-                      Brush.sweepGradient(
-                        colors = listOf(
-                          Color(0xFFEF4444),
-                          Color(0xFFF59E0B),
-                          Color(0xFF22C55E),
-                          Color(0xFF007AFF),
-                          Color(0xFF8B5CF6),
-                          Color(0xFFEC4899),
-                          Color(0xFFEF4444)
-                        )
-                      )
-                    }
-                  )
                   .clickable { showCustomAccentSheet = true }
-                  .testTag("accent_dot_custom"),
-                contentAlignment = Alignment.Center
+                  .padding(6.dp)
+                  .testTag("accent_dot_custom")
               ) {
-                Icon(
-                  imageVector = Icons.Rounded.Colorize,
-                  contentDescription = "Custom accent color",
-                  tint = Color.White,
-                  modifier = Modifier.size(16.dp)
-                )
+                Box(
+                  modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .then(
+                      if (customSelected) {
+                        Modifier.border(2.5.dp, MaterialTheme.colorScheme.onSurface, CircleShape).padding(3.dp)
+                      } else {
+                        Modifier.border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                      }
+                    )
+                    .clip(CircleShape)
+                    .background(
+                      if (customSelected) {
+                        Brush.linearGradient(
+                          colors = listOf(activeAccentColor, lerp(activeAccentColor, Color.White, 0.30f))
+                        )
+                      } else {
+                        Brush.sweepGradient(
+                          colors = listOf(
+                            Color(0xFFEF4444),
+                            Color(0xFFF59E0B),
+                            Color(0xFF22C55E),
+                            Color(0xFF007AFF),
+                            Color(0xFF8B5CF6),
+                            Color(0xFFEC4899),
+                            Color(0xFFEF4444)
+                          )
+                        )
+                      }
+                    ),
+                  contentAlignment = Alignment.Center
+                ) {
+                  Icon(
+                    imageVector = Icons.Rounded.Colorize,
+                    contentDescription = "Custom accent color",
+                    tint = Color.White,
+                    modifier = Modifier.size(15.dp)
+                  )
+                }
               }
             }
           }
@@ -1162,7 +1178,7 @@ fun SettingsScreen(
               valueRange = 0f..40f,
               modifier = Modifier
                 .fillMaxWidth()
-                .height(34.dp)
+                .defaultMinSize(minHeight = 48.dp)
                 .testTag("settings_glass_blur_slider")
             )
           }
@@ -1199,7 +1215,7 @@ fun SettingsScreen(
               valueRange = 0.05f..0.80f,
               modifier = Modifier
                 .fillMaxWidth()
-                .height(34.dp)
+                .defaultMinSize(minHeight = 48.dp)
                 .testTag("settings_glass_opacity_slider")
             )
           }
@@ -1275,44 +1291,22 @@ fun SettingsScreen(
             )
           }
 
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+          FilledTonalButton(
+            onClick = onOpenWidgetCustomizer,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier
+              .fillMaxWidth()
+              .defaultMinSize(minHeight = 48.dp)
+              .testTag("settings_open_widget_studio_button")
           ) {
-            FilledTonalButton(
-              onClick = onOpenStudioHub,
-              shape = RoundedCornerShape(16.dp),
-              modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("settings_open_studio_hub_button")
-            ) {
-              Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(17.dp))
-              Spacer(modifier = Modifier.width(6.dp))
-              Text(
-                text = stringResource(id = R.string.studio_short_label),
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-              )
-            }
-            FilledTonalButton(
-              onClick = onOpenWidgetCustomizer,
-              shape = RoundedCornerShape(16.dp),
-              modifier = Modifier
-                .weight(1f)
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("settings_open_widget_studio_button")
-            ) {
-              Icon(Icons.Rounded.Widgets, contentDescription = null, modifier = Modifier.size(17.dp))
-              Spacer(modifier = Modifier.width(6.dp))
-              Text(
-                text = stringResource(id = R.string.studio_tile_widgets_title),
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-              )
-            }
+            Icon(Icons.Rounded.Widgets, contentDescription = null, modifier = Modifier.size(17.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+              text = stringResource(id = R.string.studio_tile_widgets_title),
+              fontWeight = FontWeight.Bold,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis
+            )
           }
 
           HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
@@ -1535,7 +1529,7 @@ fun SettingsScreen(
                     MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
                   },
                   modifier = Modifier
-                    .defaultMinSize(minHeight = 36.dp)
+                    .defaultMinSize(minHeight = 48.dp)
                     .testTag("dynamic_bg_reset_button")
                 ) {
                   val resetTint = if (canResetGlow) {
@@ -1544,7 +1538,7 @@ fun SettingsScreen(
                     MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
                   }
                   Row(
-                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                   ) {
@@ -1590,7 +1584,7 @@ fun SettingsScreen(
                   valueRange = 0.00f..0.90f,
                   modifier = Modifier
                     .fillMaxWidth()
-                    .height(32.dp)
+                    .defaultMinSize(minHeight = 48.dp)
                     .testTag("dynamic_bg_dim_slider")
                 )
               }
@@ -1622,7 +1616,7 @@ fun SettingsScreen(
                   valueRange = 0.00f..1.00f,
                   modifier = Modifier
                     .fillMaxWidth()
-                    .height(32.dp)
+                    .defaultMinSize(minHeight = 48.dp)
                     .testTag("dynamic_bg_glass_slider")
                 )
               }
@@ -1654,7 +1648,7 @@ fun SettingsScreen(
                   valueRange = 0f..100f,
                   modifier = Modifier
                     .fillMaxWidth()
-                    .height(32.dp)
+                    .defaultMinSize(minHeight = 48.dp)
                     .testTag("dynamic_bg_blur_slider")
                 )
               }
@@ -2076,11 +2070,12 @@ fun SettingsScreen(
                 Box(
                   modifier = Modifier
                     .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
                     .clip(RoundedCornerShape(999.dp))
                     .background(if (selected) (if (darkTheme) Color(0xFF28334A) else Color.White) else Color.Transparent)
                     .clickable { onLanguageChanged(code) }
                     .testTag("settings_language_$code")
-                    .padding(vertical = 10.dp),
+                    .padding(vertical = 12.dp),
                   contentAlignment = Alignment.Center
                 ) {
                   Text(
