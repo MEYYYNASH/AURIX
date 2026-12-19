@@ -259,6 +259,11 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
     SharingStarted.Eagerly,
     "pop"
   )
+  val playerSkinSyncApp: StateFlow<Boolean> = prefsManager.playerSkinSyncApp.stateIn(
+    viewModelScope,
+    SharingStarted.Eagerly,
+    true
+  )
   val performanceMode: StateFlow<Boolean> = prefsManager.performanceMode.stateIn(
     viewModelScope,
     SharingStarted.Eagerly,
@@ -6420,6 +6425,12 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
   fun setPlayerSkin(skinId: String) {
     safeLaunch(notifyUser = false) {
       prefsManager.setPlayerSkin(skinId)
+    }
+  }
+
+  fun setPlayerSkinSyncApp(enabled: Boolean) {
+    safeLaunch(notifyUser = false) {
+      prefsManager.setPlayerSkinSyncApp(enabled)
     }
   }
 

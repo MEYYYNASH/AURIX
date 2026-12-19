@@ -526,6 +526,7 @@ private fun AurixMainShell(
   val floatingMiniLyricsEnabled by viewModel.floatingMiniLyricsEnabled.collectAsStateWithLifecycle()
   val autoLibraryCleanerEnabled by viewModel.autoLibraryCleanerEnabled.collectAsStateWithLifecycle()
   val playerSkinId by viewModel.playerSkin.collectAsStateWithLifecycle()
+  val playerSkinSyncApp by viewModel.playerSkinSyncApp.collectAsStateWithLifecycle()
   val activeWidgetStyle = remember(widgetStyleId) { com.example.widget.WidgetStyle.fromId(widgetStyleId) }
   val activeNowPlayingWidgetStyle = remember(nowPlayingWidgetStyleId) {
     com.example.widget.NowPlayingWidgetStyle.fromId(nowPlayingWidgetStyleId)
@@ -2013,6 +2014,8 @@ private fun AurixMainShell(
               viewModel.setAccentColor(chosen.accentHex)
               viewModel.setPlayerSkin(chosen.id)
             },
+            playerSkinSyncApp = playerSkinSyncApp,
+            onPlayerSkinSyncAppChanged = { viewModel.setPlayerSkinSyncApp(it) },
             abLoopState = abLoopState,
             onSetAbLoopA = { viewModel.setAbLoopPointA() },
             onSetAbLoopB = { viewModel.setAbLoopPointB() },
@@ -2621,6 +2624,7 @@ private fun AurixSettingsScreenDestination(
   val widgetShowLikeButton by viewModel.widgetShowLikeButton.collectAsStateWithLifecycle()
   val widgetShowLyrics by viewModel.widgetShowLyrics.collectAsStateWithLifecycle()
   val playerSkinId by viewModel.playerSkin.collectAsStateWithLifecycle()
+  val playerSkinSyncApp by viewModel.playerSkinSyncApp.collectAsStateWithLifecycle()
   val glassBlurRadiusDp by viewModel.navGlassBlur.collectAsStateWithLifecycle()
   val glassSurfaceOpacity by viewModel.glassSurfaceOpacity.collectAsStateWithLifecycle()
   val performanceMode by viewModel.performanceMode.collectAsStateWithLifecycle()
@@ -2737,6 +2741,8 @@ private fun AurixSettingsScreenDestination(
       viewModel.setAccentColor(chosen.accentHex)
       viewModel.setPlayerSkin(chosen.id)
     },
+    playerSkinSyncApp = playerSkinSyncApp,
+    onPlayerSkinSyncAppChanged = { viewModel.setPlayerSkinSyncApp(it) },
     glassBlurRadiusDp = glassBlurRadiusDp,
     glassSurfaceOpacity = glassSurfaceOpacity,
     onGlassBlurRadiusChanged = { viewModel.setNavGlassBlur(it) },

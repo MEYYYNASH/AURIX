@@ -147,6 +147,7 @@ class PreferencesManager(private val context: Context) {
 
     // Now Playing Player Skin (v2.7.0 — classic, pop, immersive, arc, noir_poster, liquid_glass, cassette, swiss_editorial)
     val PLAYER_SKIN = stringPreferencesKey("now_playing_player_skin")
+    val PLAYER_SKIN_SYNC_APP = booleanPreferencesKey("player_skin_sync_app_theme")
     val STUDIO_NOIR_ACCENT_HEX = stringPreferencesKey("studio_noir_accent_hex")
 
     // Performance Mode (reduces backdrop blur & heavy ambient animations for low/mid-tier devices)
@@ -286,6 +287,9 @@ class PreferencesManager(private val context: Context) {
   }
   val playerSkin: Flow<String> = safeDataFlow.map { prefs ->
     prefs[PLAYER_SKIN] ?: "pop"
+  }
+  val playerSkinSyncApp: Flow<Boolean> = safeDataFlow.map { prefs ->
+    prefs[PLAYER_SKIN_SYNC_APP] ?: true
   }
   val studioNoirAccentHex: Flow<String> = safeDataFlow.map { prefs ->
     prefs[STUDIO_NOIR_ACCENT_HEX] ?: "#FF3B2F"
@@ -634,6 +638,10 @@ class PreferencesManager(private val context: Context) {
 
   suspend fun setPlayerSkin(skinId: String) {
     context.dataStore.edit { prefs -> prefs[PLAYER_SKIN] = skinId }
+  }
+
+  suspend fun setPlayerSkinSyncApp(enabled: Boolean) {
+    context.dataStore.edit { prefs -> prefs[PLAYER_SKIN_SYNC_APP] = enabled }
   }
 
   suspend fun setStudioNoirAccentHex(hex: String) {

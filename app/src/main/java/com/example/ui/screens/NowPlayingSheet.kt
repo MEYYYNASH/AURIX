@@ -174,6 +174,8 @@ fun NowPlayingSheet(
   playerSkinId: String = AurixPlayerSkin.CLASSIC.id,
   onSelectPlayerSkin: (String) -> Unit = {},
   onApplyPlayerTheme: ((AurixPlayerSkin) -> Unit)? = null,
+  playerSkinSyncApp: Boolean = true,
+  onPlayerSkinSyncAppChanged: (Boolean) -> Unit = {},
   abLoopState: com.example.viewmodel.AbLoopState = com.example.viewmodel.AbLoopState(),
   onSetAbLoopA: () -> Unit = {},
   onSetAbLoopB: () -> Unit = {},
@@ -1534,7 +1536,11 @@ fun NowPlayingSheet(
         darkTheme = MaterialTheme.colorScheme.surface.luminance() < 0.5f,
         onSelectSkin = { chosen -> onSelectPlayerSkin(chosen.id) },
         onApplyFullTheme = onApplyPlayerTheme,
-        onDismiss = { showSkinPicker = false }
+        onDismiss = { showSkinPicker = false },
+        reducedMotion = reducedMotion,
+        previewSong = song,
+        initialSyncAppTheme = playerSkinSyncApp,
+        onSyncAppThemeChanged = onPlayerSkinSyncAppChanged
       )
     }
 

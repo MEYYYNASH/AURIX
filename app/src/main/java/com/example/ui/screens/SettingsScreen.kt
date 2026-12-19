@@ -204,6 +204,8 @@ fun SettingsScreen(
   playerSkinId: String = AurixPlayerSkin.CLASSIC.id,
   onSelectPlayerSkin: (String) -> Unit = {},
   onApplyPlayerTheme: ((AurixPlayerSkin) -> Unit)? = null,
+  playerSkinSyncApp: Boolean = true,
+  onPlayerSkinSyncAppChanged: (Boolean) -> Unit = {},
   glassBlurRadiusDp: Float = com.example.data.PreferencesManager.DEFAULT_GLASS_BLUR_DP,
   glassSurfaceOpacity: Float = com.example.data.PreferencesManager.DEFAULT_GLASS_SURFACE_OPACITY,
   onGlassBlurRadiusChanged: (Float) -> Unit = {},
@@ -2666,12 +2668,30 @@ fun SettingsScreen(
   }
 
   if (showPlayerSkinSheet) {
+    val settingsPreviewSong = remember(currentSongTitle, currentSongArtist, currentSongArtworkUrl) {
+      if (!currentSongTitle.isNullOrBlank()) {
+        com.example.model.Song(
+          id = "settings_preview",
+          title = currentSongTitle,
+          artist = currentSongArtist.orEmpty().ifBlank { "AURIX" },
+          artworkUrl = currentSongArtworkUrl.orEmpty(),
+          durationSeconds = 204L,
+          streamUrl = ""
+        )
+      } else {
+        null
+      }
+    }
     PlayerSkinPickerBottomSheet(
       currentSkin = AurixPlayerSkin.fromId(playerSkinId),
       darkTheme = darkTheme,
       onSelectSkin = { chosen -> onSelectPlayerSkin(chosen.id) },
       onApplyFullTheme = onApplyPlayerTheme,
-      onDismiss = { showPlayerSkinSheet = false }
+      onDismiss = { showPlayerSkinSheet = false },
+      reducedMotion = reducedMotion,
+      previewSong = settingsPreviewSong,
+      initialSyncAppTheme = playerSkinSyncApp,
+      onSyncAppThemeChanged = onPlayerSkinSyncAppChanged
     )
   }
 
