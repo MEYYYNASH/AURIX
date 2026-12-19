@@ -475,6 +475,8 @@ private fun AurixMainShell(
   val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
   val accentHex by viewModel.accentColorHex.collectAsStateWithLifecycle()
   val verifiedLyricsIds by viewModel.verifiedLyricsIds.collectAsStateWithLifecycle()
+  val isFindingLocalCovers by viewModel.isFindingLocalCovers.collectAsStateWithLifecycle()
+  val localCoverSearchProgress by viewModel.localCoverSearchProgress.collectAsStateWithLifecycle()
   val equalizerState by viewModel.equalizerState.collectAsStateWithLifecycle()
   val crossfadeSettings by viewModel.crossfadeSettings.collectAsStateWithLifecycle()
   val hiddenSongIds by viewModel.hiddenSongIds.collectAsStateWithLifecycle()
@@ -1460,6 +1462,9 @@ private fun AurixMainShell(
                 currentScreen = Screen.Search
               },
               onOpenStudioHub = { showStudioHub = true },
+              isFindingLocalCovers = isFindingLocalCovers,
+              localCoverSearchProgress = localCoverSearchProgress,
+              onFindMissingLocalCovers = { viewModel.findMissingLocalSongCovers() },
               onPlaySongWithQueue = { picked, customQueue ->
                 viewModel.playSong(picked, customQueue.ifEmpty { listOf(picked) })
               },
@@ -2359,6 +2364,9 @@ private fun AurixMainShell(
           onReset = {
             viewModel.clearTrackMetadataOverride(editTarget.id)
             editingTrackInfoSong = null
+          },
+          onFindOfficialCover = { editedTitle, editedArtist ->
+            viewModel.findOfficialCoverForTrackPreview(editedTitle, editedArtist, editTarget)
           },
           onDismiss = { editingTrackInfoSong = null }
         )

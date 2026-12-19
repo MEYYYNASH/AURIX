@@ -118,7 +118,7 @@ object LyricsMatcher {
     return cleaned.ifBlank { nonNullRaw.trim() }
   }
 
-  private fun cleanRelaxedTitleForSearch(raw: String?): String {
+  internal fun cleanRelaxedTitleForSearch(raw: String?): String {
     val base = cleanForApiQuery(raw)
     if (base.isBlank()) return ""
     var relaxed = LEADING_TRACK_NUM_REGEX.replace(base, "")
@@ -127,7 +127,7 @@ object LyricsMatcher {
     return relaxed.ifBlank { base }
   }
 
-  private fun cleanArtistNameForSearch(rawArtist: String?): String {
+  internal fun cleanArtistNameForSearch(rawArtist: String?): String {
     val raw = rawArtist?.trim().orEmpty()
     if (raw.isBlank()) return ""
     val channelCleaned = YoutubeTitleCleaner.cleanChannelAuthor(raw)
@@ -170,7 +170,7 @@ object LyricsMatcher {
     return false
   }
 
-  private fun extractDashSplitPairs(rawTitle: String): List<Pair<String, String>> {
+  internal fun extractDashSplitPairs(rawTitle: String): List<Pair<String, String>> {
     val cleanedNoise = YoutubeTitleCleaner.stripNoiseTags(
       HASHTAG_REGEX.replace(rawTitle, " ").trim(),
       enabled = true
@@ -234,7 +234,7 @@ object LyricsMatcher {
     return maxOf(base, relaxed)
   }
 
-  private fun primaryArtist(rawArtist: String): String {
+  internal fun primaryArtist(rawArtist: String): String {
     return ARTIST_SPLIT_REGEX.split(rawArtist).firstOrNull()?.trim().orEmpty().ifBlank { rawArtist.trim() }
   }
 

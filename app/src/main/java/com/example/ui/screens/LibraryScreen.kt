@@ -236,6 +236,9 @@ fun LibraryScreen(
   onRunLibraryCleaner: (LibraryScanReport) -> Unit = {},
   onOpenSpotifyOrLinkImporter: (() -> Unit)? = null,
   onOpenStudioHub: () -> Unit = {},
+  isFindingLocalCovers: Boolean = false,
+  localCoverSearchProgress: Pair<Int, Int>? = null,
+  onFindMissingLocalCovers: () -> Unit = {},
   onPlaySongWithQueue: ((Song, List<Song>) -> Unit)? = null,
   onPlayNextBatch: (List<Song>) -> Unit = {},
   onFavoriteBatch: (List<Song>) -> Unit = {},
@@ -273,6 +276,9 @@ fun LibraryScreen(
   var showBatchAlbumPicker by remember { mutableStateOf(false) }
   var showLibraryToolsMenu by remember { mutableStateOf(false) }
   val isDesktopStage = LocalAurixDesktopStageActive.current
+  val coverlessLocalCount = remember(localSongs) {
+    localSongs.count { it.artworkUrl.isBlank() || it.artworkUrl == APP_ICON_ARTWORK }
+  }
   LaunchedEffect(selectedTab) {
     if (multiSelectMode) {
       multiSelectMode = false
@@ -625,6 +631,52 @@ fun LibraryScreen(
                   showLibraryCleanerSheet = true
                 },
                 modifier = Modifier.testTag("library_cleaner_button")
+              )
+              HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 12.dp),
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
+              )
+              DropdownMenuItem(
+                text = {
+                  Text(
+                    if (coverlessLocalCount > 0) {
+                      "${stringResource(id = R.string.library_find_covers_action)} ($coverlessLocalCount)"
+                    } else {
+                      stringResource(id = R.string.library_find_covers_action)
+                    },
+                    fontWeight = FontWeight.Bold
+                  )
+                },
+                leadingIcon = {
+                  Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                      .size(32.dp)
+                      .clip(RoundedCornerShape(10.dp))
+                      .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
+                  ) {
+                    if (isFindingLocalCovers) {
+                      CircularProgressIndicator(
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                      )
+                    } else {
+                      Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(17.dp)
+                      )
+                    }
+                  }
+                },
+                enabled = !isFindingLocalCovers,
+                onClick = {
+                  showLibraryToolsMenu = false
+                  onFindMissingLocalCovers()
+                },
+                modifier = Modifier.testTag("library_find_covers_menu_item")
               )
             }
             if (selectedTab == 2 && recentlyPlayed.isNotEmpty()) {
@@ -1243,6 +1295,43 @@ fun LibraryScreen(
         reducedMotion = effectiveReducedMotion,
         modifier = Modifier.padding(bottom = 6.dp)
       )
+    }
+
+    if (!isSyncingLibrary && isFindingLocalCovers) {
+      val progressPair = localCoverSearchProgress
+      val doneCount = progressPair?.first ?: 0
+      val totalCount = (progressPair?.second ?: 1).coerceAtLeast(1)
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(bottom = 8.dp)
+          .aurixCrystalGlass(
+            shape = RoundedCornerShape(18.dp),
+            darkTheme = darkTheme,
+            tone = AurixCrystalTone.NEUTRAL,
+            cornerRadiusHint = 18.dp
+          )
+          .padding(horizontal = 14.dp, vertical = 10.dp)
+          .testTag("library_finding_covers_banner")
+      ) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+          CircularProgressIndicator(
+            strokeWidth = 2.dp,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(16.dp)
+          )
+          Text(
+            text = stringResource(id = R.string.library_find_covers_searching, doneCount, totalCount),
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+          )
+        }
+      }
     }
 
     if (isSyncingLibrary) {

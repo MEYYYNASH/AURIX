@@ -534,6 +534,15 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
 
   private val _selectedAlbumId = MutableStateFlow<String?>(null)
 
+  private val _isFindingLocalCovers = MutableStateFlow(false)
+  val isFindingLocalCovers: StateFlow<Boolean> = _isFindingLocalCovers.asStateFlow()
+
+  private val _localCoverSearchProgress = MutableStateFlow<Pair<Int, Int>?>(null)
+  val localCoverSearchProgress: StateFlow<Pair<Int, Int>?> = _localCoverSearchProgress.asStateFlow()
+
+  private val localCoverSearchSemaphore = Semaphore(3)
+  private val localCoverSearchActiveIds = ConcurrentHashMap.newKeySet<String>()
+
   private fun effectiveArtworkForSong(song: Song, covers: Map<String, AlbumCoverEntity>): Song {
     val albumName = song.album.ifBlank { "Unknown Album" }
     val artistName = song.artist.ifBlank { "Unknown Artist" }
@@ -5295,6 +5304,7 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
       var linkedToTargetCount = 0
       var firstAddedTitle: String? = null
       var firstAlbumId: String? = null
+      val coverlessImportedSongs = mutableListOf<Song>()
 
       withContext(Dispatchers.IO) {
         if (targetAlbum != null) {
@@ -5359,6 +5369,23 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
             created
           }
 
+          if (OfficialLocalCoverMatcher.needsOfficialArtwork(entity.artworkUrl)) {
+            coverlessImportedSongs.add(
+              Song(
+                id = entity.id,
+                title = entity.title,
+                artist = entity.artist.ifBlank { "Unknown Artist" },
+                artworkUrl = if (entity.artworkUrl == APP_ICON_ARTWORK) "" else entity.artworkUrl,
+                durationSeconds = entity.durationSeconds,
+                streamUrl = entity.streamUrl,
+                source = entity.source,
+                album = entity.album,
+                trackNumber = entity.trackNumber,
+                year = entity.year
+              )
+            )
+          }
+
           if (targetAlbum != null) {
             dao.insertAlbumTracks(
               listOf(
@@ -5400,6 +5427,214 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
         Toast.makeText(appContext, msg, Toast.LENGTH_SHORT).show()
       } else {
         Toast.makeText(appContext, "Song is already in My songs", Toast.LENGTH_SHORT).show()
+      }
+
+      if (coverlessImportedSongs.isNotEmpty()) {
+        enrichLocalSongsWithOfficialCovers(
+          songs = coverlessImportedSongs,
+          notifyWhenNoneFound = false
+        )
+      }
+    }
+  }
+
+  fun findMissingLocalSongCovers(notifyWhenNoneFound: Boolean = true) {
+    val localized = localizedAppContext()
+    val targets = localSongs.value.filter { OfficialLocalCoverMatcher.needsOfficialArtwork(it.artworkUrl) }
+    if (targets.isEmpty()) {
+      if (notifyWhenNoneFound) {
+        Toast.makeText(
+          localized,
+          localized.getString(R.string.library_find_covers_already_done_toast),
+          Toast.LENGTH_SHORT
+        ).show()
+      }
+      return
+    }
+    enrichLocalSongsWithOfficialCovers(
+      songs = targets,
+      notifyWhenNoneFound = notifyWhenNoneFound
+    )
+  }
+
+  suspend fun findOfficialCoverForTrackPreview(
+    title: String,
+    artist: String,
+    song: Song
+  ): OfficialCoverLookupOutcome {
+    val appContext = getApplication<Application>()
+    val probe = song.copy(
+      title = title.trim().ifBlank { song.title },
+      artist = artist.trim().ifBlank { song.artist }
+    )
+    val outcome = OfficialLocalCoverMatcher.findAndDownloadOfficialCover(
+      context = appContext,
+      song = probe,
+      forceWhenArtworkExists = true
+    )
+    if (outcome is OfficialCoverLookupOutcome.Found) {
+      val songKey = LyricsMatcher.songIdentityKey(probe)
+      runCatching {
+        val existing = dao.getLyricsCache(song.id)
+        if (existing == null || !existing.hasLyrics) {
+          dao.insertLyricsCache(
+            LyricsCacheEntity(
+              songId = song.id,
+              songKey = songKey,
+              hasLyrics = true,
+              rawLrc = outcome.lyricsResult.rawLrc,
+              plainLyrics = outcome.lyricsResult.plain,
+              matchedTitle = outcome.lyricsResult.matchedTitle,
+              matchedArtist = outcome.lyricsResult.matchedArtist,
+              isReportedBad = false
+            )
+          )
+        }
+      }
+    }
+    return outcome
+  }
+
+  private fun enrichLocalSongsWithOfficialCovers(
+    songs: List<Song>,
+    notifyWhenNoneFound: Boolean
+  ) {
+    val targets = songs
+      .distinctBy { it.id }
+      .filter { song ->
+        song.title.isNotBlank() &&
+          OfficialLocalCoverMatcher.needsOfficialArtwork(song.artworkUrl) &&
+          localCoverSearchActiveIds.add(song.id)
+      }
+    if (targets.isEmpty()) return
+
+    val appContext = localizedAppContext()
+    viewModelScope.launch {
+      _isFindingLocalCovers.value = true
+      _localCoverSearchProgress.value = 0 to targets.size
+      var completed = 0
+      var foundCount = 0
+
+      try {
+        withContext(Dispatchers.IO) {
+          coroutineScope {
+            targets.map { song ->
+              async {
+                try {
+                  localCoverSearchSemaphore.withPermit {
+                    currentCoroutineContext().ensureActive()
+                    val songKey = LyricsMatcher.songIdentityKey(song)
+                    val cachedEntity = runCatching { dao.getLyricsCache(song.id) }.getOrNull()
+                      ?: runCatching { dao.getLyricsCacheByKey(songKey) }.getOrNull()
+                    val cachedLyrics = cachedEntity
+                      ?.takeIf { it.hasLyrics && !it.isReportedBad }
+                      ?.let { entity ->
+                        val doc = entity.rawLrc?.takeIf { it.isNotBlank() }?.let { LrcParser.parse(it) }
+                        LyricsResult(
+                          synced = doc?.takeIf { it.isSynced && it.lines.isNotEmpty() }
+                            ?.lines?.map { LyricLine(it.timestampMs, it.text) },
+                          plain = entity.plainLyrics,
+                          matchedTitle = entity.matchedTitle ?: song.title,
+                          matchedArtist = entity.matchedArtist ?: song.artist,
+                          rawLrc = entity.rawLrc
+                        )
+                      }
+
+                    val outcome = OfficialLocalCoverMatcher.findAndDownloadOfficialCover(
+                      context = appContext,
+                      song = song,
+                      forceWhenArtworkExists = false,
+                      cachedLyrics = cachedLyrics
+                    )
+                    if (outcome is OfficialCoverLookupOutcome.Found) {
+                      applyOfficialCoverAndLyrics(song, outcome, songKey)
+                      synchronized(this@coroutineScope) {
+                        foundCount++
+                      }
+                    }
+                  }
+                } catch (ce: CancellationException) {
+                  throw ce
+                } catch (_: Throwable) {
+                } finally {
+                  localCoverSearchActiveIds.remove(song.id)
+                  synchronized(this@coroutineScope) {
+                    completed++
+                    _localCoverSearchProgress.value = completed to targets.size
+                  }
+                }
+              }
+            }.awaitAll()
+          }
+        }
+
+        if (foundCount > 0) {
+          Toast.makeText(
+            appContext,
+            appContext.getString(R.string.library_find_covers_found_toast, foundCount),
+            Toast.LENGTH_SHORT
+          ).show()
+        } else if (notifyWhenNoneFound) {
+          Toast.makeText(
+            appContext,
+            appContext.getString(R.string.library_find_covers_none_toast),
+            Toast.LENGTH_SHORT
+          ).show()
+        }
+      } finally {
+        targets.forEach { localCoverSearchActiveIds.remove(it.id) }
+        _isFindingLocalCovers.value = false
+        _localCoverSearchProgress.value = null
+      }
+    }
+  }
+
+  private suspend fun applyOfficialCoverAndLyrics(
+    song: Song,
+    outcome: OfficialCoverLookupOutcome.Found,
+    songKey: String = LyricsMatcher.songIdentityKey(song)
+  ) {
+    val savedCoverUri = outcome.localArtworkUri
+    dao.updateLocalSongArtwork(song.id, savedCoverUri)
+    dao.updateAlbumTrackArtwork(song.id, savedCoverUri)
+    dao.updateFavoriteArtwork(song.id, savedCoverUri)
+    dao.updateHistoryArtwork(song.id, savedCoverUri)
+    dao.updatePlayLogArtwork(song.id, savedCoverUri)
+
+    runCatching {
+      val existing = dao.getLyricsCache(song.id)
+      if (existing == null || (!existing.hasLyrics && !existing.isReportedBad)) {
+        dao.insertLyricsCache(
+          LyricsCacheEntity(
+            songId = song.id,
+            songKey = songKey,
+            hasLyrics = true,
+            rawLrc = outcome.lyricsResult.rawLrc,
+            plainLyrics = outcome.lyricsResult.plain,
+            matchedTitle = outcome.lyricsResult.matchedTitle,
+            matchedArtist = outcome.lyricsResult.matchedArtist,
+            isReportedBad = false
+          )
+        )
+      }
+    }
+
+    withContext(Dispatchers.Main.immediate) {
+      if (_rawCurrentSong.value?.id == song.id && OfficialLocalCoverMatcher.needsOfficialArtwork(_rawCurrentSong.value?.artworkUrl)) {
+        _rawCurrentSong.value = _rawCurrentSong.value?.copy(artworkUrl = savedCoverUri)
+      }
+      _queue.value = _queue.value.map { item ->
+        if (item.id == song.id && OfficialLocalCoverMatcher.needsOfficialArtwork(item.artworkUrl)) {
+          item.copy(artworkUrl = savedCoverUri)
+        } else {
+          item
+        }
+      }
+      val dlState = _youtubeDownloadState.value
+      if (dlState is YoutubeDownloadState.Saved && dlState.song.id == song.id &&
+        OfficialLocalCoverMatcher.needsOfficialArtwork(dlState.song.artworkUrl)
+      ) {
+        _youtubeDownloadState.value = YoutubeDownloadState.Saved(dlState.song.copy(artworkUrl = savedCoverUri))
       }
     }
   }

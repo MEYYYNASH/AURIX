@@ -90,21 +90,30 @@ object SongDownloader {
     songId: String,
     imageUrl: String
   ): String? = withContext(Dispatchers.IO) {
-    if (imageUrl.isBlank() || (!imageUrl.startsWith("http://") && !imageUrl.startsWith("https://"))) {
+    val trimmedUrl = imageUrl.trim()
+    if (trimmedUrl.isBlank() || (!trimmedUrl.startsWith("http://") && !trimmedUrl.startsWith("https://"))) {
       return@withContext null
     }
     runCatching {
+      val safeUrl = if (trimmedUrl.startsWith("http://")) {
+        "https://${trimmedUrl.removePrefix("http://")}"
+      } else {
+        trimmedUrl
+      }
       val coversDir = File(context.filesDir, "covers").apply { if (!exists()) mkdirs() }
       val safeHash = songId.hashCode().toUInt().toString(16)
       val outFile = File(coversDir, "thumb_${safeHash}_${System.currentTimeMillis()}.jpg")
       val request = Request.Builder()
-        .url(imageUrl)
+        .url(safeUrl)
         .header("User-Agent", "AURIX-Android")
         .build()
       client.newCall(request).execute().use { response ->
         if (!response.isSuccessful) return@use null
         val bytes = response.body?.bytes() ?: return@use null
         if (bytes.isEmpty()) return@use null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@use null
         FileOutputStream(outFile).use { fos ->
           fos.write(bytes)
           fos.flush()

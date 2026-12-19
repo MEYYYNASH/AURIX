@@ -125,16 +125,16 @@
     <string name="whats_new_title">What\&#39;s New in AURIX v%1$s</string>
     <string name="whats_new_got_it">Got it</string>
     <string name="whats_new_view_updates">Updates</string>
-    <string name="khmer_release_notes_button">Khmer Release Notes (v2.9.3-beta.1)</string>
-    <string name="khmer_release_notes_pill">ភាសាខ្មែរ · v2.9.3-beta.1</string>
+    <string name="khmer_release_notes_button">Khmer Release Notes (v2.9.4)</string>
+    <string name="khmer_release_notes_pill">ភាសាខ្មែរ · v2.9.4</string>
     <string name="khmer_release_notes_title">កំណត់ត្រាកំណែថ្មី (ភាសាខ្មែរ)</string>
-    <string name="khmer_release_notes_subtitle">ព័ត៌មានលម្អិតអំពីការអាប់ដេត AURIX v2.9.3-beta.1</string>
-    <string name="khmer_release_notes_sec1_title">ផ្ទៃជ្រើសរើស Player Themes ថ្មីស្អាត និងស្ងប់ស្ងាត់</string>
-    <string name="khmer_release_notes_sec1_body">រចនាអេក្រង់ជ្រើសរើស Player Themes ថ្មីជាមួយកម្រង Live Preview ខ្នាត 16:10 ដែលបង្ហាញផ្ទៃចាក់តន្ត្រីពិតៗ និងប៊ូតុង Play/Pause សាកល្បង។</string>
-    <string name="khmer_release_notes_sec2_title">អូសឆ្វេង-ស្តាំ និងតម្រៀបតាម All / Video / Studio / Classic</string>
-    <string name="khmer_release_notes_sec2_body">អូសឆ្វេង ឬស្តាំលើ Preview ដើម្បីប្ដូរផ្ទៃយ៉ាងរលូន ចុចកាតដើម្បីសាកល្បងមើលមុន ហើយចុច Apply នៅរបារខាងក្រោមដើម្បីអនុវត្ត។</string>
-    <string name="khmer_release_notes_sec3_title">កាតស្អាតគ្មានភាពរញ៉េរញ៉ៃ និង Sync app ជាប់លាប់</string>
-    <string name="khmer_release_notes_sec3_body">កាតតារាង ៣ ជួរមានតែរូបភាព និងឈ្មោះប៉ុណ្ណោះ ជាមួយការរក្សាទុកស្ថានភាព Sync app និងការផ្លាស់ប្តូរពណ៌ផ្ទៃខាងក្រោយស្រាលៗ។</string>
+    <string name="khmer_release_notes_subtitle">ព័ត៌មានលម្អិតអំពីការអាប់ដេត AURIX v2.9.4</string>
+    <string name="khmer_release_notes_sec1_title">ទាញយកគម្របផ្លូវការស្វ័យប្រវត្តិពេលនាំចូលបទ</string>
+    <string name="khmer_release_notes_sec1_body">ពេលនាំចូលបទចម្រៀងក្នុងម៉ាស៊ីនដែលគ្មានរូបគម្របរួច កម្មវិធីនឹងស្វែងរកតាមចំណងជើង និងផ្ទៀងផ្ទាត់ទំនុកច្រៀង រួចទាញយករូបពីបទផ្លូវការមកដាក់ដោយស្វ័យប្រវត្តិ។</string>
+    <string name="khmer_release_notes_sec2_title">ស្វែងរកគម្របបទចម្រៀងដែលគ្មានរូបក្នុងបណ្ណាល័យ</string>
+    <string name="khmer_release_notes_sec2_body">អាចចុចប៊ូតុង ស្វែងរកគម្របផ្លូវការ នៅក្នុងបញ្ជីបណ្ណាល័យ ឬ Edit Track Info ដើម្បីទាញយករូបផ្លូវការមកដាក់លើបទដែលគ្មានរូបបានភ្លាមៗ។</string>
+    <string name="khmer_release_notes_sec3_title">រក្សាទុកទំនុកច្រៀង និងរូបភាពដោយសុវត្ថិភាព</string>
+    <string name="khmer_release_notes_sec3_body">រូបគម្របផ្លូវការ និងទំនុកច្រៀងដែលបានផ្ទៀងផ្ទាត់ត្រូវបានរក្សាទុកក្នុងកម្មវិធីផ្ទាល់ ដោយមិនត្រូវការសិទ្ធិអនុញ្ញាតបន្ថែមឡើយ។</string>
     <string name="khmer_release_notes_confirm">យល់ព្រម</string>
     <string name="lang_english">English</string>
     <string name="lang_khmer">ភាសាខ្មែរ</string>
@@ -1286,6 +1286,16 @@
     <string name="search_mode_smart_all">Smart Search</string>
     <string name="search_mode_link_import">Link &amp; Batch</string>
     <string name="np_sideways_label">Landscape</string>
+    <string name="library_find_covers_action">Find Official Covers</string>
+    <string name="library_find_covers_searching">Matching official covers (%1$d/%2$d)…</string>
+    <string name="library_find_covers_found_toast">Downloaded official cover art for %1$d song(s)</string>
+    <string name="library_find_covers_none_toast">No matching official covers with verified lyrics found</string>
+    <string name="library_find_covers_already_done_toast">All local songs already have cover art</string>
+    <string name="edit_track_find_official_cover">Find Official Cover</string>
+    <string name="edit_track_find_official_cover_sub">Verify title &amp; lyrics, then download official artwork</string>
+    <string name="edit_track_find_cover_success">Official cover applied (%1$s)</string>
+    <string name="edit_track_find_cover_no_lyrics">Could not verify lyrics for this song title</string>
+    <string name="edit_track_find_cover_not_found">No official cover found for this verified song</string>
 </resources>
 
 

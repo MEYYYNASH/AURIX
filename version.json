@@ -1,14 +1,15 @@
 {
-  "versionName": "2.9.3-beta.1",
-  "versionCode": 20903,
+  "versionName": "2.9.4",
+  "versionCode": 20904,
   "releaseDate": "2026-12-19",
-  "releaseTimestampMs": 1797700702000,
-  "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.9.3-beta.1/AURIX-v2.9.3-beta.1.apk",
-  "sha256": "44a314574511297897e410dfd0ac2d5732007fc8e781060a607cb89f350aadf2",
+  "releaseTimestampMs": 1797702264283,
+  "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.9.4/AURIX-v2.9.4.apk",
+  "sha256": "",
   "mandatory": false,
   "notes": [
-    "Redesigned Player Themes Studio (v2.9.3-beta.1): Rebuilt the Player Themes picker with a persistent Sync app chip, swipeable 16:10 real-theme mini-player preview stage + Play/Pause demo (paused by default), All / Video / Studio / Classic sliding tabs, top-fading 3-column grid with clean cards, soft background tinting, and thumb-reach Apply / Applied bottom bar",
-    "TikTok MP4 Video Downloads & 4 Dedicated Video Themes (v2.9.2): Added true TikTok MP4 video downloading (saved offline + exported to Movies/AURIX) and audio-clock synchronized video playback exclusive to 4 video-enabled Now Playing themes: Cinematic Blue, Editorial Mono, plus 2 new video themes \u2014 Theater Cinema (16:9 widescreen cinema + subtitle lyrics) and Reels Stage (9:16 vertical video + floating rail)",
+    "Automatic Official Cover Art for Imported Local Songs (v2.9.4): When local audio files without embedded artwork finish importing, AURIX now verifies the track title, filename artist/title pairs, duration, and lyrics via LRCLIB, downloads high-resolution official song artwork (600x600 iTunes & Deezer XL), and caches both the cover photo and verified lyrics safely inside internal storage; also adds on-demand Find Official Covers in Library tools and Edit Track Info",
+    "Redesigned Player Themes Studio (v2.9.3-beta.1): Rebuilt the Player Themes picker around a calm, zero-clutter layout with a persistent Sync app chip, a live 16:10 real-theme mini-player preview stage supporting directional left/right swipes and an opt-in Play/Pause demo (paused by default), All / Video / Studio / Classic filter tabs with a single sliding highlight, an independently scrollable 3-column grid with top-edge fade and clean thumbnail+name cards (ring+gap preview indicator and applied check badge), soft per-theme screen background tinting, and a thumb-reach Apply / Applied bottom bar",
+    "TikTok MP4 Video Downloads & 4 Dedicated Video Themes (v2.9.2): Added true TikTok MP4 video downloading (saved offline + exported to Movies/AURIX) and audio-synced video playback restricted exclusively to 4 video-enabled Now Playing themes: Cinematic Blue, Editorial Mono, and 2 new video themes — Theater Cinema (16:9 widescreen video stage + subtitle lyrics) and Reels Stage (full-bleed 9:16 vertical TikTok video stage + floating action rail)",
     "Liquid Glass Home, Unified Smart Search, Mini-Player & 3-Tab Now Playing (v2.9.1): Redesigned Home with a Liquid Glass For You / Discover & Mixes switcher, Continue Listening hero banner, and Your Mixes shelf replacing the duplicated 2x2 Library shortcut grid; unified Search into one smart Liquid Glass bar that auto-detects keywords as well as YouTube & TikTok links with playlist analysis and download queue status; upgraded the floating Mini-Player with horizontal track-swipe cues and unified iOS 26 Liquid Glass dock spacing; and upgraded Now Playing with a 3-tab Player | Lyrics | Queue header and embedded Up Next Queue reordering, swipe-to-remove, and DJ Auto-Mix controls",
     "App-Wide Declutter, Touch-Target Fixes & Stable 4-Skin Studio Now Playing (v2.8.9): Promoted the 4-skin Studio Now Playing experience (Noir Poster, Liquid Glass, Cassette, Swiss Editorial) with 60fps Canvas/graphicsLayer isolation and skin-matched Studio Control Sheet to stable release; removed the redundant Home top-bar skin picker and duplicate Discover tab quick-playlist grid while renaming Community & Mixes to Discover & Mixes; deduplicated Settings quick-launch chips and Backup/Studio cards; grouped the 12 Player Themes into Studio Collection and Classic & Lyric Collection; replaced Library's duplicate Spotify sparkle icon; and enforced >=48dp accessible touch targets across Library, Home, Settings, Floating Mini Lyrics, and Desktop Studio",
     "Clean Studio Control Sheet & 60fps Lag Elimination (v2.8.8-beta.7): Consolidated the top-right Studio skin cycler into a clean 3-slot header ([Back] [Player|Lyrics] [Menu]) with long-press quick-cycle; replaced the plain dark cycling dropdown menu with a skin-matched Studio Control Sheet offering 1-tap Skin & Noir Accent swatches, direct Speed pills (0.75x\u20131.5x), Sleep Timer presets, and an EN / \u1781\u17d2\u1798\u17c2\u179a toggle; and eliminated UI lag by stopping root-level spectrum/position collection during Studio playback, isolating timestamps/lyrics to 1Hz leaf composables, pushing waveform/reel/marquee/VU motion strictly into graphicsLayer and Canvas draw phases, and replacing Liquid Glass's full-screen 140px RenderEffect blur pass with pre-feathered aurora gradients",
@@ -51,5 +52,5 @@
     "Proportional Widget Lyrics & Reliable Release Verification (v2.1.6): Calibrated Home Screen Lyrics widget text sizes and launcher column widths for balanced 1:1 proportions across Small, Wide, and Large widgets (plus live preview); fixed OTA release APK SHA-256 verification against GitHub Release checksum assets",
     "Bundled Full-Unicode Khmer Fonts & Redesigned Glass Widgets (v2.1.5): Real full-Unicode Khmer & Latin .ttf fonts (Dangrek, Kantumruy Pro, Koulen, Noto Sans Khmer, Outfit, Inter) across app & widgets, fixed Khmer line-height clipping, and redesigned AURIX cosmic glass widgets"
   ],
-  "releasePageUrl": "https://github.com/MEYYYNASH/AURIX/releases/tag/v2.9.3-beta.1"
+  "releasePageUrl": "https://github.com/MEYYYNASH/AURIX/releases/tag/v2.9.4"
 }

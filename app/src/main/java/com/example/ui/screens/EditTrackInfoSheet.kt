@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.PhotoLibrary
@@ -37,8 +38,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.OfficialCoverLookupOutcome
 import com.example.data.TrackMetadataOverride
 import com.example.data.TrackMetadataOverrideStore
+import com.example.lyrics.LyricsMatcher
 import com.example.model.Song
 import kotlinx.coroutines.launch
 
@@ -53,6 +56,7 @@ fun EditTrackInfoSheet(
   existingOverride: TrackMetadataOverride?,
   onSave: (TrackMetadataOverride) -> Unit,
   onReset: () -> Unit,
+  onFindOfficialCover: (suspend (title: String, artist: String) -> OfficialCoverLookupOutcome)? = null,
   onDismiss: () -> Unit
 ) {
   val context = LocalContext.current
@@ -79,6 +83,7 @@ fun EditTrackInfoSheet(
     mutableStateOf(existingOverride?.artworkPath ?: song.artworkUrl)
   }
   var isImportingCover by remember { mutableStateOf(false) }
+  var isFindingOfficialCover by remember { mutableStateOf(false) }
 
   // Zero-permission Android Photo Picker
   val photoPickerLauncher = rememberLauncherForActivityResult(
@@ -267,6 +272,94 @@ fun EditTrackInfoSheet(
             tint = accent,
             modifier = Modifier.size(22.dp)
           )
+        }
+
+        if (onFindOfficialCover != null) {
+          Surface(
+            onClick = {
+              if (!isFindingOfficialCover) {
+                isFindingOfficialCover = true
+                scope.launch {
+                  val outcome = onFindOfficialCover(title, artist)
+                  isFindingOfficialCover = false
+                  when (outcome) {
+                    is OfficialCoverLookupOutcome.Found -> {
+                      artworkPath = outcome.localArtworkUri
+                      if (artist.isBlank() || LyricsMatcher.isGenericArtistName(artist)) {
+                        artist = outcome.officialArtist
+                      }
+                      if (album.isBlank() && outcome.officialAlbum.isNotBlank()) {
+                        album = outcome.officialAlbum
+                      }
+                      Toast.makeText(
+                        context,
+                        context.getString(R.string.edit_track_find_cover_success, outcome.officialArtist),
+                        Toast.LENGTH_SHORT
+                      ).show()
+                    }
+                    OfficialCoverLookupOutcome.NoLyricsVerified -> {
+                      Toast.makeText(
+                        context,
+                        context.getString(R.string.edit_track_find_cover_no_lyrics),
+                        Toast.LENGTH_SHORT
+                      ).show()
+                    }
+                    OfficialCoverLookupOutcome.NoOfficialArtworkFound,
+                    OfficialCoverLookupOutcome.AlreadyHasArtwork -> {
+                      Toast.makeText(
+                        context,
+                        context.getString(R.string.edit_track_find_cover_not_found),
+                        Toast.LENGTH_SHORT
+                      ).show()
+                    }
+                  }
+                }
+              }
+            },
+            enabled = !isFindingOfficialCover && !isImportingCover,
+            shape = RoundedCornerShape(16.dp),
+            color = accent.copy(alpha = if (isDark) 0.16f else 0.10f),
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.36f)),
+            modifier = Modifier
+              .fillMaxWidth()
+              .defaultMinSize(minHeight = 48.dp)
+              .testTag("edit_track_find_official_cover_button")
+          ) {
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+              if (isFindingOfficialCover) {
+                CircularProgressIndicator(
+                  strokeWidth = 2.dp,
+                  color = accent,
+                  modifier = Modifier.size(20.dp)
+                )
+              } else {
+                Icon(
+                  imageVector = Icons.Rounded.AutoAwesome,
+                  contentDescription = null,
+                  tint = accent,
+                  modifier = Modifier.size(20.dp)
+                )
+              }
+              Column(modifier = Modifier.weight(1f)) {
+                Text(
+                  text = stringResource(id = R.string.edit_track_find_official_cover),
+                  style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                  color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                  text = stringResource(id = R.string.edit_track_find_official_cover_sub),
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+              }
+            }
+          }
         }
 
         // Metadata Text Fields
