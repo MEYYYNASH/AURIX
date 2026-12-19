@@ -106,7 +106,8 @@ enum class AurixPlayerSkin(
   val supportsDynamicBg: Boolean,
   val supportsAmbientGlow: Boolean,
   val glowSupportBadge: String,
-  val glowSupportDetail: String
+  val glowSupportDetail: String,
+  val supportsVideo: Boolean = false
 ) {
   NOIR_POSTER(
     id = "noir_poster",
@@ -219,14 +220,15 @@ enum class AurixPlayerSkin(
   EDITORIAL(
     id = "editorial",
     title = "Editorial Mono",
-    subtitle = "Swiss gallery frame, sharp type & edge aura",
+    subtitle = "Swiss gallery frame, MP4 video & edge aura",
     badge = "MINIMAL",
     themeMode = "amoled",
     accentHex = "#E5E7EB",
     supportsDynamicBg = false,
     supportsAmbientGlow = true,
-    glowSupportBadge = "Edge Aura · Widget Glow",
-    glowSupportDetail = "Matte obsidian typography with subtle top-edge album aura + full widget ambient glow"
+    glowSupportBadge = "Video Frame · Mono",
+    glowSupportDetail = "Matte obsidian typography with gallery MP4 video frame, top-edge aura & widget glow",
+    supportsVideo = true
   ),
   RADIAL(
     id = "radial",
@@ -243,14 +245,41 @@ enum class AurixPlayerSkin(
   CINEMATIC_BLUE(
     id = "cinematic_blue",
     title = "Cinematic Blue",
-    subtitle = "Periwinkle curve, radial ruler ticks & video lyrics",
+    subtitle = "Periwinkle curve, radial ruler ticks & MP4 video",
     badge = "K-LYRIC",
     themeMode = "dark",
     accentHex = "#7B95D6",
     supportsDynamicBg = true,
     supportsAmbientGlow = true,
-    glowSupportBadge = "Video BG · Periwinkle",
-    glowSupportDetail = "Cool steel-blue grade, curved concentric tick dial, oversized karaoke swell & custom video backdrop"
+    glowSupportBadge = "MP4 Video · Periwinkle",
+    glowSupportDetail = "Cool steel-blue grade, curved concentric tick dial, karaoke swell & synced TikTok/local MP4 video",
+    supportsVideo = true
+  ),
+  THEATER_CINEMA(
+    id = "theater_cinema",
+    title = "Theater Cinema",
+    subtitle = "16:9 widescreen video stage & subtitle lyrics",
+    badge = "CINEMA",
+    themeMode = "amoled",
+    accentHex = "#60A5FA",
+    supportsDynamicBg = true,
+    supportsAmbientGlow = true,
+    glowSupportBadge = "16:9 MP4 · Subtitles",
+    glowSupportDetail = "Widescreen cinema frame with synced TikTok/local MP4 video, fit/fill toggle & subtitle lyrics",
+    supportsVideo = true
+  ),
+  REELS_VERTICAL(
+    id = "reels_vertical",
+    title = "Reels Stage",
+    subtitle = "9:16 edge-to-edge vertical video & floating rail",
+    badge = "REELS",
+    themeMode = "dark",
+    accentHex = "#FF4D6D",
+    supportsDynamicBg = true,
+    supportsAmbientGlow = true,
+    glowSupportBadge = "9:16 MP4 · Vertical",
+    glowSupportDetail = "Full-bleed vertical TikTok MP4 video stage with floating action rail & translucent lyrics",
+    supportsVideo = true
   );
 
   companion object {
@@ -2337,7 +2366,15 @@ fun PlayerSkinPickerBottomSheet(
         }
       }
 
-      // Organized 2-column gallery: Studio Collection vs Classic & Lyric Collection
+      // Organized 2-column gallery: Video-Capable MP4 Themes vs Studio Collection vs Classic & Lyric Collection
+      val videoSkins = remember {
+        listOf(
+          AurixPlayerSkin.CINEMATIC_BLUE,
+          AurixPlayerSkin.EDITORIAL,
+          AurixPlayerSkin.THEATER_CINEMA,
+          AurixPlayerSkin.REELS_VERTICAL
+        )
+      }
       val studioSkins = remember {
         listOf(
           AurixPlayerSkin.NOIR_POSTER,
@@ -2347,9 +2384,10 @@ fun PlayerSkinPickerBottomSheet(
         )
       }
       val classicSkins = remember {
-        AurixPlayerSkin.entries.filterNot { it in studioSkins }
+        AurixPlayerSkin.entries.filterNot { it in studioSkins || it in videoSkins }
       }
       val sections = listOf(
+        "Video-Capable Themes (MP4)" to videoSkins,
         "Studio Collection" to studioSkins,
         "Classic & Lyric Collection" to classicSkins
       )
@@ -2497,6 +2535,8 @@ private fun PlayerSkinPreviewCard(
               AurixPlayerSkin.EDITORIAL -> Brush.verticalGradient(listOf(Color(0xFF22252E), Color(0xFF0A0B0E)))
               AurixPlayerSkin.RADIAL -> Brush.verticalGradient(listOf(Color(0xFF0D1420), Color(0xFF020305)))
               AurixPlayerSkin.CINEMATIC_BLUE -> Brush.verticalGradient(listOf(Color(0xFF6483C9), Color(0xFF0B1630)))
+              AurixPlayerSkin.THEATER_CINEMA -> Brush.verticalGradient(listOf(Color(0xFF0E1729), Color(0xFF04060B)))
+              AurixPlayerSkin.REELS_VERTICAL -> Brush.linearGradient(listOf(Color(0xFF5B1B3B), Color(0xFF1A0F2E), Color(0xFF08080D)))
             }
           )
           .padding(horizontal = 12.dp, vertical = 10.dp)
@@ -2935,28 +2975,111 @@ private fun PlayerSkinPreviewCard(
               }
             }
           }
+          AurixPlayerSkin.THEATER_CINEMA -> {
+            Column(
+              modifier = Modifier.fillMaxSize(),
+              verticalArrangement = Arrangement.SpaceBetween,
+              horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+              Box(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .height(34.dp)
+                  .clip(RoundedCornerShape(6.dp))
+                  .background(Brush.linearGradient(listOf(Color(0xFF1D4ED8), Color(0xFF0F172A))))
+                  .border(0.8.dp, Color(0xFF60A5FA).copy(alpha = 0.60f), RoundedCornerShape(6.dp)),
+                contentAlignment = Alignment.Center
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.PlayArrow,
+                  contentDescription = null,
+                  tint = Color.White,
+                  modifier = Modifier.size(16.dp)
+                )
+              }
+              Box(
+                modifier = Modifier
+                  .fillMaxWidth(0.76f)
+                  .height(8.dp)
+                  .clip(CircleShape)
+                  .background(Color.White.copy(alpha = 0.16f))
+              )
+              Box(
+                modifier = Modifier
+                  .size(15.dp)
+                  .clip(CircleShape)
+                  .background(Color.White)
+              )
+            }
+          }
+          AurixPlayerSkin.REELS_VERTICAL -> {
+            Box(modifier = Modifier.fillMaxSize()) {
+              Box(
+                modifier = Modifier
+                  .width(34.dp)
+                  .fillMaxHeight()
+                  .align(Alignment.Center)
+                  .clip(RoundedCornerShape(7.dp))
+                  .background(Brush.verticalGradient(listOf(Color(0xFFFF4D6D), Color(0xFF6D28D9))))
+                  .border(0.8.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(7.dp))
+              )
+              Column(
+                modifier = Modifier
+                  .align(Alignment.BottomEnd)
+                  .padding(end = 2.dp, bottom = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+              ) {
+                Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFFFF4D6D)))
+                Box(Modifier.size(6.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.78f)))
+                Box(Modifier.size(6.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.56f)))
+              }
+            }
+          }
         }
 
-        // Subtle style tag at top-left
-        Box(
-          modifier = Modifier
-            .align(Alignment.TopStart)
-            .clip(CircleShape)
-            .background(
-              if (skin == AurixPlayerSkin.POP) PopInk.copy(alpha = 0.85f)
-              else Color.Black.copy(alpha = 0.36f)
-            )
-            .padding(horizontal = 6.dp, vertical = 2.dp)
+        // Subtle style tag + MP4 indicator at top-left
+        Row(
+          modifier = Modifier.align(Alignment.TopStart),
+          horizontalArrangement = Arrangement.spacedBy(4.dp),
+          verticalAlignment = Alignment.CenterVertically
         ) {
-          Text(
-            text = skin.badge,
-            style = MaterialTheme.typography.labelSmall.copy(
-              fontSize = 8.sp,
-              fontWeight = FontWeight.Bold,
-              letterSpacing = 0.4.sp
-            ),
-            color = if (skin == AurixPlayerSkin.POP) PopLime else Color.White.copy(alpha = 0.92f)
-          )
+          Box(
+            modifier = Modifier
+              .clip(CircleShape)
+              .background(
+                if (skin == AurixPlayerSkin.POP) PopInk.copy(alpha = 0.85f)
+                else Color.Black.copy(alpha = 0.36f)
+              )
+              .padding(horizontal = 6.dp, vertical = 2.dp)
+          ) {
+            Text(
+              text = skin.badge,
+              style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 8.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.4.sp
+              ),
+              color = if (skin == AurixPlayerSkin.POP) PopLime else Color.White.copy(alpha = 0.92f)
+            )
+          }
+          if (skin.supportsVideo) {
+            Box(
+              modifier = Modifier
+                .clip(CircleShape)
+                .background(Color(0xFF0EA5E9).copy(alpha = 0.85f))
+                .padding(horizontal = 5.dp, vertical = 2.dp)
+            ) {
+              Text(
+                text = "VIDEO",
+                style = MaterialTheme.typography.labelSmall.copy(
+                  fontSize = 7.5.sp,
+                  fontWeight = FontWeight.ExtraBold,
+                  letterSpacing = 0.4.sp
+                ),
+                color = Color.White
+              )
+            }
+          }
         }
 
         // Smooth animated checkmark badge on active selection

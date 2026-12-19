@@ -1,6 +1,11 @@
 package com.example.ui.screens
 
+import android.content.Context
+import android.net.Uri
 import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -373,7 +378,9 @@ fun EditorialMinimalPlayerStage(
   song: Song,
   isPlaying: Boolean,
   currentPositionMs: Long,
+  positionProvider: () -> Long = { currentPositionMs },
   durationMs: Long,
+  playbackSpeed: Float = 1f,
   lyricsResult: LyricsResult?,
   lyricOffsetMs: Long,
   showLyrics: Boolean,
@@ -404,6 +411,35 @@ fun EditorialMinimalPlayerStage(
   onToggleKhmerTranslation: () -> Unit = {},
   onRetryKhmerTranslation: () -> Unit = {}
 ) {
+  val context = LocalContext.current
+  val prefs = remember(context) {
+    context.getSharedPreferences("aurix_editorial_video_prefs", Context.MODE_PRIVATE)
+  }
+  var pickedVideoUri by remember {
+    val saved = prefs.getString("editorial_video_uri", null)?.takeIf { it.isNotBlank() }
+    mutableStateOf(saved?.let { Uri.parse(it) })
+  }
+  var cropToFill by remember { mutableStateOf(true) }
+
+  val videoPicker = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.PickVisualMedia()
+  ) { uri ->
+    if (uri != null) {
+      runCatching {
+        context.contentResolver.takePersistableUriPermission(
+          uri,
+          android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+        )
+      }
+      pickedVideoUri = uri
+      prefs.edit().putString("editorial_video_uri", uri.toString()).apply()
+    }
+  }
+
+  val (effectiveVideoUri, isTrackVideo) = remember(song.id, song.streamUrl, song.source, pickedVideoUri) {
+    resolveSongVideoUri(song, pickedVideoUri)
+  }
+
   val canvasBlack = Color(0xFF090A0D)
   val crispWhite = Color(0xFFF6F7F9)
   val mutedSlate = Color(0xFF9BA1AE)
@@ -473,7 +509,7 @@ fun EditorialMinimalPlayerStage(
       } else {
         Spacer(Modifier.weight(0.45f))
 
-        // Gallery Hairline-Framed Artwork
+        // Gallery Hairline-Framed Artwork or Synced MP4 Video Stage
         Box(
           modifier = Modifier
             .fillMaxWidth()
@@ -482,12 +518,74 @@ fun EditorialMinimalPlayerStage(
             .border(1.dp, hairline, RoundedCornerShape(6.dp))
             .background(Color(0xFF12141A))
         ) {
-          SongArtwork(
-            song = song,
-            modifier = Modifier.fillMaxSize(),
-            cornerRadius = 6.dp,
-            iconSize = 64.dp
-          )
+          if (effectiveVideoUri != null) {
+            AurixSyncedVideoPlayerSurface(
+              videoUri = effectiveVideoUri,
+              isTrackVideo = isTrackVideo,
+              isPlaying = isPlaying,
+              currentPositionMs = currentPositionMs,
+              positionProvider = positionProvider,
+              playbackSpeed = playbackSpeed,
+              cropToFill = cropToFill,
+              modifier = Modifier.fillMaxSize()
+            )
+          } else {
+            SongArtwork(
+              song = song,
+              modifier = Modifier.fillMaxSize(),
+              cornerRadius = 6.dp,
+              iconSize = 64.dp
+            )
+          }
+
+          Row(
+            modifier = Modifier
+              .align(Alignment.TopEnd)
+              .padding(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+          ) {
+            if (effectiveVideoUri != null) {
+              IconButton(
+                onClick = { cropToFill = !cropToFill },
+                modifier = Modifier
+                  .minimumInteractiveComponentSize()
+                  .size(40.dp)
+                  .clip(RoundedCornerShape(8.dp))
+                  .background(Color.Black.copy(alpha = 0.56f))
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.AspectRatio,
+                  contentDescription = if (cropToFill) "Fit Frame" else "Fill Frame",
+                  tint = crispWhite,
+                  modifier = Modifier.size(18.dp)
+                )
+              }
+            }
+            if (!isTrackVideo) {
+              IconButton(
+                onClick = {
+                  if (pickedVideoUri != null) {
+                    pickedVideoUri = null
+                    prefs.edit().remove("editorial_video_uri").apply()
+                  } else {
+                    videoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+                  }
+                },
+                modifier = Modifier
+                  .minimumInteractiveComponentSize()
+                  .size(40.dp)
+                  .clip(RoundedCornerShape(8.dp))
+                  .background(Color.Black.copy(alpha = 0.56f))
+              ) {
+                Icon(
+                  imageVector = if (pickedVideoUri != null) Icons.Rounded.Close else Icons.Rounded.VideoLibrary,
+                  contentDescription = if (pickedVideoUri != null) "Clear Video" else "Pick Video",
+                  tint = crispWhite,
+                  modifier = Modifier.size(18.dp)
+                )
+              }
+            }
+          }
         }
 
         Spacer(Modifier.height(14.dp))
@@ -499,7 +597,12 @@ fun EditorialMinimalPlayerStage(
           verticalAlignment = Alignment.CenterVertically
         ) {
           Text(
-            text = if (dynamicBg) "EDITION · EDGE AURA" else "EDITION · MONO",
+            text = when {
+              isTrackVideo -> "EDITION · MP4 VIDEO"
+              pickedVideoUri != null -> "EDITION · CUSTOM VIDEO"
+              dynamicBg -> "EDITION · EDGE AURA"
+              else -> "EDITION · MONO"
+            },
             style = MaterialTheme.typography.labelSmall.copy(
               fontWeight = FontWeight.SemiBold,
               letterSpacing = 1.6.sp,

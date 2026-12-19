@@ -621,11 +621,34 @@ internal fun FormatOptionRow(
     }
 
     Column(modifier = Modifier.weight(1f)) {
-      Text(
-        text = option.qualityLabel,
-        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-        color = MaterialTheme.colorScheme.onSurface
-      )
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+      ) {
+        Text(
+          text = option.qualityLabel,
+          style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+          color = MaterialTheme.colorScheme.onSurface
+        )
+        if (option.mimeType.startsWith("video/", ignoreCase = true)) {
+          Surface(
+            shape = CircleShape,
+            color = Color(0xFF38BDF8).copy(alpha = 0.20f),
+            border = BorderStroke(0.6.dp, Color(0xFF38BDF8).copy(alpha = 0.50f))
+          ) {
+            Text(
+              text = "VIDEO",
+              style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 9.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 0.4.sp
+              ),
+              color = Color(0xFF38BDF8),
+              modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+            )
+          }
+        }
+      }
       Text(
         text = option.detailLabel,
         style = MaterialTheme.typography.bodySmall,

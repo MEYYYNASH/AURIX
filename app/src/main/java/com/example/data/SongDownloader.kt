@@ -452,27 +452,49 @@ object SongDownloader {
 
       val actualDurationSec = measureDurationSeconds(appFile, format.durationSeconds)
 
-      // Also export a copy to shared Music/AURIX for user convenience when format is MediaStore-friendly
+      // Export a shared copy to Movies/AURIX (for video/mp4) or Music/AURIX (for audio formats)
+      val isVideoMp4 = ext.equals("mp4", ignoreCase = true) && format.mimeType.startsWith("video/", ignoreCase = true)
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && (ext == "m4a" || ext == "mp3" || ext == "mp4")) {
         runCatching {
           val resolver = context.contentResolver
-          val values = ContentValues().apply {
-            put(MediaStore.Audio.Media.DISPLAY_NAME, "$safeName.$ext")
-            put(MediaStore.Audio.Media.MIME_TYPE, format.mimeType)
-            put(MediaStore.Audio.Media.TITLE, title)
-            put(MediaStore.Audio.Media.ARTIST, artist)
-            put(MediaStore.Audio.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MUSIC}/AURIX")
-            put(MediaStore.Audio.Media.IS_PENDING, 1)
-          }
-          val mediaUri = resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
-          if (mediaUri != null) {
-            resolver.openOutputStream(mediaUri)?.use { out ->
-              appFile.inputStream().use { inp -> inp.copyTo(out) }
-              out.flush()
+          if (isVideoMp4) {
+            val values = ContentValues().apply {
+              put(MediaStore.Video.Media.DISPLAY_NAME, "$safeName.mp4")
+              put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+              put(MediaStore.Video.Media.TITLE, title)
+              put(MediaStore.Video.Media.ARTIST, artist)
+              put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/AURIX")
+              put(MediaStore.Video.Media.IS_PENDING, 1)
             }
-            values.clear()
-            values.put(MediaStore.Audio.Media.IS_PENDING, 0)
-            resolver.update(mediaUri, values, null, null)
+            val mediaUri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+            if (mediaUri != null) {
+              resolver.openOutputStream(mediaUri)?.use { out ->
+                appFile.inputStream().use { inp -> inp.copyTo(out) }
+                out.flush()
+              }
+              values.clear()
+              values.put(MediaStore.Video.Media.IS_PENDING, 0)
+              resolver.update(mediaUri, values, null, null)
+            }
+          } else {
+            val values = ContentValues().apply {
+              put(MediaStore.Audio.Media.DISPLAY_NAME, "$safeName.$ext")
+              put(MediaStore.Audio.Media.MIME_TYPE, format.mimeType)
+              put(MediaStore.Audio.Media.TITLE, title)
+              put(MediaStore.Audio.Media.ARTIST, artist)
+              put(MediaStore.Audio.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MUSIC}/AURIX")
+              put(MediaStore.Audio.Media.IS_PENDING, 1)
+            }
+            val mediaUri = resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
+            if (mediaUri != null) {
+              resolver.openOutputStream(mediaUri)?.use { out ->
+                appFile.inputStream().use { inp -> inp.copyTo(out) }
+                out.flush()
+              }
+              values.clear()
+              values.put(MediaStore.Audio.Media.IS_PENDING, 0)
+              resolver.update(mediaUri, values, null, null)
+            }
           }
         }
       }
@@ -490,14 +512,32 @@ object SongDownloader {
     song: Song,
     onProgress: (Float) -> Unit
   ): Result<SavedAudioResult> {
-    val isM4a = song.streamUrl.contains(".m4a", ignoreCase = true)
+    val isVideoMp4 = song.streamUrl.contains(".mp4", ignoreCase = true) ||
+      StreamHeaderRegistry.isVideoUrl(song.streamUrl)
+    val isM4a = !isVideoMp4 && song.streamUrl.contains(".m4a", ignoreCase = true)
     val format = AudioFormatOption(
       id = "direct_${song.id}",
-      formatLabel = if (isM4a) "M4A" else "MP3",
-      qualityLabel = if (isM4a) "256 kbps AAC" else "128 kbps MP3",
+      formatLabel = when {
+        isVideoMp4 -> "MP4"
+        isM4a -> "M4A"
+        else -> "MP3"
+      },
+      qualityLabel = when {
+        isVideoMp4 -> "TikTok MP4 Video"
+        isM4a -> "256 kbps AAC"
+        else -> "128 kbps MP3"
+      },
       detailLabel = song.source,
-      extension = if (isM4a) "m4a" else "mp3",
-      mimeType = if (isM4a) "audio/mp4" else "audio/mpeg",
+      extension = when {
+        isVideoMp4 -> "mp4"
+        isM4a -> "m4a"
+        else -> "mp3"
+      },
+      mimeType = when {
+        isVideoMp4 -> "video/mp4"
+        isM4a -> "audio/mp4"
+        else -> "audio/mpeg"
+      },
       streamUrl = song.streamUrl,
       durationSeconds = song.durationSeconds
     )

@@ -1065,16 +1065,20 @@ object UniversalMusicLinkImporter {
       val mp4Url = primaryMp4.first
       val mp4Ref = primaryMp4.second.first
       val mp4Size = primaryMp4.second.second
-      verifiedMp4Urls.forEach { (u, meta) -> StreamHeaderRegistry.register(u, DESKTOP_UA, meta.first) }
+      verifiedMp4Urls.forEach { (u, meta) ->
+        StreamHeaderRegistry.register(u, DESKTOP_UA, meta.first)
+        StreamHeaderRegistry.markVideoUrl(u)
+      }
+      val hasHdMp4 = !normalizeTikWmUrl(tikwmData?.optString("hdplay")?.trim().orEmpty()).isBlank()
 
       formats.add(
         AudioFormatOption(
           id = "tt_mp4_$tikId",
           formatLabel = "MP4",
-          qualityLabel = if (verifiedMp3Urls.isEmpty()) "TikTok Audio Track" else "HD Source Audio",
-          detailLabel = "TikTok Audio • AAC/MP4",
+          qualityLabel = if (hasHdMp4) "HD TikTok Video" else "TikTok MP4 Video",
+          detailLabel = "MP4 Video • Plays on 4 Video Themes",
           extension = "mp4",
-          mimeType = "audio/mp4",
+          mimeType = "video/mp4",
           streamUrl = mp4Url,
           durationSeconds = durationSec,
           contentLengthBytes = mp4Size,
@@ -1085,6 +1089,7 @@ object UniversalMusicLinkImporter {
         )
       )
       StreamHeaderRegistry.register(mp4Url, DESKTOP_UA, mp4Ref)
+      StreamHeaderRegistry.markVideoUrl(mp4Url)
     }
 
     // If direct TikTok streams failed, try matching the identified song cleanly on YouTube

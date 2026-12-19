@@ -47,6 +47,7 @@ import java.util.concurrent.TimeUnit
 object StreamHeaderRegistry {
   private val userAgents = ConcurrentHashMap<String, String>()
   private val referers = ConcurrentHashMap<String, String>()
+  private val videoUrls = ConcurrentHashMap.newKeySet<String>()
 
   fun register(streamUrl: String, userAgent: String?, referer: String? = null) {
     if (streamUrl.isBlank()) return
@@ -62,6 +63,19 @@ object StreamHeaderRegistry {
       }
       referers[streamUrl] = referer
     }
+  }
+
+  fun markVideoUrl(streamUrl: String) {
+    if (streamUrl.isBlank()) return
+    if (videoUrls.size > 200) {
+      videoUrls.clear()
+    }
+    videoUrls.add(streamUrl)
+  }
+
+  fun isVideoUrl(streamUrl: String): Boolean {
+    if (streamUrl.isBlank()) return false
+    return videoUrls.contains(streamUrl)
   }
 
   fun resolveUserAgent(streamUrl: String): String? {

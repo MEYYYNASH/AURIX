@@ -687,6 +687,9 @@ fun CinematicBluePlayerStage(
 
     val effectivePhotoOverride = customPhotoUri?.toString()
     val effectiveArtModel = effectivePhotoOverride ?: song.artworkUrl
+    val (effectiveVideoUri, isTrackVideo) = remember(song.id, song.streamUrl, song.source, customVideoUri) {
+      resolveSongVideoUri(song, customVideoUri)
+    }
 
     // 1. BACKGROUND LAYER (marked as Haze source so pill buttons & menu blur the live scene)
     Box(
@@ -707,8 +710,12 @@ fun CinematicBluePlayerStage(
         CinematicBlueMediaStage(
           artworkUrl = effectiveArtModel,
           songSource = if (effectivePhotoOverride != null) "" else song.source,
-          videoUri = customVideoUri,
+          videoUri = effectiveVideoUri,
+          isTrackVideo = isTrackVideo,
           isPlaying = isPlaying,
+          currentPositionMs = currentPositionMs,
+          positionProvider = positionProvider,
+          playbackSpeed = playbackSpeed,
           colorFilter = blurredLowerColorFilter,
           blurred = true,
           isPrimaryVideoSurface = false,
@@ -763,7 +770,7 @@ fun CinematicBluePlayerStage(
           .testTag("np_cinematic_cover_stage")
       ) {
         val topCoverBoxHeight = stageMaxHeight * 0.585f
-        val showPosterFocus = posterFocusEnabled && customVideoUri == null
+        val showPosterFocus = posterFocusEnabled && effectiveVideoUri == null
 
         AnimatedContent(
           targetState = "${song.id}_${effectivePhotoOverride.orEmpty()}_${showPosterFocus}",
@@ -859,8 +866,12 @@ fun CinematicBluePlayerStage(
             CinematicBlueMediaStage(
               artworkUrl = effectiveArtModel,
               songSource = if (effectivePhotoOverride != null) "" else song.source,
-              videoUri = customVideoUri,
+              videoUri = effectiveVideoUri,
+              isTrackVideo = isTrackVideo,
               isPlaying = isPlaying,
+              currentPositionMs = currentPositionMs,
+              positionProvider = positionProvider,
+              playbackSpeed = playbackSpeed,
               colorFilter = coolBlueColorFilter,
               blurred = false,
               isPrimaryVideoSurface = true,
@@ -870,23 +881,25 @@ fun CinematicBluePlayerStage(
               modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                  val activeScale = if (isPlaying && !reducedMotion) {
+                  val activeScale = if (isPlaying && !reducedMotion && effectiveVideoUri == null) {
                     kenBurnsScale * playStateCoverScale * (if (cinemaFxEnabled) 1.025f else 1f)
-                  } else {
+                  } else if (effectiveVideoUri == null) {
                     playStateCoverScale * (if (cinemaFxEnabled && !reducedMotion) 1.02f else 1f)
+                  } else {
+                    1f
                   }
                   scaleX = activeScale
                   scaleY = activeScale
-                  translationX = if (cinemaFxEnabled && !reducedMotion) parallaxX * 10.dp.toPx() else 0f
-                  translationY = (if (isPlaying && !reducedMotion) kenBurnsDriftY.dp.toPx() else 0f) +
-                    (if (cinemaFxEnabled && !reducedMotion) parallaxY * 7.dp.toPx() else 0f)
+                  translationX = if (cinemaFxEnabled && !reducedMotion && effectiveVideoUri == null) parallaxX * 10.dp.toPx() else 0f
+                  translationY = (if (isPlaying && !reducedMotion && effectiveVideoUri == null) kenBurnsDriftY.dp.toPx() else 0f) +
+                    (if (cinemaFxEnabled && !reducedMotion && effectiveVideoUri == null) parallaxY * 7.dp.toPx() else 0f)
                 }
             )
           }
         }
 
         // Subtle 35mm cinema film grain when Cinema FX is active
-        if (cinemaFxEnabled && !reducedMotion && customVideoUri == null) {
+        if (cinemaFxEnabled && !reducedMotion && effectiveVideoUri == null) {
           Canvas(
             modifier = Modifier
               .align(Alignment.TopCenter)
@@ -1336,7 +1349,11 @@ private fun CinematicBlueMediaStage(
   artworkUrl: String?,
   songSource: String = "",
   videoUri: Uri?,
+  isTrackVideo: Boolean = false,
   isPlaying: Boolean,
+  currentPositionMs: Long = 0L,
+  positionProvider: () -> Long = { currentPositionMs },
+  playbackSpeed: Float = 1f,
   colorFilter: ColorFilter,
   blurred: Boolean,
   isPrimaryVideoSurface: Boolean,
@@ -1348,40 +1365,22 @@ private fun CinematicBlueMediaStage(
   val context = LocalContext.current
 
   if (videoUri != null && isPrimaryVideoSurface) {
-    val exoPlayer = remember(context, videoUri) {
-      ExoPlayer.Builder(context).build().apply {
-        repeatMode = Player.REPEAT_MODE_ALL
-        volume = 0f
-        setMediaItem(MediaItem.fromUri(videoUri))
-        prepare()
-      }
-    }
-    LaunchedEffect(exoPlayer, isPlaying) {
-      exoPlayer.playWhenReady = isPlaying
-    }
-    DisposableEffect(exoPlayer) {
-      onDispose {
-        exoPlayer.release()
-      }
-    }
     Box(modifier = modifier) {
-      AndroidView(
-        factory = { ctx ->
-          TextureView(ctx).apply {
-            isOpaque = false
-            exoPlayer.setVideoTextureView(this)
-          }
-        },
-        update = { tv ->
-          exoPlayer.setVideoTextureView(tv)
-        },
+      AurixSyncedVideoPlayerSurface(
+        videoUri = videoUri,
+        isTrackVideo = isTrackVideo,
+        isPlaying = isPlaying,
+        currentPositionMs = currentPositionMs,
+        positionProvider = positionProvider,
+        playbackSpeed = playbackSpeed,
+        cropToFill = true,
         modifier = Modifier.fillMaxSize()
       )
-      // Mood-tinted cinema grade over live video
+      // Subtle mood-tinted cinema grade over live video
       Box(
         modifier = Modifier
           .fillMaxSize()
-          .background(fallbackMid.copy(alpha = 0.22f))
+          .background(fallbackMid.copy(alpha = 0.16f))
       )
     }
   } else {

@@ -477,7 +477,9 @@ fun NowPlayingSheet(
         song = song,
         isPlaying = isPlaying,
         currentPositionMs = currentPositionMs,
+        positionProvider = positionProvider,
         durationMs = durationMs,
+        playbackSpeed = playbackSpeed,
         lyricsResult = lyricsResult,
         lyricOffsetMs = lyricOffsetMs,
         showLyrics = activePane == NowPlayingMainPane.LYRICS,
@@ -577,6 +579,81 @@ fun NowPlayingSheet(
         spectrumBars = spectrumBars,
         onOpenQueue = { showQueue = true },
         onOpenShareLyrics = { showShareLyrics = true }
+      )
+    } else if (activeSkin == AurixPlayerSkin.THEATER_CINEMA) {
+      TheaterCinemaPlayerStage(
+        song = song,
+        isPlaying = isPlaying,
+        currentPositionMs = currentPositionMs,
+        positionProvider = positionProvider,
+        durationMs = durationMs,
+        lyricsResult = lyricsResult,
+        lyricOffsetMs = lyricOffsetMs,
+        showLyrics = activePane == NowPlayingMainPane.LYRICS,
+        shuffleEnabled = shuffleEnabled,
+        repeatEnabled = repeatEnabled,
+        playbackSpeed = playbackSpeed,
+        dynamicBg = dynamicBg,
+        c1 = c1,
+        c2 = c2,
+        reducedMotion = reducedMotion,
+        onToggleLyrics = { show ->
+          activePane = if (show) NowPlayingMainPane.LYRICS else NowPlayingMainPane.PLAYER
+        },
+        onPlayPause = onPlayPause,
+        onNext = onNext,
+        onPrevious = onPrevious,
+        onToggleShuffle = onToggleShuffle,
+        onToggleRepeat = onToggleRepeat,
+        onSeek = onSeek,
+        onFavorite = onFavorite,
+        onLineClick = onLineClick,
+        onRetryLyrics = onRetryLyrics,
+        onOpenSkinPicker = { showSkinPicker = true },
+        onOpenQueue = { showQueue = true },
+        onOpenEqualizer = { showEqualizer = true },
+        onOpenDetails = { showDetails = true },
+        onClose = onClose,
+        lyricsAnimationStyle = lyricsAnimationStyle,
+        khmerLyricsFont = khmerLyricsFont,
+        khmerTranslationState = khmerTranslationState,
+        onToggleKhmerTranslation = onToggleKhmerTranslation,
+        onRetryKhmerTranslation = onRetryKhmerTranslation
+      )
+    } else if (activeSkin == AurixPlayerSkin.REELS_VERTICAL) {
+      ReelsVerticalPlayerStage(
+        song = song,
+        isPlaying = isPlaying,
+        currentPositionMs = currentPositionMs,
+        positionProvider = positionProvider,
+        durationMs = durationMs,
+        lyricsResult = lyricsResult,
+        lyricOffsetMs = lyricOffsetMs,
+        shuffleEnabled = shuffleEnabled,
+        repeatEnabled = repeatEnabled,
+        playbackSpeed = playbackSpeed,
+        c1 = c1,
+        c2 = c2,
+        reducedMotion = reducedMotion,
+        onPlayPause = onPlayPause,
+        onNext = onNext,
+        onPrevious = onPrevious,
+        onToggleShuffle = onToggleShuffle,
+        onToggleRepeat = onToggleRepeat,
+        onSeek = onSeek,
+        onFavorite = onFavorite,
+        onLineClick = onLineClick,
+        onRetryLyrics = onRetryLyrics,
+        onOpenSkinPicker = { showSkinPicker = true },
+        onOpenQueue = { showQueue = true },
+        onOpenEqualizer = { showEqualizer = true },
+        onOpenDetails = { showDetails = true },
+        onClose = onClose,
+        lyricsAnimationStyle = lyricsAnimationStyle,
+        khmerLyricsFont = khmerLyricsFont,
+        khmerTranslationState = khmerTranslationState,
+        onToggleKhmerTranslation = onToggleKhmerTranslation,
+        onRetryKhmerTranslation = onRetryKhmerTranslation
       )
     } else {
     // Isolated 120Hz GPU backdrop (downsampled 160px art + graphicsLayer-only drift — 0 recompositions of NowPlayingSheet)
@@ -876,6 +953,35 @@ fun NowPlayingSheet(
                     tint = if (song.isFavorite) HeartRed else Color.White,
                     modifier = Modifier.scale(heartScale)
                   )
+                }
+              }
+
+              if (song.hasPlayableVideoStream()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Surface(
+                  onClick = { showSkinPicker = true },
+                  shape = CircleShape,
+                  color = Color(0xFF0EA5E9).copy(alpha = 0.18f),
+                  border = BorderStroke(0.8.dp, Color(0xFF38BDF8).copy(alpha = 0.45f)),
+                  modifier = Modifier.minimumInteractiveComponentSize()
+                ) {
+                  Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                  ) {
+                    Icon(
+                      imageVector = Icons.Rounded.Movie,
+                      contentDescription = null,
+                      tint = Color(0xFF7DD3FC),
+                      modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                      text = "MP4 Video ready · Switch to a Video Theme",
+                      style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                      color = Color(0xFFE0F2FE)
+                    )
+                  }
                 }
               }
 

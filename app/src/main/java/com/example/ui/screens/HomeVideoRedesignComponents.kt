@@ -199,6 +199,28 @@ val AurixVideoThemePresets: List<VideoThemePreset> = listOf(
     previewAccent = Color(0xFF7B95D6),
     supportsDynamicBg = true,
     supportsAmbientGlow = true
+  ),
+  VideoThemePreset(
+    id = "theater_cinema",
+    label = "Theater Cinema",
+    themeMode = AurixPlayerSkin.THEATER_CINEMA.themeMode,
+    accentHex = AurixPlayerSkin.THEATER_CINEMA.accentHex,
+    playerSkinId = AurixPlayerSkin.THEATER_CINEMA.id,
+    previewBg = Color(0xFF04060B),
+    previewAccent = Color(0xFF60A5FA),
+    supportsDynamicBg = true,
+    supportsAmbientGlow = true
+  ),
+  VideoThemePreset(
+    id = "reels_vertical",
+    label = "Reels Stage",
+    themeMode = AurixPlayerSkin.REELS_VERTICAL.themeMode,
+    accentHex = AurixPlayerSkin.REELS_VERTICAL.accentHex,
+    playerSkinId = AurixPlayerSkin.REELS_VERTICAL.id,
+    previewBg = Color(0xFF140B1C),
+    previewAccent = Color(0xFFFF4D6D),
+    supportsDynamicBg = true,
+    supportsAmbientGlow = true
   )
 )
 
