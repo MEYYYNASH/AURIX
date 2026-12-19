@@ -1650,7 +1650,7 @@ private fun AurixMainShell(
           Column(
             modifier = Modifier
               .navigationBarsPadding()
-              .padding(bottom = 18.dp),
+              .padding(bottom = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
           ) {
             val showTopFloatingMiniPlayer = currentSong != null
@@ -1714,7 +1714,7 @@ private fun AurixMainShell(
                   onSwipePrevious = { viewModel.previousTrack() },
                   onClick = { showNowPlaying = true }
                 )
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
               }
             }
 

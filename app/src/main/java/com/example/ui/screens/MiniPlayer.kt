@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
@@ -52,6 +53,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -269,10 +271,10 @@ fun MiniPlayer(
 
   Box(
     modifier = Modifier
-      .padding(horizontal = 22.dp)
-      .widthIn(max = 390.dp)
+      .padding(horizontal = 18.dp)
+      .widthIn(max = 420.dp)
       .fillMaxWidth()
-      .height(64.dp)
+      .height(68.dp)
       .graphicsLayer {
         val s = containerScaleState.value
         scaleX = s
@@ -283,14 +285,16 @@ fun MiniPlayer(
       },
     contentAlignment = Alignment.Center
   ) {
-    // Directional swipe-to-skip cues (pure graphicsLayer — never recomposes MiniPlayer while dragging)
+    // Directional swipe-to-skip & swipe-up cues (pure graphicsLayer — never recomposes MiniPlayer while dragging)
     MiniPlayerSwipeCues(
       dragOffsetXProvider = { dragOffsetX.value },
+      dragOffsetYProvider = { dragOffsetY.value },
       swipeThresholdPx = swipeThresholdPx,
+      swipeUpThresholdPx = swipeUpThresholdPx,
       accentColor = accentColor,
       modifier = Modifier
         .fillMaxWidth()
-        .padding(horizontal = 18.dp)
+        .padding(horizontal = 16.dp)
     )
 
     // Unified iOS 26 Liquid Glass Capsule matching AurixCleanDock
@@ -298,8 +302,14 @@ fun MiniPlayer(
       modifier = Modifier
         .matchParentSize()
         .graphicsLayer {
-          translationX = dragOffsetX.value
+          val dx = dragOffsetX.value
+          translationX = dx
           translationY = dragOffsetY.value
+          val dragFraction = (abs(dx) / swipeThresholdPx).coerceIn(0f, 1.2f)
+          rotationZ = if (reducedMotion) 0f else (dx / swipeThresholdPx).coerceIn(-1.2f, 1.2f) * 1.4f
+          val dragCompress = if (reducedMotion) 1f else (1f - dragFraction.coerceAtMost(1f) * 0.015f)
+          scaleX = dragCompress
+          scaleY = dragCompress
         }
         .shadow(
           elevation = if (darkTheme) 22.dp else 12.dp,
@@ -360,12 +370,17 @@ fun MiniPlayer(
         .border(width = 1.dp, brush = borderBrush, shape = CircleShape)
         .pointerInput(song.id, reducedMotion) {
           var lockedAxis = 0 // 0 = undecided, 1 = horizontal skip, 2 = vertical swipe-up to open
+          val velocityTracker = VelocityTracker()
+          val flickHorizontalMinPx = 26.dp.toPx()
+          val flickUpMinPx = 20.dp.toPx()
           detectDragGestures(
             onDragStart = {
               thresholdCrossed = false
               lockedAxis = 0
+              velocityTracker.resetTracking()
             },
             onDrag = { change, dragAmount ->
+              velocityTracker.addPosition(change.uptimeMillis, change.position)
               if (lockedAxis == 0) {
                 if (abs(dragAmount.x) > 4f || abs(dragAmount.y) > 4f) {
                   lockedAxis = if (abs(dragAmount.x) >= abs(dragAmount.y)) 1 else 2
@@ -401,6 +416,9 @@ fun MiniPlayer(
             onDragEnd = {
               val releasedX = dragOffsetX.value
               val releasedY = dragOffsetY.value
+              val velocity = velocityTracker.calculateVelocity()
+              val vx = velocity.x
+              val vy = velocity.y
               scope.launch {
                 dragOffsetX.animateTo(
                   targetValue = 0f,
@@ -420,20 +438,21 @@ fun MiniPlayer(
                 )
               }
               if (lockedAxis == 1) {
-                if (releasedX <= -swipeThresholdPx) {
+                if (releasedX <= -swipeThresholdPx || (vx < -480f && releasedX <= -flickHorizontalMinPx)) {
                   pendingSwipeDirection = 1
                   onSwipeNext()
-                } else if (releasedX >= swipeThresholdPx) {
+                } else if (releasedX >= swipeThresholdPx || (vx > 480f && releasedX >= flickHorizontalMinPx)) {
                   pendingSwipeDirection = -1
                   onSwipePrevious()
                 }
-              } else if (lockedAxis == 2 && releasedY <= -swipeUpThresholdPx) {
+              } else if (lockedAxis == 2 && (releasedY <= -swipeUpThresholdPx || (vy < -420f && releasedY <= -flickUpMinPx))) {
                 onClick()
               }
               lockedAxis = 0
             },
             onDragCancel = {
               lockedAxis = 0
+              velocityTracker.resetTracking()
               scope.launch {
                 dragOffsetX.animateTo(
                   targetValue = 0f,
@@ -614,6 +633,7 @@ fun MiniPlayer(
         // Circular Play/Pause Button surrounded by isolated live progress ring
         Box(
           modifier = Modifier
+            .minimumInteractiveComponentSize()
             .size(46.dp)
             .clip(CircleShape)
             .clickable { onPlayPauseClick() }
@@ -653,7 +673,9 @@ fun MiniPlayer(
 @Composable
 private fun MiniPlayerSwipeCues(
   dragOffsetXProvider: () -> Float,
+  dragOffsetYProvider: () -> Float,
   swipeThresholdPx: Float,
+  swipeUpThresholdPx: Float,
   accentColor: Color,
   modifier: Modifier = Modifier
 ) {
@@ -671,6 +693,20 @@ private fun MiniPlayerSwipeCues(
         .graphicsLayer {
           val frac = (dragOffsetXProvider() / swipeThresholdPx).coerceIn(0f, 1f)
           alpha = if (frac > 0.04f) frac else 0f
+          val s = 0.85f + 0.25f * frac
+          scaleX = s
+          scaleY = s
+        }
+    )
+    Icon(
+      imageVector = Icons.Rounded.KeyboardArrowUp,
+      contentDescription = null,
+      tint = accentColor,
+      modifier = Modifier
+        .size(24.dp)
+        .graphicsLayer {
+          val frac = (-dragOffsetYProvider() / swipeUpThresholdPx).coerceIn(0f, 1f)
+          alpha = if (frac > 0.08f) frac else 0f
           val s = 0.85f + 0.25f * frac
           scaleX = s
           scaleY = s

@@ -75,6 +75,8 @@ import com.example.ui.screens.studio.PlayerSkin
 import com.example.ui.theme.HeartRed
 import kotlin.math.abs
 
+private enum class NowPlayingMainPane { PLAYER, LYRICS, QUEUE }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NowPlayingSheet(
@@ -190,10 +192,12 @@ fun NowPlayingSheet(
     onCheckLyrics?.invoke(song)
   }
 
-  var showLyrics by remember { mutableStateOf(initialShowLyrics) }
+  var activePane by remember {
+    mutableStateOf(if (initialShowLyrics) NowPlayingMainPane.LYRICS else NowPlayingMainPane.PLAYER)
+  }
   LaunchedEffect(openViewRequestTrigger, initialShowLyrics) {
     if (openViewRequestTrigger > 0) {
-      showLyrics = initialShowLyrics
+      activePane = if (initialShowLyrics) NowPlayingMainPane.LYRICS else NowPlayingMainPane.PLAYER
     }
   }
   var showDetails by remember { mutableStateOf(false) }
@@ -281,8 +285,10 @@ fun NowPlayingSheet(
         durationMs = durationMs,
         lyricsResult = lyricsResult,
         lyricOffsetMs = lyricOffsetMs,
-        showLyricsTab = showLyrics,
-        onToggleLyricsTab = { showLyrics = it },
+        showLyricsTab = activePane == NowPlayingMainPane.LYRICS,
+        onToggleLyricsTab = { show ->
+          activePane = if (show) NowPlayingMainPane.LYRICS else NowPlayingMainPane.PLAYER
+        },
         activeSkin = mappedStudioSkin,
         onSelectSkinId = onSelectPlayerSkin,
         shuffleEnabled = shuffleEnabled,
@@ -323,12 +329,14 @@ fun NowPlayingSheet(
         durationMs = durationMs,
         lyricsResult = lyricsResult,
         lyricOffsetMs = lyricOffsetMs,
-        showLyrics = showLyrics,
+        showLyrics = activePane == NowPlayingMainPane.LYRICS,
         shuffleEnabled = shuffleEnabled,
         repeatEnabled = repeatEnabled,
         playbackSpeed = playbackSpeed,
         reducedMotion = reducedMotion,
-        onToggleLyrics = { showLyrics = it },
+        onToggleLyrics = { show ->
+          activePane = if (show) NowPlayingMainPane.LYRICS else NowPlayingMainPane.PLAYER
+        },
         onPlayPause = onPlayPause,
         onNext = onNext,
         onPrevious = onPrevious,
@@ -357,14 +365,16 @@ fun NowPlayingSheet(
         durationMs = durationMs,
         lyricsResult = lyricsResult,
         lyricOffsetMs = lyricOffsetMs,
-        showLyrics = showLyrics,
+        showLyrics = activePane == NowPlayingMainPane.LYRICS,
         shuffleEnabled = shuffleEnabled,
         repeatEnabled = repeatEnabled,
         dynamicBg = dynamicBg,
         c1 = c1,
         c2 = c2,
         reducedMotion = reducedMotion,
-        onToggleLyrics = { showLyrics = it },
+        onToggleLyrics = { show ->
+          activePane = if (show) NowPlayingMainPane.LYRICS else NowPlayingMainPane.PLAYER
+        },
         onPlayPause = onPlayPause,
         onNext = onNext,
         onPrevious = onPrevious,
@@ -393,14 +403,16 @@ fun NowPlayingSheet(
         durationMs = durationMs,
         lyricsResult = lyricsResult,
         lyricOffsetMs = lyricOffsetMs,
-        showLyrics = showLyrics,
+        showLyrics = activePane == NowPlayingMainPane.LYRICS,
         shuffleEnabled = shuffleEnabled,
         repeatEnabled = repeatEnabled,
         dynamicBg = dynamicBg,
         c1 = c1,
         c2 = c2,
         reducedMotion = reducedMotion,
-        onToggleLyrics = { showLyrics = it },
+        onToggleLyrics = { show ->
+          activePane = if (show) NowPlayingMainPane.LYRICS else NowPlayingMainPane.PLAYER
+        },
         onPlayPause = onPlayPause,
         onNext = onNext,
         onPrevious = onPrevious,
@@ -429,7 +441,7 @@ fun NowPlayingSheet(
         durationMs = durationMs,
         lyricsResult = lyricsResult,
         lyricOffsetMs = lyricOffsetMs,
-        showLyrics = showLyrics,
+        showLyrics = activePane == NowPlayingMainPane.LYRICS,
         shuffleEnabled = shuffleEnabled,
         repeatEnabled = repeatEnabled,
         dynamicBg = dynamicBg,
@@ -437,7 +449,9 @@ fun NowPlayingSheet(
         c2 = c2,
         playbackSpeed = playbackSpeed,
         reducedMotion = reducedMotion,
-        onToggleLyrics = { showLyrics = it },
+        onToggleLyrics = { show ->
+          activePane = if (show) NowPlayingMainPane.LYRICS else NowPlayingMainPane.PLAYER
+        },
         onPlayPause = onPlayPause,
         onNext = onNext,
         onPrevious = onPrevious,
@@ -466,14 +480,16 @@ fun NowPlayingSheet(
         durationMs = durationMs,
         lyricsResult = lyricsResult,
         lyricOffsetMs = lyricOffsetMs,
-        showLyrics = showLyrics,
+        showLyrics = activePane == NowPlayingMainPane.LYRICS,
         shuffleEnabled = shuffleEnabled,
         repeatEnabled = repeatEnabled,
         dynamicBg = dynamicBg,
         c1 = c1,
         c2 = c2,
         reducedMotion = reducedMotion,
-        onToggleLyrics = { showLyrics = it },
+        onToggleLyrics = { show ->
+          activePane = if (show) NowPlayingMainPane.LYRICS else NowPlayingMainPane.PLAYER
+        },
         onPlayPause = onPlayPause,
         onNext = onNext,
         onPrevious = onPrevious,
@@ -575,6 +591,13 @@ fun NowPlayingSheet(
       modifier = Modifier.fillMaxSize()
     )
 
+    val activeQueueIdx = remember(queue, song.id) { queue.indexOfFirst { it.id == song.id } }
+    val upcomingCount = remember(queue, activeQueueIdx) {
+      if (queue.isEmpty()) 0
+      else if (activeQueueIdx >= 0) (queue.size - activeQueueIdx - 1).coerceAtLeast(0)
+      else queue.size
+    }
+
     Column(
       modifier = Modifier
         .fillMaxSize()
@@ -582,7 +605,7 @@ fun NowPlayingSheet(
         .padding(horizontal = 24.dp, vertical = 12.dp),
       horizontalAlignment = Alignment.CenterHorizontally
     ) {
-      // Header
+      // Header: Close · [Player | Lyrics | Queue] · Skins & Details
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -592,34 +615,49 @@ fun NowPlayingSheet(
           onClick = onClose,
           modifier = Modifier.minimumInteractiveComponentSize().testTag("np_close_button")
         ) {
-          Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = stringResource(id = R.string.np_close_cd), tint = Color.White, modifier = Modifier.size(28.dp))
+          Icon(
+            Icons.Rounded.KeyboardArrowDown,
+            contentDescription = stringResource(id = R.string.np_close_cd),
+            tint = Color.White,
+            modifier = Modifier.size(28.dp)
+          )
         }
 
-        // Glass Switch: Player | Lyrics
+        // Liquid Glass 3-Pane Switch: Player | Lyrics | Queue
         Surface(
           shape = RoundedCornerShape(999.dp),
           color = Color.White.copy(alpha = 0.14f),
-          border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.22f))
+          border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f))
         ) {
+          val queueLabel = if (upcomingCount > 0) {
+            "${stringResource(id = R.string.np_queue_button)} $upcomingCount"
+          } else {
+            stringResource(id = R.string.np_queue_button)
+          }
           val tabs = listOf(
-            false to stringResource(id = R.string.np_tab_player),
-            true to stringResource(id = R.string.np_tab_lyrics)
+            Triple(NowPlayingMainPane.PLAYER, stringResource(id = R.string.np_tab_player), "np_tab_player"),
+            Triple(NowPlayingMainPane.LYRICS, stringResource(id = R.string.np_tab_lyrics), "np_tab_lyrics"),
+            Triple(NowPlayingMainPane.QUEUE, queueLabel, "np_tab_queue")
           )
           Row(modifier = Modifier.padding(3.dp)) {
-            tabs.forEach { (lyricsTab, label) ->
-              val selected = showLyrics == lyricsTab
+            tabs.forEach { (pane, label, tag) ->
+              val selected = activePane == pane
               Box(
                 modifier = Modifier
                   .clip(RoundedCornerShape(999.dp))
                   .background(if (selected) Color.White.copy(alpha = 0.26f) else Color.Transparent)
-                  .clickable { showLyrics = lyricsTab }
-                  .testTag(if (lyricsTab) "np_tab_lyrics" else "np_tab_player")
-                  .padding(horizontal = 16.dp, vertical = 8.dp)
+                  .clickable { activePane = pane }
+                  .testTag(tag)
+                  .padding(horizontal = 12.dp, vertical = 7.dp)
               ) {
                 Text(
                   text = label,
                   color = if (selected) Color.White else Color.White.copy(alpha = 0.72f),
-                  style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold, lineHeight = 18.sp)
+                  style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                    lineHeight = 16.sp
+                  ),
+                  maxLines = 1
                 )
               }
             }
@@ -628,22 +666,29 @@ fun NowPlayingSheet(
 
         Row(verticalAlignment = Alignment.CenterVertically) {
           IconButton(
-            onClick = { forceSidewaysMode = true },
-            modifier = Modifier.size(40.dp).testTag("np_sideways_toggle_button")
-          ) {
-            Icon(Icons.Rounded.ScreenRotation, contentDescription = "Sideways Mode", tint = Color.White.copy(alpha = 0.90f), modifier = Modifier.size(20.dp))
-          }
-          IconButton(
             onClick = { showSkinPicker = true },
-            modifier = Modifier.size(40.dp).testTag("np_skin_picker_button")
+            modifier = Modifier
+              .minimumInteractiveComponentSize()
+              .testTag("np_skin_picker_button")
           ) {
-            Icon(Icons.Rounded.Palette, contentDescription = "Pick Player Skin", tint = Color.White.copy(alpha = 0.90f), modifier = Modifier.size(20.dp))
+            Icon(
+              Icons.Rounded.Palette,
+              contentDescription = "Pick Player Skin",
+              tint = Color.White.copy(alpha = 0.90f),
+              modifier = Modifier.size(20.dp)
+            )
           }
           IconButton(
             onClick = { showDetails = true },
-            modifier = Modifier.size(40.dp).testTag("np_details_button")
+            modifier = Modifier
+              .minimumInteractiveComponentSize()
+              .testTag("np_details_button")
           ) {
-            Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(id = R.string.np_details_cd), tint = Color.White)
+            Icon(
+              Icons.Rounded.MoreVert,
+              contentDescription = stringResource(id = R.string.np_details_cd),
+              tint = Color.White
+            )
           }
         }
       }
@@ -661,198 +706,258 @@ fun NowPlayingSheet(
         else syncedLines.lastOrNull { it.timestampMs <= effectivePositionMs + 150L }
       }
 
-      // Pane Switcher with smooth fade
+      // 3-Pane Switcher (Player | Lyrics | Queue) with smooth crossfade
       AnimatedContent(
-        targetState = showLyrics,
+        targetState = activePane,
         modifier = Modifier.weight(1f).fillMaxWidth(),
         transitionSpec = {
           if (reducedMotion) fadeIn(snap()) togetherWith fadeOut(snap())
-          else fadeIn(tween(260)) togetherWith fadeOut(tween(200))
+          else fadeIn(tween(240)) togetherWith fadeOut(tween(180))
         },
         label = "np_pane"
-      ) { lyricsVisible ->
-        if (lyricsVisible) {
-          LyricsView(
-            lyricsResult = lyricsResult,
-            currentPositionMs = currentPositionMs,
-            positionProvider = positionProvider,
-            lyricOffsetMs = lyricOffsetMs,
-            isPreviewClip = isPreviewClip,
-            isPlaying = isPlaying,
-            lyricsAnimationStyle = lyricsAnimationStyle,
-            accentColor = c1,
-            reducedMotion = reducedMotion,
-            onLineClick = onLineClick,
-            onAlignLine = onAlignLine,
-            onAdjustOffset = onAdjustOffset,
-            onResetOffset = onResetOffset,
-            onRetryLyrics = onRetryLyrics,
-            onShareLyrics = { showShareLyrics = true },
-            developerModeEnabled = developerModeEnabled,
-            onOpenLyricsEditor = onOpenLyricsEditor,
-            widgetCustomizerConfig = widgetCustomizerConfig,
-            songArtworkUrl = song.artworkUrl,
-            khmerLyricsFont = khmerLyricsFont,
-            khmerTranslationEnabled = khmerTranslationState.enabled,
-            khmerTranslationLoading = khmerTranslationState.isLoading,
-            khmerTranslations = khmerTranslationState.translationsByLineIndex,
-            showKhmerFirebaseNotice = khmerTranslationState.showFirebaseNotice,
-            allLinesAlreadyKhmer = khmerTranslationState.allLinesAlreadyKhmer,
-            khmerTranslationFailed = khmerTranslationState.translationFailed,
-            onToggleKhmerTranslation = onToggleKhmerTranslation,
-            onRetryKhmerTranslation = onRetryKhmerTranslation
-          )
-        } else {
-          Column(
-            modifier = Modifier.fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-          ) {
-            val safeDurationMs = durationMs.coerceAtLeast(1L)
-            val playbackProgress = (currentPositionMs.toFloat() / safeDurationMs.toFloat()).coerceIn(0f, 1f)
-
-            NowPlayingClassicVinylStage(
-              song = song,
+      ) { pane ->
+        when (pane) {
+          NowPlayingMainPane.LYRICS -> {
+            LyricsView(
+              lyricsResult = lyricsResult,
+              currentPositionMs = currentPositionMs,
+              positionProvider = positionProvider,
+              lyricOffsetMs = lyricOffsetMs,
+              isPreviewClip = isPreviewClip,
               isPlaying = isPlaying,
-              progress = playbackProgress,
-              playbackSpeed = playbackSpeed,
-              c1 = c1,
-              c2 = c2,
+              lyricsAnimationStyle = lyricsAnimationStyle,
+              accentColor = c1,
               reducedMotion = reducedMotion,
-              compactMode = activeLyricLine != null,
-              onPlayPause = onPlayPause
+              onLineClick = onLineClick,
+              onAlignLine = onAlignLine,
+              onAdjustOffset = onAdjustOffset,
+              onResetOffset = onResetOffset,
+              onRetryLyrics = onRetryLyrics,
+              onShareLyrics = { showShareLyrics = true },
+              developerModeEnabled = developerModeEnabled,
+              onOpenLyricsEditor = onOpenLyricsEditor,
+              widgetCustomizerConfig = widgetCustomizerConfig,
+              songArtworkUrl = song.artworkUrl,
+              khmerLyricsFont = khmerLyricsFont,
+              khmerTranslationEnabled = khmerTranslationState.enabled,
+              khmerTranslationLoading = khmerTranslationState.isLoading,
+              khmerTranslations = khmerTranslationState.translationsByLineIndex,
+              showKhmerFirebaseNotice = khmerTranslationState.showFirebaseNotice,
+              allLinesAlreadyKhmer = khmerTranslationState.allLinesAlreadyKhmer,
+              khmerTranslationFailed = khmerTranslationState.translationFailed,
+              onToggleKhmerTranslation = onToggleKhmerTranslation,
+              onRetryKhmerTranslation = onRetryKhmerTranslation
             )
+          }
 
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically
+          NowPlayingMainPane.QUEUE -> {
+            Column(
+              modifier = Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(24.dp))
+                .background(Color.White.copy(alpha = 0.08f))
+                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(24.dp))
+                .padding(14.dp)
+                .testTag("np_inline_queue_pane")
             ) {
-              Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                  Text(
-                    text = com.example.ui.theme.rememberKhmerTitleText(
-                      text = song.title,
-                      baseFontSize = 22.sp,
-                      isBold = true
-                    ),
-                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    color = Color.White,
-                    modifier = Modifier.weight(1f, fill = false)
-                  )
-                  LyricsTag(
-                    visible = hasLyrics,
-                    size = LyricsTagSize.Full,
-                    darkTheme = true,
-                    reducedMotion = reducedMotion,
-                    onClick = { showLyrics = true },
-                    modifier = Modifier.padding(start = 8.dp)
-                  )
-                }
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                  text = song.artist,
-                  style = MaterialTheme.typography.bodyMedium,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
-                  color = Color.White.copy(alpha = 0.78f)
-                )
-              }
-              IconButton(
-                onClick = onFavorite,
-                modifier = Modifier.minimumInteractiveComponentSize().testTag("np_favorite_button")
-              ) {
-                Icon(
-                  imageVector = if (song.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                  contentDescription = "Favorite",
-                  tint = if (song.isFavorite) HeartRed else Color.White,
-                  modifier = Modifier.scale(heartScale)
-                )
-              }
-            }
-
-            if (activeLyricLine != null) {
-              val activeLineIdx = remember(syncedLines, activeLyricLine) {
-                syncedLines?.indexOfFirst { it.timestampMs == activeLyricLine.timestampMs && it.text == activeLyricLine.text } ?: -1
-              }
-              val activeKhmerLine = if (khmerTranslationState.enabled && activeLineIdx >= 0) {
-                khmerTranslationState.translationsByLineIndex[activeLineIdx]
-              } else {
-                null
-              }
-              Spacer(modifier = Modifier.height(12.dp))
               Row(
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .clip(RoundedCornerShape(16.dp))
-                  .background(Color.White.copy(alpha = 0.12f))
-                  .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(16.dp))
-                  .clickable { showLyrics = true }
-                  .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
               ) {
-                Icon(
-                  imageVector = Icons.Rounded.Lyrics,
-                  contentDescription = null,
-                  tint = Color.White.copy(alpha = 0.85f),
-                  modifier = Modifier.size(16.dp)
+                Text(
+                  text = stringResource(id = R.string.queue_subtitle, queue.size),
+                  style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                  color = Color.White
                 )
-                Column(
-                  modifier = Modifier.weight(1f),
-                  verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                  Text(
-                    text = com.example.ui.theme.rememberKhmerLyricsText(
-                      text = activeLyricLine.text,
-                      khmerLyricsFont = khmerLyricsFont,
-                      baseFontSize = 13.sp,
-                      isBold = true
-                    ),
-                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = Color.White.copy(alpha = 0.94f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                  )
-                  if (!activeKhmerLine.isNullOrBlank()) {
+                if (upcomingCount > 0) {
+                  TextButton(
+                    onClick = onClearUpcomingQueue,
+                    modifier = Modifier
+                      .minimumInteractiveComponentSize()
+                      .testTag("np_inline_queue_clear_button")
+                  ) {
                     Text(
-                      text = com.example.ui.theme.rememberKhmerLyricsText(
-                        text = activeKhmerLine,
-                        khmerLyricsFont = khmerLyricsFont,
-                        baseFontSize = 11.5.sp,
-                        isBold = false
-                      ),
-                      style = MaterialTheme.typography.labelSmall,
-                      color = Color(0xFFBAE6FD).copy(alpha = 0.92f),
-                      maxLines = 1,
-                      overflow = TextOverflow.Ellipsis
+                      text = stringResource(id = R.string.queue_clear_upcoming),
+                      style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                      color = c1
                     )
                   }
                 }
               }
+              Spacer(modifier = Modifier.height(8.dp))
+              UpNextQueueContent(
+                currentSong = song,
+                queue = queue,
+                isPlaying = isPlaying,
+                reducedMotion = reducedMotion,
+                djAutoMixEnabled = djAutoMixEnabled,
+                beatfadeSeconds = beatfadeSeconds,
+                bpmMatchPercent = bpmMatchPercent,
+                listMaxHeight = null,
+                isDarkOverride = true,
+                onToggleDjAutoMix = onToggleDjAutoMix,
+                onOptimizeQueueForDj = onOptimizeQueueForDj,
+                onJumpToIndex = onJumpToQueueIndex,
+                onMoveItem = onMoveQueueItem,
+                onRemoveItem = onRemoveQueueItem,
+                modifier = Modifier.weight(1f)
+              )
             }
+          }
 
-            AnimatedVisibility(
-              visible = visualizerEnabled,
-              enter = if (reducedMotion) fadeIn(snap()) else expandVertically(tween(220)) + fadeIn(tween(200)),
-              exit = if (reducedMotion) fadeOut(snap()) else shrinkVertically(tween(180)) + fadeOut(tween(150))
+          NowPlayingMainPane.PLAYER -> {
+            Column(
+              modifier = Modifier.fillMaxSize(),
+              horizontalAlignment = Alignment.CenterHorizontally,
+              verticalArrangement = Arrangement.Center
             ) {
-              Column(modifier = Modifier.fillMaxWidth()) {
-                Spacer(modifier = Modifier.height(10.dp))
-                BeatReactiveVisualizerStrip(
-                  bars = spectrumBars,
-                  isPlaying = isPlaying,
-                  reducedMotion = reducedMotion,
-                  accentStart = c1,
-                  accentEnd = c2,
+              val safeDurationMs = durationMs.coerceAtLeast(1L)
+              val playbackProgress = (currentPositionMs.toFloat() / safeDurationMs.toFloat()).coerceIn(0f, 1f)
+
+              NowPlayingClassicVinylStage(
+                song = song,
+                isPlaying = isPlaying,
+                progress = playbackProgress,
+                playbackSpeed = playbackSpeed,
+                c1 = c1,
+                c2 = c2,
+                reducedMotion = reducedMotion,
+                compactMode = activeLyricLine != null,
+                onPlayPause = onPlayPause
+              )
+
+              Spacer(modifier = Modifier.height(16.dp))
+
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                Column(modifier = Modifier.weight(1f)) {
+                  Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                      text = com.example.ui.theme.rememberKhmerTitleText(
+                        text = song.title,
+                        baseFontSize = 22.sp,
+                        isBold = true
+                      ),
+                      style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold),
+                      maxLines = 2,
+                      overflow = TextOverflow.Ellipsis,
+                      color = Color.White,
+                      modifier = Modifier.weight(1f, fill = false)
+                    )
+                    LyricsTag(
+                      visible = hasLyrics,
+                      size = LyricsTagSize.Full,
+                      darkTheme = true,
+                      reducedMotion = reducedMotion,
+                      onClick = { activePane = NowPlayingMainPane.LYRICS },
+                      modifier = Modifier.padding(start = 8.dp)
+                    )
+                  }
+                  Spacer(modifier = Modifier.height(4.dp))
+                  Text(
+                    text = song.artist,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = Color.White.copy(alpha = 0.78f)
+                  )
+                }
+                IconButton(
+                  onClick = onFavorite,
+                  modifier = Modifier.minimumInteractiveComponentSize().testTag("np_favorite_button")
+                ) {
+                  Icon(
+                    imageVector = if (song.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    contentDescription = "Favorite",
+                    tint = if (song.isFavorite) HeartRed else Color.White,
+                    modifier = Modifier.scale(heartScale)
+                  )
+                }
+              }
+
+              if (activeLyricLine != null) {
+                val activeLineIdx = remember(syncedLines, activeLyricLine) {
+                  syncedLines?.indexOfFirst { it.timestampMs == activeLyricLine.timestampMs && it.text == activeLyricLine.text } ?: -1
+                }
+                val activeKhmerLine = if (khmerTranslationState.enabled && activeLineIdx >= 0) {
+                  khmerTranslationState.translationsByLineIndex[activeLineIdx]
+                } else {
+                  null
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
                   modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("np_beat_visualizer")
-                )
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.White.copy(alpha = 0.12f))
+                    .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(16.dp))
+                    .clickable { activePane = NowPlayingMainPane.LYRICS }
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                  Icon(
+                    imageVector = Icons.Rounded.Lyrics,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.85f),
+                    modifier = Modifier.size(16.dp)
+                  )
+                  Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                  ) {
+                    Text(
+                      text = com.example.ui.theme.rememberKhmerLyricsText(
+                        text = activeLyricLine.text,
+                        khmerLyricsFont = khmerLyricsFont,
+                        baseFontSize = 13.sp,
+                        isBold = true
+                      ),
+                      style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                      color = Color.White.copy(alpha = 0.94f),
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis
+                    )
+                    if (!activeKhmerLine.isNullOrBlank()) {
+                      Text(
+                        text = com.example.ui.theme.rememberKhmerLyricsText(
+                          text = activeKhmerLine,
+                          khmerLyricsFont = khmerLyricsFont,
+                          baseFontSize = 11.5.sp,
+                          isBold = false
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFFBAE6FD).copy(alpha = 0.92f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                      )
+                    }
+                  }
+                }
+              }
+
+              AnimatedVisibility(
+                visible = visualizerEnabled,
+                enter = if (reducedMotion) fadeIn(snap()) else expandVertically(tween(220)) + fadeIn(tween(200)),
+                exit = if (reducedMotion) fadeOut(snap()) else shrinkVertically(tween(180)) + fadeOut(tween(150))
+              ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                  Spacer(modifier = Modifier.height(10.dp))
+                  BeatReactiveVisualizerStrip(
+                    bars = spectrumBars,
+                    isPlaying = isPlaying,
+                    reducedMotion = reducedMotion,
+                    accentStart = c1,
+                    accentEnd = c2,
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .testTag("np_beat_visualizer")
+                  )
+                }
               }
             }
           }
@@ -1009,12 +1114,6 @@ fun NowPlayingSheet(
           Spacer(modifier = Modifier.height(8.dp))
 
           // Clean 4-Action Primary Utility Row: Output · EQ · Queue · More
-          val activeQueueIdx = remember(queue, song.id) { queue.indexOfFirst { it.id == song.id } }
-          val upcomingCount = remember(queue, activeQueueIdx) {
-            if (queue.isEmpty()) 0
-            else if (activeQueueIdx >= 0) (queue.size - activeQueueIdx - 1).coerceAtLeast(0)
-            else queue.size
-          }
           val isExternalRoute = audioOutputInfo.route != com.example.playback.AudioOutputRoute.SPEAKER
           val outputIcon = when (audioOutputInfo.route) {
             com.example.playback.AudioOutputRoute.BLUETOOTH -> Icons.Rounded.BluetoothAudio
@@ -1147,12 +1246,18 @@ fun NowPlayingSheet(
             DockControlPill(
               icon = Icons.AutoMirrored.Rounded.QueueMusic,
               label = if (upcomingCount > 0) "${stringResource(id = R.string.np_queue_button)} · $upcomingCount" else stringResource(id = R.string.np_queue_button),
-              active = upcomingCount > 0,
+              active = activePane == NowPlayingMainPane.QUEUE || upcomingCount > 0,
               accent = c1,
               contentDescription = stringResource(id = R.string.queue_title),
               testTag = "np_queue_button",
               modifier = Modifier.weight(1f),
-              onClick = { showQueue = true }
+              onClick = {
+                activePane = if (activePane == NowPlayingMainPane.QUEUE) {
+                  NowPlayingMainPane.PLAYER
+                } else {
+                  NowPlayingMainPane.QUEUE
+                }
+              }
             )
             DockControlPill(
               icon = if (showControlsExtras) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.Tune,
@@ -1218,6 +1323,13 @@ fun NowPlayingSheet(
                   modifier = Modifier.weight(1f),
                   onClick = onToggleAbLoopQuick
                 )
+              }
+
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+              ) {
                 DockControlPill(
                   icon = Icons.Rounded.GraphicEq,
                   label = "Beats",
@@ -1237,6 +1349,16 @@ fun NowPlayingSheet(
                   testTag = "np_toggle_controls_blur_button",
                   modifier = Modifier.weight(1f),
                   onClick = { dynamicControlsBlur = !dynamicControlsBlur }
+                )
+                DockControlPill(
+                  icon = Icons.Rounded.ScreenRotation,
+                  label = stringResource(id = R.string.np_sideways_label),
+                  active = forceSidewaysMode,
+                  accent = c1,
+                  contentDescription = stringResource(id = R.string.np_sideways_label),
+                  testTag = "np_sideways_toggle_button",
+                  modifier = Modifier.weight(1f),
+                  onClick = { forceSidewaysMode = true }
                 )
               }
 

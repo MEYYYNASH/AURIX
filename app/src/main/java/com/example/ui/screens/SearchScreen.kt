@@ -120,6 +120,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -486,7 +487,7 @@ fun SearchScreen(
 
       Spacer(modifier = Modifier.height(14.dp))
 
-      // Liquid Glass 2-Mode Switcher (YouTube | YT Link)
+      // Liquid Glass 2-Mode Switcher (Smart Search | Link & Batch)
       val hazeState = LocalAurixHazeState.current
       val glassHazeStyle = aurixGlassHazeStyle(
         darkTheme = darkTheme,
@@ -495,12 +496,12 @@ fun SearchScreen(
       GlassSegmented(
         options = listOf(
           SegOption(
-            label = stringResource(id = R.string.search_mode_yt_search),
-            icon = Icons.Rounded.PlayCircle,
+            label = stringResource(id = R.string.search_mode_smart_all),
+            icon = Icons.Rounded.Search,
             testTag = "mode_youtube_search_button"
           ),
           SegOption(
-            label = stringResource(id = R.string.search_mode_youtube),
+            label = stringResource(id = R.string.search_mode_link_import),
             icon = Icons.Rounded.Link,
             testTag = "mode_youtube_button"
           )
@@ -623,13 +624,23 @@ fun SearchScreen(
             context = context
           )
         } else {
+          val detectedPlatform = remember(searchQuery) { detectMusicLinkPlatform(searchQuery) }
+          val triggerSmartLinkImport = { rawInput: String ->
+            val trimmed = rawInput.trim()
+            if (trimmed.isNotEmpty()) {
+              keyboardController?.hide()
+              onYoutubeUrlChanged(trimmed)
+              onSearchModeChanged("youtube")
+              onAnalyzeYoutube()
+            }
+          }
+
           Column(modifier = Modifier.fillMaxSize()) {
-            // Frosted Liquid Glass Search Input Pill
+            // 56.dp Frosted Liquid Glass Smart Search Bar (keywords + auto-detected links)
             LiquidGlassSearchBar(
               query = searchQuery,
-              placeholder = stringResource(
-                id = if (mode == "youtube_search") R.string.search_yt_songs_placeholder else R.string.search_placeholder
-              ),
+              placeholder = stringResource(id = R.string.search_smart_placeholder),
+              isLinkDetected = detectedPlatform != null,
               darkTheme = darkTheme,
               reducedMotion = reducedMotion,
               ambientPrimary = if (dynamicBlurGlass && hasPlayingSong) artC1 else null,
@@ -638,13 +649,122 @@ fun SearchScreen(
                 if (!showResultsPanel && nextQuery.isNotBlank()) showResultsPanel = true
                 onSearchQueryChanged(nextQuery)
               },
+              onPaste = {
+                runCatching {
+                  val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                  val primaryClip = cm?.primaryClip
+                  val clip = if (primaryClip != null && primaryClip.itemCount > 0) {
+                    primaryClip.getItemAt(0)?.coerceToText(context)?.toString()?.trim().orEmpty()
+                  } else {
+                    ""
+                  }
+                  if (clip.isNotBlank()) {
+                    showResultsPanel = true
+                    onSearchQueryChanged(clip)
+                    if (detectMusicLinkPlatform(clip) != null) {
+                      triggerSmartLinkImport(clip)
+                    } else {
+                      onImmediateSearch(clip)
+                    }
+                  } else {
+                    Toast.makeText(context, context.getString(R.string.search_yt_clipboard_empty), Toast.LENGTH_SHORT).show()
+                  }
+                }.onFailure { err ->
+                  onReportError(context.getString(R.string.search_clipboard_error), err)
+                }
+              },
               onClear = onClearSearch,
               onSubmit = {
                 keyboardController?.hide()
                 showResultsPanel = true
-                if (searchQuery.isNotBlank()) onImmediateSearch(searchQuery)
+                if (detectedPlatform != null) {
+                  triggerSmartLinkImport(searchQuery)
+                } else if (searchQuery.isNotBlank()) {
+                  onImmediateSearch(searchQuery)
+                }
               }
             )
+
+            // Instant Detected Link Banner (YouTube, Spotify, TikTok, Apple Music, Deezer, SoundCloud)
+            AnimatedVisibility(
+              visible = detectedPlatform != null,
+              enter = if (reducedMotion) fadeIn(snap()) else fadeIn(tween(180)) + expandVertically(),
+              exit = if (reducedMotion) fadeOut(snap()) else fadeOut(tween(140)) + shrinkVertically()
+            ) {
+              val platformLabel = detectedPlatform.orEmpty()
+              Box(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .padding(top = 10.dp)
+                  .aurixCrystalGlass(
+                    shape = RoundedCornerShape(20.dp),
+                    darkTheme = darkTheme,
+                    tone = AurixCrystalTone.TINTED,
+                    tintColor = MaterialTheme.colorScheme.primary,
+                    cornerRadiusHint = 20.dp
+                  )
+                  .testTag("search_detected_link_banner")
+              ) {
+                Row(
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                  Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                      .size(36.dp)
+                      .clip(CircleShape)
+                      .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.20f))
+                  ) {
+                    Icon(
+                      imageVector = Icons.Rounded.Link,
+                      contentDescription = null,
+                      tint = MaterialTheme.colorScheme.primary,
+                      modifier = Modifier.size(18.dp)
+                    )
+                  }
+                  Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                      text = stringResource(id = R.string.search_smart_link_detected, platformLabel),
+                      style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                      color = MaterialTheme.colorScheme.onSurface,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                      text = searchQuery.trim(),
+                      style = MaterialTheme.typography.labelSmall,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis
+                    )
+                  }
+                  Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                      .minimumInteractiveComponentSize()
+                      .aurixCrystalGlassButton(
+                        shape = CircleShape,
+                        darkTheme = darkTheme,
+                        tone = AurixCrystalTone.MILKY_PEARL,
+                        pressedScale = 0.93f,
+                        onClick = { triggerSmartLinkImport(searchQuery) }
+                      )
+                      .testTag("search_detected_link_import_button")
+                  ) {
+                    Text(
+                      text = stringResource(id = R.string.search_smart_import_action),
+                      style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                      color = Color(0xFF0F172A),
+                      modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp)
+                    )
+                  }
+                }
+              }
+            }
 
             // Quick discovery glass chips with Open / Close control
             AnimatedVisibility(
@@ -764,15 +884,41 @@ fun SearchScreen(
   }
 }
 
+private fun detectMusicLinkPlatform(input: String): String? {
+  val trimmed = input.trim().lowercase(Locale.ROOT)
+  if (trimmed.isEmpty()) return null
+  val looksLikeUrl = trimmed.startsWith("http://") ||
+    trimmed.startsWith("https://") ||
+    trimmed.contains("youtu.be/") ||
+    trimmed.contains("youtube.com/") ||
+    trimmed.contains("spotify.com/") ||
+    trimmed.contains("tiktok.com/") ||
+    trimmed.contains("music.apple.com/") ||
+    trimmed.contains("deezer.com/") ||
+    trimmed.contains("soundcloud.com/")
+  if (!looksLikeUrl) return null
+  return when {
+    "youtube.com" in trimmed || "youtu.be" in trimmed -> "YouTube"
+    "spotify.com" in trimmed -> "Spotify"
+    "tiktok.com" in trimmed -> "TikTok"
+    "music.apple.com" in trimmed -> "Apple Music"
+    "deezer.com" in trimmed -> "Deezer"
+    "soundcloud.com" in trimmed -> "SoundCloud"
+    else -> "Music"
+  }
+}
+
 @Composable
 private fun LiquidGlassSearchBar(
   query: String,
   placeholder: String,
+  isLinkDetected: Boolean = false,
   darkTheme: Boolean,
   reducedMotion: Boolean,
   ambientPrimary: Color? = null,
   ambientSecondary: Color? = null,
   onQueryChanged: (String) -> Unit,
+  onPaste: (() -> Unit)? = null,
   onClear: () -> Unit,
   onSubmit: () -> Unit
 ) {
@@ -783,6 +929,7 @@ private fun LiquidGlassSearchBar(
   Box(
     modifier = Modifier
       .fillMaxWidth()
+      .heightIn(min = 56.dp)
       .drawBehind {
         if (size.width <= 0f || size.height <= 0f) return@drawBehind
         val h = size.height
@@ -802,10 +949,11 @@ private fun LiquidGlassSearchBar(
       .aurixCrystalGlass(
         shape = CircleShape,
         darkTheme = darkTheme,
-        tone = if (ambientPrimary != null) AurixCrystalTone.TINTED else AurixCrystalTone.NEUTRAL,
+        tone = if (ambientPrimary != null || isLinkDetected) AurixCrystalTone.TINTED else AurixCrystalTone.NEUTRAL,
         tintColor = effectiveTint,
-        isFocused = isFocused
-      )
+        isFocused = isFocused || isLinkDetected
+      ),
+    contentAlignment = Alignment.CenterStart
   ) {
     var textFieldValue by remember {
       mutableStateOf(TextFieldValue(query, TextRange(query.length)))
@@ -834,9 +982,9 @@ private fun LiquidGlassSearchBar(
       },
       leadingIcon = {
         Icon(
-          imageVector = Icons.Rounded.Search,
+          imageVector = if (isLinkDetected) Icons.Rounded.Link else Icons.Rounded.Search,
           contentDescription = null,
-          tint = if (isFocused) MaterialTheme.colorScheme.primary else AurixTealAccent,
+          tint = if (isFocused || isLinkDetected) MaterialTheme.colorScheme.primary else AurixTealAccent,
           modifier = Modifier.size(21.dp)
         )
       },
@@ -852,6 +1000,20 @@ private fun LiquidGlassSearchBar(
               imageVector = Icons.Rounded.Close,
               contentDescription = "Clear search",
               tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+          }
+        } else if (onPaste != null) {
+          IconButton(
+            onClick = onPaste,
+            modifier = Modifier
+              .minimumInteractiveComponentSize()
+              .testTag("search_smart_paste_button")
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.ContentPaste,
+              contentDescription = stringResource(id = R.string.search_yt_paste),
+              tint = MaterialTheme.colorScheme.primary,
+              modifier = Modifier.size(19.dp)
             )
           }
         }
@@ -972,7 +1134,7 @@ private fun YoutubeLinkGlassPane(
 ) {
   val isDesktopStage = LocalAurixDesktopStageActive.current
   val navBarBottom = if (isDesktopStage) 0.dp else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-  val listBottomPadding = if (isDesktopStage) 24.dp else (if (currentSong != null) 205.dp else 135.dp) + navBarBottom
+  val listBottomPadding = if (isDesktopStage) 24.dp else (if (currentSong != null) 186.dp else 118.dp) + navBarBottom
   val inputBg = if (darkTheme) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.85f)
   val inputBorder = if (darkTheme) Color.White.copy(alpha = 0.22f) else Color.White
   val pasteBg = if (darkTheme) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.85f)
@@ -2142,8 +2304,8 @@ fun SearchResultsArea(
 
   val isDesktopStage = LocalAurixDesktopStageActive.current
   val navBarBottom = if (isDesktopStage) 0.dp else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-  val centerBottomPadding = if (isDesktopStage) 24.dp else (if (currentSong != null) 168.dp else 92.dp) + navBarBottom
-  val listBottomPadding = if (isDesktopStage) 24.dp else (if (currentSong != null) 205.dp else 135.dp) + navBarBottom
+  val centerBottomPadding = if (isDesktopStage) 24.dp else (if (currentSong != null) 160.dp else 88.dp) + navBarBottom
+  val listBottomPadding = if (isDesktopStage) 24.dp else (if (currentSong != null) 186.dp else 118.dp) + navBarBottom
 
   AnimatedContent(
     targetState = uiState,

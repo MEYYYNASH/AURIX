@@ -38,6 +38,9 @@ import com.example.R
 import com.example.model.APP_ICON_ARTWORK
 import com.example.model.Song
 import com.example.recommendation.*
+import com.example.ui.glass.AurixCrystalTone
+import com.example.ui.glass.aurixCrystalGlass
+import com.example.ui.glass.aurixCrystalGlassButton
 
 @Composable
 fun ContinueListeningBanner(
@@ -49,12 +52,19 @@ fun ContinueListeningBanner(
   onResumeClick: () -> Unit
 ) {
   val (artPrimary, artSecondary) = rememberArtworkColors(entry.song.artworkUrl, entry.song.title)
-  GlassCard(
-    darkTheme = darkTheme,
-    cornerRadius = 22.dp,
+  Box(
     modifier = Modifier
       .fillMaxWidth()
-      .clickable { onResumeClick() }
+      .aurixCrystalGlassButton(
+        shape = RoundedCornerShape(24.dp),
+        darkTheme = darkTheme,
+        tone = AurixCrystalTone.TINTED,
+        tintColor = artPrimary,
+        cornerRadiusHint = 24.dp,
+        pressedScale = 0.98f,
+        hoveredScale = 1.01f,
+        onClick = onResumeClick
+      )
       .testTag("home_continue_listening_banner")
   ) {
     Box(
@@ -63,7 +73,7 @@ fun ContinueListeningBanner(
         .background(
           Brush.horizontalGradient(
             colors = listOf(
-              artPrimary.copy(alpha = if (darkTheme) 0.16f else 0.10f),
+              artPrimary.copy(alpha = if (darkTheme) 0.16f else 0.08f),
               artSecondary.copy(alpha = if (darkTheme) 0.08f else 0.04f),
               Color.Transparent
             )
@@ -73,8 +83,8 @@ fun ContinueListeningBanner(
       Column(
         modifier = Modifier
           .fillMaxWidth()
-          .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+          .padding(horizontal = 14.dp, vertical = 13.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
       ) {
         Row(
           modifier = Modifier.fillMaxWidth(),
@@ -83,8 +93,10 @@ fun ContinueListeningBanner(
         ) {
           SongArtwork(
             song = entry.song,
-            modifier = Modifier.size(52.dp),
-            cornerRadius = 14.dp
+            modifier = Modifier
+              .size(56.dp)
+              .border(1.dp, Color.White.copy(alpha = if (darkTheme) 0.24f else 0.80f), RoundedCornerShape(16.dp)),
+            cornerRadius = 16.dp
           )
           Column(
             modifier = Modifier.weight(1f),
@@ -101,17 +113,19 @@ fun ContinueListeningBanner(
                   fontSize = 10.sp,
                   letterSpacing = 0.6.sp
                 ),
-                color = AurixTealAccent
+                color = MaterialTheme.colorScheme.primary
               )
               Text(
                 text = "· ${entry.timeAgoLabel}",
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
               )
             }
             Text(
               text = entry.song.title,
-              style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+              style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
               color = MaterialTheme.colorScheme.onSurface,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis
@@ -124,24 +138,28 @@ fun ContinueListeningBanner(
               overflow = TextOverflow.Ellipsis
             )
           }
-          Surface(
-            shape = CircleShape,
-            color = AurixTealAccent,
+          Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
               .minimumInteractiveComponentSize()
-              .clip(CircleShape)
-              .clickable { onResumeClick() }
+              .aurixCrystalGlassButton(
+                shape = CircleShape,
+                darkTheme = darkTheme,
+                tone = AurixCrystalTone.MILKY_PEARL,
+                pressedScale = 0.92f,
+                onClick = onResumeClick
+              )
               .testTag("home_continue_resume_button")
           ) {
             Row(
-              modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+              modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
               if (isCurrent && isPlaying) {
                 EqualizerBars(
                   isPlaying = true,
-                  color = Color(0xFF06201C),
+                  color = Color(0xFF0F172A),
                   reducedMotion = reducedMotion,
                   barWidth = 2.dp,
                   maxHeight = 11.dp
@@ -150,14 +168,14 @@ fun ContinueListeningBanner(
                 Icon(
                   imageVector = Icons.Rounded.PlayArrow,
                   contentDescription = stringResource(id = R.string.home_resume_now),
-                  tint = Color(0xFF06201C),
+                  tint = Color(0xFF0F172A),
                   modifier = Modifier.size(16.dp)
                 )
               }
               Text(
                 text = stringResource(id = R.string.home_resume_now),
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                color = Color(0xFF06201C)
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                color = Color(0xFF0F172A)
               )
             }
           }
@@ -167,10 +185,127 @@ fun ContinueListeningBanner(
             progress = { entry.completedPercent.coerceIn(0.05f, 1f) },
             modifier = Modifier
               .fillMaxWidth()
-              .height(3.dp)
+              .height(3.5.dp)
               .clip(CircleShape),
-            color = AurixTealAccent,
+            color = MaterialTheme.colorScheme.primary,
             trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+fun StartListeningHeroCard(
+  heroSong: Song?,
+  darkTheme: Boolean,
+  onPlayClick: () -> Unit,
+  onExploreMixesClick: () -> Unit
+) {
+  val accent = MaterialTheme.colorScheme.primary
+  Box(
+    modifier = Modifier
+      .fillMaxWidth()
+      .aurixCrystalGlassButton(
+        shape = RoundedCornerShape(24.dp),
+        darkTheme = darkTheme,
+        tone = AurixCrystalTone.TINTED,
+        tintColor = accent,
+        cornerRadiusHint = 24.dp,
+        pressedScale = 0.98f,
+        onClick = if (heroSong != null) onPlayClick else onExploreMixesClick
+      )
+      .testTag("home_start_listening_hero")
+  ) {
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 14.dp, vertical = 14.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+      if (heroSong != null) {
+        SongArtwork(
+          song = heroSong,
+          modifier = Modifier
+            .size(54.dp)
+            .border(1.dp, Color.White.copy(alpha = if (darkTheme) 0.24f else 0.80f), RoundedCornerShape(16.dp)),
+          cornerRadius = 16.dp
+        )
+      } else {
+        Box(
+          contentAlignment = Alignment.Center,
+          modifier = Modifier
+            .size(54.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(accent.copy(alpha = 0.20f))
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.AutoAwesome,
+            contentDescription = null,
+            tint = accent,
+            modifier = Modifier.size(26.dp)
+          )
+        }
+      }
+
+      Column(
+        modifier = Modifier.weight(1f),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+      ) {
+        Text(
+          text = stringResource(id = R.string.home_continue_explore).uppercase(),
+          style = MaterialTheme.typography.labelSmall.copy(
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 10.sp,
+            letterSpacing = 0.6.sp
+          ),
+          color = accent
+        )
+        Text(
+          text = heroSong?.title ?: stringResource(id = R.string.home_daily_discovery_title),
+          style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+          color = MaterialTheme.colorScheme.onSurface,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis
+        )
+        Text(
+          text = heroSong?.artist ?: stringResource(id = R.string.home_continue_explore_sub),
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis
+        )
+      }
+
+      Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+          .minimumInteractiveComponentSize()
+          .aurixCrystalGlassButton(
+            shape = CircleShape,
+            darkTheme = darkTheme,
+            tone = AurixCrystalTone.MILKY_PEARL,
+            pressedScale = 0.92f,
+            onClick = if (heroSong != null) onPlayClick else onExploreMixesClick
+          )
+      ) {
+        Row(
+          modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.PlayArrow,
+            contentDescription = stringResource(id = R.string.home_play_now),
+            tint = Color(0xFF0F172A),
+            modifier = Modifier.size(16.dp)
+          )
+          Text(
+            text = stringResource(id = R.string.home_play_now),
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+            color = Color(0xFF0F172A)
           )
         }
       }
@@ -742,12 +877,18 @@ fun MadeForYouMiniCard(
   testTag: String,
   onClick: () -> Unit
 ) {
-  GlassCard(
-    darkTheme = darkTheme,
-    cornerRadius = 20.dp,
+  Box(
     modifier = Modifier
       .width(196.dp)
-      .clickable { onClick() }
+      .aurixCrystalGlassButton(
+        shape = RoundedCornerShape(22.dp),
+        darkTheme = darkTheme,
+        tone = AurixCrystalTone.TINTED,
+        tintColor = accentColor,
+        cornerRadiusHint = 22.dp,
+        pressedScale = 0.96f,
+        onClick = onClick
+      )
       .testTag(testTag)
   ) {
     Column(

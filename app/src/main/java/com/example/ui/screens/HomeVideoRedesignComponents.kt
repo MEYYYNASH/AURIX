@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -31,12 +32,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.minimumInteractiveComponentSize
 import coil.compose.AsyncImage
+import com.example.R
 import com.example.model.Song
+import com.example.recommendation.DiscoverWeeklyPlaylist
+import com.example.recommendation.MusicDnaProfile
+import com.example.recommendation.PersonalMix
+import com.example.recommendation.SmartPlaylist
 import com.example.ui.glass.AurixCrystalTone
+import com.example.ui.glass.GlassSegmented
+import com.example.ui.glass.LocalAurixHazeState
+import com.example.ui.glass.SegOption
 import com.example.ui.glass.aurixCrystalGlass
 import com.example.ui.glass.aurixCrystalGlassButton
+import com.example.ui.glass.aurixGlassHazeStyle
 import com.example.ui.glass.aurixLiquidTouch
+import com.example.ui.theme.HeartRed
 import com.example.viewmodel.DailyFeedCategory
+import dev.chrisbanes.haze.hazeChild
 
 /**
  * Unified 6 AURIX Theme Presets matching all 6 Now Playing Player Skins.
@@ -191,7 +203,7 @@ val AurixVideoThemePresets: List<VideoThemePreset> = listOf(
 )
 
 /**
- * Clean 2-pill tab bar (`For You` | `Discover`) matching the top of the video (00:01–00:04).
+ * Sliding Liquid Glass 2-pill tab bar (`For You` | `Discover & Mixes`) unified with Library & Search.
  */
 @Composable
 fun VideoHomeTabPills(
@@ -200,41 +212,326 @@ fun VideoHomeTabPills(
   onSelectTab: (Int) -> Unit,
   modifier: Modifier = Modifier
 ) {
+  val hazeState = LocalAurixHazeState.current
+  val backdropBgColor = MaterialTheme.colorScheme.background
+  val segBackdrop = if (hazeState != null) {
+    Modifier.hazeChild(
+      state = hazeState,
+      style = aurixGlassHazeStyle(darkTheme = darkTheme, backgroundColor = backdropBgColor)
+    )
+  } else {
+    Modifier
+  }
+
+  GlassSegmented(
+    options = listOf(
+      SegOption(
+        label = stringResource(id = R.string.home_tab_for_you),
+        icon = Icons.Rounded.Home,
+        testTag = "home_video_tab_0"
+      ),
+      SegOption(
+        label = stringResource(id = R.string.home_tab_discover),
+        icon = Icons.Rounded.AutoAwesome,
+        testTag = "home_video_tab_1"
+      )
+    ),
+    selectedIndex = selectedTab.coerceIn(0, 1),
+    onSelect = onSelectTab,
+    fillWidth = true,
+    darkTheme = darkTheme,
+    backdrop = segBackdrop,
+    modifier = modifier
+  )
+}
+
+/**
+ * Liquid Glass "Your Mixes" shelf on Home (replaces duplicated 2x2 Library shortcut grid).
+ */
+@Composable
+fun HomeLiquidMixesStrip(
+  dailyDiscovery: PersonalMix?,
+  discoverWeekly: DiscoverWeeklyPlaylist?,
+  favoritesMix: PersonalMix?,
+  myMixes: List<PersonalMix>,
+  smartPlaylists: List<SmartPlaylist>,
+  musicDna: MusicDnaProfile?,
+  darkTheme: Boolean,
+  onOpenDailyDiscovery: () -> Unit,
+  onOpenDiscoverWeekly: () -> Unit,
+  onOpenFavoritesMix: () -> Unit,
+  onOpenPersonalMix: (PersonalMix) -> Unit,
+  onOpenSmartPlaylist: (SmartPlaylist) -> Unit,
+  onOpenInsights: () -> Unit,
+  onPlayTracks: (List<Song>) -> Unit,
+  onSeeAllMixes: () -> Unit,
+  modifier: Modifier = Modifier
+) {
   val accent = MaterialTheme.colorScheme.primary
 
-  Row(
-    modifier = modifier.fillMaxWidth(),
-    horizontalArrangement = Arrangement.spacedBy(10.dp)
+  Column(
+    modifier = modifier
+      .fillMaxWidth()
+      .testTag("home_quick_mixes_section"),
+    verticalArrangement = Arrangement.spacedBy(10.dp)
   ) {
-    listOf("For You", "Discover & Mixes").forEachIndexed { index, label ->
-      val selected = selectedTab == index
-      val contentColor = if (selected) {
-        if (darkTheme) Color.White else Color(0xFF0F172A)
-      } else {
-        MaterialTheme.colorScheme.onSurface
-      }
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically
+    ) {
+      Text(
+        text = stringResource(id = R.string.home_quick_mixes_title),
+        style = MaterialTheme.typography.titleMedium.copy(
+          fontWeight = FontWeight.ExtraBold,
+          fontSize = 18.sp
+        ),
+        color = MaterialTheme.colorScheme.onBackground,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.weight(1f)
+      )
       Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-          .weight(1f)
           .minimumInteractiveComponentSize()
-          .height(44.dp)
           .aurixCrystalGlassButton(
             shape = CircleShape,
             darkTheme = darkTheme,
-            tone = if (selected) AurixCrystalTone.TINTED else AurixCrystalTone.NEUTRAL,
-            tintColor = accent,
-            isFocused = selected,
+            tone = AurixCrystalTone.NEUTRAL,
             pressedScale = 0.94f,
-            role = Role.Tab,
-            onClick = { onSelectTab(index) }
+            onClick = onSeeAllMixes
           )
-          .testTag("home_video_tab_$index")
+          .testTag("home_see_all_mixes_button")
       ) {
+        Row(
+          modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+          Text(
+            text = stringResource(id = R.string.home_see_all_mixes),
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+            color = accent
+          )
+          Icon(
+            imageVector = Icons.Rounded.ChevronRight,
+            contentDescription = null,
+            tint = accent,
+            modifier = Modifier.size(15.dp)
+          )
+        }
+      }
+    }
+
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .horizontalScroll(rememberScrollState()),
+      horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+      HomeCompactMixGlassTile(
+        title = stringResource(id = R.string.home_daily_discovery_title),
+        subtitle = if (dailyDiscovery != null && dailyDiscovery.tracks.isNotEmpty()) {
+          "${dailyDiscovery.tracks.size} tracks"
+        } else {
+          dailyDiscovery?.subtitle ?: stringResource(id = R.string.mix_empty_loading)
+        },
+        icon = Icons.Rounded.Explore,
+        accentColor = accent,
+        artworkUrl = dailyDiscovery?.tracks?.firstOrNull()?.artworkUrl,
+        darkTheme = darkTheme,
+        canQuickPlay = !dailyDiscovery?.tracks.isNullOrEmpty(),
+        onQuickPlay = { dailyDiscovery?.tracks?.let(onPlayTracks) },
+        onClick = onOpenDailyDiscovery,
+        modifier = Modifier.testTag("home_mix_pill_daily")
+      )
+
+      HomeCompactMixGlassTile(
+        title = stringResource(id = R.string.home_discover_weekly_title),
+        subtitle = if (discoverWeekly != null && discoverWeekly.tracks.isNotEmpty()) {
+          "${discoverWeekly.tracks.size} picks · ${discoverWeekly.weekKey}"
+        } else {
+          stringResource(id = R.string.home_discover_weekly_empty)
+        },
+        icon = Icons.Rounded.AutoAwesome,
+        accentColor = Color(0xFFA47BFF),
+        artworkUrl = discoverWeekly?.tracks?.firstOrNull()?.artworkUrl,
+        darkTheme = darkTheme,
+        canQuickPlay = !discoverWeekly?.tracks.isNullOrEmpty(),
+        onQuickPlay = { discoverWeekly?.tracks?.let(onPlayTracks) },
+        onClick = onOpenDiscoverWeekly,
+        modifier = Modifier.testTag("home_mix_pill_weekly")
+      )
+
+      if (favoritesMix != null && favoritesMix.tracks.isNotEmpty()) {
+        HomeCompactMixGlassTile(
+          title = stringResource(id = R.string.home_favorites_mix_title),
+          subtitle = "${favoritesMix.tracks.size} favorites",
+          icon = Icons.Rounded.Favorite,
+          accentColor = HeartRed,
+          artworkUrl = favoritesMix.tracks.firstOrNull()?.artworkUrl,
+          darkTheme = darkTheme,
+          canQuickPlay = true,
+          onQuickPlay = { onPlayTracks(favoritesMix.tracks) },
+          onClick = onOpenFavoritesMix,
+          modifier = Modifier.testTag("home_mix_pill_favorites")
+        )
+      }
+
+      myMixes.take(3).forEach { mix ->
+        val mixTint = parseHexColor(mix.accentHex, darkTheme)
+        HomeCompactMixGlassTile(
+          title = mix.title,
+          subtitle = "${mix.tracks.size} tracks",
+          icon = Icons.Rounded.QueueMusic,
+          accentColor = mixTint,
+          artworkUrl = mix.artworkUrl.takeIf { it.isNotBlank() } ?: mix.tracks.firstOrNull()?.artworkUrl,
+          darkTheme = darkTheme,
+          canQuickPlay = mix.tracks.isNotEmpty(),
+          onQuickPlay = { onPlayTracks(mix.tracks) },
+          onClick = { onOpenPersonalMix(mix) },
+          modifier = Modifier.testTag("home_mix_pill_${mix.id}")
+        )
+      }
+
+      if (myMixes.isEmpty()) {
+        smartPlaylists.take(2).forEach { sp ->
+          HomeCompactMixGlassTile(
+            title = sp.title,
+            subtitle = "${sp.tracks.size} tracks",
+            icon = Icons.Rounded.GraphicEq,
+            accentColor = AurixTealAccent,
+            artworkUrl = sp.tracks.firstOrNull()?.artworkUrl,
+            darkTheme = darkTheme,
+            canQuickPlay = sp.tracks.isNotEmpty(),
+            onQuickPlay = { onPlayTracks(sp.tracks) },
+            onClick = { onOpenSmartPlaylist(sp) },
+            modifier = Modifier.testTag("home_smart_pill_${sp.id}")
+          )
+        }
+      }
+
+      HomeCompactMixGlassTile(
+        title = stringResource(id = R.string.insights_pill_title),
+        subtitle = musicDna?.takeIf { it.hasEnoughHistory }?.let { "${it.totalQualifiedPlays} plays" }
+          ?: stringResource(id = R.string.insights_pill_sub),
+        icon = Icons.Rounded.Insights,
+        accentColor = MaterialTheme.colorScheme.secondary,
+        artworkUrl = null,
+        darkTheme = darkTheme,
+        canQuickPlay = false,
+        onQuickPlay = {},
+        onClick = onOpenInsights,
+        modifier = Modifier.testTag("home_mix_pill_insights")
+      )
+    }
+  }
+}
+
+@Composable
+private fun HomeCompactMixGlassTile(
+  title: String,
+  subtitle: String,
+  icon: ImageVector,
+  accentColor: Color,
+  artworkUrl: String?,
+  darkTheme: Boolean,
+  canQuickPlay: Boolean,
+  onQuickPlay: () -> Unit,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier
+) {
+  Box(
+    modifier = modifier
+      .width(164.dp)
+      .aurixCrystalGlassButton(
+        shape = RoundedCornerShape(20.dp),
+        darkTheme = darkTheme,
+        tone = AurixCrystalTone.TINTED,
+        tintColor = accentColor,
+        cornerRadiusHint = 20.dp,
+        pressedScale = 0.96f,
+        hoveredScale = 1.02f,
+        onClick = onClick
+      )
+  ) {
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(11.dp),
+      verticalArrangement = Arrangement.spacedBy(9.dp)
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        Box(
+          contentAlignment = Alignment.Center,
+          modifier = Modifier
+            .size(40.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(
+              Brush.linearGradient(
+                listOf(accentColor.copy(alpha = 0.34f), accentColor.copy(alpha = 0.14f))
+              )
+            )
+            .border(0.75.dp, Color.White.copy(alpha = if (darkTheme) 0.24f else 0.72f), RoundedCornerShape(12.dp))
+        ) {
+          if (!artworkUrl.isNullOrBlank()) {
+            AsyncImage(
+              model = artworkUrl,
+              contentDescription = title,
+              contentScale = ContentScale.Crop,
+              modifier = Modifier.fillMaxSize()
+            )
+          } else {
+            Icon(
+              imageVector = icon,
+              contentDescription = null,
+              tint = if (darkTheme) Color.White else accentColor,
+              modifier = Modifier.size(20.dp)
+            )
+          }
+        }
+
+        if (canQuickPlay) {
+          Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+              .minimumInteractiveComponentSize()
+              .size(32.dp)
+              .clip(CircleShape)
+              .background(accentColor.copy(alpha = if (darkTheme) 0.26f else 0.16f))
+              .border(0.75.dp, accentColor.copy(alpha = 0.45f), CircleShape)
+              .clickable(onClick = onQuickPlay)
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.PlayArrow,
+              contentDescription = stringResource(id = R.string.album_action_play),
+              tint = if (darkTheme) Color.White else accentColor,
+              modifier = Modifier.size(17.dp)
+            )
+          }
+        }
+      }
+
+      Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
-          text = label,
-          style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-          color = contentColor,
+          text = title,
+          style = MaterialTheme.typography.labelLarge.copy(
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 13.5.sp
+          ),
+          color = MaterialTheme.colorScheme.onSurface,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis
+        )
+        Text(
+          text = subtitle,
+          style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis
         )
@@ -244,9 +541,7 @@ fun VideoHomeTabPills(
 }
 
 /**
- * Clean 2×2 Quick Playlist Grid matching 00:01–00:04 of the video:
- *  - Liked Songs | My Songs
- *  - Recently Played | + Create playlist
+ * Clean 2×2 Quick Playlist Grid (retained for optional reuse).
  */
 @Composable
 fun VideoHomeQuickPlaylistGrid(
@@ -444,9 +739,7 @@ private fun VideoQuickGridTile(
 }
 
 /**
- * Compact 1-Tap "Every Theme · Pick Your Player" switcher strip directly on Home
- * so the user immediately sees and can test the Pop Cream, Violet Dark, Neon Lime,
- * and Player Skin transformations from the video!
+ * Compact 1-Tap "Every Theme · Pick Your Player" switcher strip.
  */
 @Composable
 fun VideoThemeAndSkinQuickStrip(
@@ -577,8 +870,7 @@ fun VideoThemeAndSkinQuickStrip(
 }
 
 /**
- * Clean Ranked Trending Chart List (exact video frames 00:01–00:04):
- * Header with `Trending` + filter pills (`Week` | `Month` | `Year`) + numbered rows `1`, `2`, `3`...
+ * Liquid Glass Ranked Trending Chart List with feed filter pills & ranked song cards.
  */
 @Composable
 fun VideoRankedTrendingChartSection(
@@ -598,7 +890,9 @@ fun VideoRankedTrendingChartSection(
   val chipInactiveBg = if (darkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f)
 
   Column(
-    modifier = modifier.fillMaxWidth().testTag("home_video_ranked_trending"),
+    modifier = modifier
+      .fillMaxWidth()
+      .testTag("home_video_ranked_trending"),
     verticalArrangement = Arrangement.spacedBy(12.dp)
   ) {
     Row(
@@ -612,7 +906,7 @@ fun VideoRankedTrendingChartSection(
       ) {
         Text(
           text = "Trending",
-          style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold, fontSize = 21.sp),
+          style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold, fontSize = 20.sp),
           color = MaterialTheme.colorScheme.onBackground
         )
         Icon(
@@ -623,13 +917,16 @@ fun VideoRankedTrendingChartSection(
         )
       }
 
-      // Period / Feed Filter Pills (Week / Month / Year style from video)
       val feedOptions = listOf(
         DailyFeedCategory.TIKTOK_VIRAL to "Week",
         DailyFeedCategory.DAILY_CHARTS to "Month",
-        DailyFeedCategory.PHONK_EDITS to "Year"
+        DailyFeedCategory.PHONK_EDITS to "Year",
+        DailyFeedCategory.KHMER_ASIA to "Khmer"
       )
-      Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+      Row(
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+      ) {
         feedOptions.forEach { (cat, label) ->
           val active = selectedFeed == cat
           Box(
@@ -657,153 +954,161 @@ fun VideoRankedTrendingChartSection(
       }
     }
 
-    if (isLoading && songs.isEmpty()) {
-      Box(
-        modifier = Modifier
-          .fillMaxWidth()
-          .height(140.dp),
-        contentAlignment = Alignment.Center
-      ) {
-        CircularProgressIndicator(color = accent, strokeWidth = 2.5.dp)
-      }
-    } else if (songs.isEmpty()) {
-      Surface(
-        onClick = onRefresh,
-        shape = RoundedCornerShape(16.dp),
-        color = chipInactiveBg,
-        modifier = Modifier.fillMaxWidth()
-      ) {
-        Row(
-          modifier = Modifier.padding(16.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.Center
+    Box(
+      modifier = Modifier
+        .fillMaxWidth()
+        .aurixCrystalGlass(
+          shape = RoundedCornerShape(24.dp),
+          darkTheme = darkTheme,
+          tone = AurixCrystalTone.NEUTRAL,
+          cornerRadiusHint = 24.dp
+        )
+        .padding(horizontal = 10.dp, vertical = 10.dp)
+    ) {
+      if (isLoading && songs.isEmpty()) {
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(140.dp),
+          contentAlignment = Alignment.Center
         ) {
-          Icon(Icons.Rounded.Refresh, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
-          Spacer(Modifier.width(8.dp))
-          Text(
-            text = "Tap to load Trending charts",
-            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = MaterialTheme.colorScheme.onSurface
-          )
+          CircularProgressIndicator(color = accent, strokeWidth = 2.5.dp)
         }
-      }
-    } else {
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        val displayList = songs.take(10)
-        displayList.forEachIndexed { idx, song ->
-          val isActive = currentSongId == song.id
-          val rowInteraction = remember(song.id) { MutableInteractionSource() }
-          Surface(
-            onClick = { onSongClick(song, songs) },
-            interactionSource = rowInteraction,
-            shape = RoundedCornerShape(15.dp),
-            color = if (isActive) {
-              accent.copy(alpha = if (darkTheme) 0.16f else 0.12f)
-            } else {
-              Color.Transparent
-            },
-            modifier = Modifier
-              .fillMaxWidth()
-              .aurixLiquidTouch(
-                interactionSource = rowInteraction,
-                pressedScale = 0.974f,
-                hoveredScale = 1.012f,
-                glowShape = RoundedCornerShape(15.dp),
-                touchGlowAlpha = 0.11f
-              )
-              .testTag("home_ranked_song_row_${idx + 1}")
+      } else if (songs.isEmpty()) {
+        Surface(
+          onClick = onRefresh,
+          shape = RoundedCornerShape(16.dp),
+          color = chipInactiveBg,
+          modifier = Modifier.fillMaxWidth()
+        ) {
+          Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
           ) {
-            Row(
+            Icon(Icons.Rounded.Refresh, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+              text = "Tap to load Trending charts",
+              style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+              color = MaterialTheme.colorScheme.onSurface
+            )
+          }
+        }
+      } else {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          val displayList = songs.take(10)
+          displayList.forEachIndexed { idx, song ->
+            val isActive = currentSongId == song.id
+            val rowInteraction = remember(song.id) { MutableInteractionSource() }
+            Surface(
+              onClick = { onSongClick(song, songs) },
+              interactionSource = rowInteraction,
+              shape = RoundedCornerShape(16.dp),
+              color = if (isActive) {
+                accent.copy(alpha = if (darkTheme) 0.18f else 0.12f)
+              } else {
+                Color.Transparent
+              },
               modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 6.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-              // Crisp Rank Number ("1", "2", "3"...)
-              Text(
-                text = "${idx + 1}",
-                style = MaterialTheme.typography.titleMedium.copy(
-                  fontWeight = FontWeight.ExtraBold,
-                  fontSize = 15.sp
-                ),
-                color = if (idx < 3 || isActive) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.width(22.dp)
-              )
-
-              // Clean Rounded Square Artwork
-              Box(
-                modifier = Modifier
-                  .size(48.dp)
-                  .clip(RoundedCornerShape(11.dp))
-                  .background(chipInactiveBg)
-              ) {
-                AsyncImage(
-                  model = song.artworkUrl,
-                  contentDescription = song.title,
-                  contentScale = ContentScale.Crop,
-                  modifier = Modifier.fillMaxSize()
+                .aurixLiquidTouch(
+                  interactionSource = rowInteraction,
+                  pressedScale = 0.974f,
+                  hoveredScale = 1.012f,
+                  glowShape = RoundedCornerShape(16.dp),
+                  touchGlowAlpha = 0.11f
                 )
-                if (isActive && isPlaying) {
-                  Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                      .fillMaxSize()
-                      .background(Color.Black.copy(alpha = 0.45f))
-                  ) {
-                    Icon(
-                      imageVector = Icons.Rounded.GraphicEq,
-                      contentDescription = "Playing",
-                      tint = Color.White,
-                      modifier = Modifier.size(20.dp)
-                    )
+                .testTag("home_ranked_song_row_${idx + 1}")
+            ) {
+              Row(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .padding(horizontal = 6.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+              ) {
+                Text(
+                  text = "${idx + 1}",
+                  style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 15.sp
+                  ),
+                  color = if (idx < 3 || isActive) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                  modifier = Modifier.width(22.dp)
+                )
+
+                Box(
+                  modifier = Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(chipInactiveBg)
+                ) {
+                  AsyncImage(
+                    model = song.artworkUrl,
+                    contentDescription = song.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                  )
+                  if (isActive && isPlaying) {
+                    Box(
+                      contentAlignment = Alignment.Center,
+                      modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.45f))
+                    ) {
+                      Icon(
+                        imageVector = Icons.Rounded.GraphicEq,
+                        contentDescription = "Playing",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                      )
+                    }
                   }
                 }
-              }
 
-              // Track Title & Artist
-              Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-              ) {
-                Text(
-                  text = song.title,
-                  style = MaterialTheme.typography.bodyLarge.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.5.sp
-                  ),
-                  color = if (isActive) accent else MaterialTheme.colorScheme.onSurface,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                  text = song.artist,
-                  style = MaterialTheme.typography.bodySmall,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis
-                )
-              }
-
-              val favInteraction = remember(song.id) { MutableInteractionSource() }
-              IconButton(
-                onClick = { onFavoriteClick(song) },
-                interactionSource = favInteraction,
-                modifier = Modifier
-                  .minimumInteractiveComponentSize()
-                  .size(38.dp)
-                  .aurixLiquidTouch(
-                    interactionSource = favInteraction,
-                    pressedScale = 0.86f,
-                    glowShape = CircleShape
+                Column(
+                  modifier = Modifier.weight(1f),
+                  verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                  Text(
+                    text = song.title,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                      fontWeight = FontWeight.Bold,
+                      fontSize = 14.5.sp
+                    ),
+                    color = if (isActive) accent else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                   )
-              ) {
-                Icon(
-                  imageVector = if (song.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                  contentDescription = "Favorite",
-                  tint = if (song.isFavorite) Color(0xFFFF3B5C) else MaterialTheme.colorScheme.onSurfaceVariant,
-                  modifier = Modifier.size(19.dp)
-                )
+                  Text(
+                    text = song.artist,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                  )
+                }
+
+                val favInteraction = remember(song.id) { MutableInteractionSource() }
+                IconButton(
+                  onClick = { onFavoriteClick(song) },
+                  interactionSource = favInteraction,
+                  modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .aurixLiquidTouch(
+                      interactionSource = favInteraction,
+                      pressedScale = 0.86f,
+                      glowShape = CircleShape
+                    )
+                ) {
+                  Icon(
+                    imageVector = if (song.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    contentDescription = "Favorite",
+                    tint = if (song.isFavorite) Color(0xFFFF3B5C) else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(19.dp)
+                  )
+                }
               }
             }
           }

@@ -342,8 +342,8 @@ fun AurixCleanDock(
 
   Column(
     modifier = modifier
-      .padding(horizontal = 22.dp)
-      .widthIn(max = 390.dp)
+      .padding(horizontal = 18.dp)
+      .widthIn(max = 420.dp)
       .fillMaxWidth(),
     horizontalAlignment = Alignment.CenterHorizontally
   ) {

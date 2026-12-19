@@ -195,7 +195,7 @@ fun HomeScreen(
       verticalArrangement = Arrangement.spacedBy(20.dp),
       contentPadding = PaddingValues(
         top = 14.dp,
-        bottom = if (isDesktopStage) 24.dp else if (currentSong != null) 205.dp else 135.dp
+        bottom = if (isDesktopStage) 24.dp else if (currentSong != null) 186.dp else 118.dp
       )
     ) {
       // 0. Editorial Header with Personalized Time-of-Day Greeting + Actions
@@ -227,8 +227,8 @@ fun HomeScreen(
                 text = stringResource(id = greetingRes),
                 style = MaterialTheme.typography.titleLarge.copy(
                   fontWeight = FontWeight.ExtraBold,
-                  fontSize = 22.sp,
-                  letterSpacing = 0.2.sp
+                  fontSize = 25.sp,
+                  letterSpacing = (-0.2).sp
                 ),
                 color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 1,
@@ -251,44 +251,75 @@ fun HomeScreen(
             }
           }
 
-          val refreshFeedInteraction = remember { MutableInteractionSource() }
-          IconButton(
-            onClick = {
-              if (!isLoadingFeatured) {
-                onRefreshDailyFeed()
-              }
-            },
-            enabled = !isLoadingFeatured,
-            interactionSource = refreshFeedInteraction,
-            modifier = Modifier
-              .minimumInteractiveComponentSize()
-              .aurixLiquidTouch(
-                interactionSource = refreshFeedInteraction,
-                enabled = !isLoadingFeatured,
-                pressedScale = 0.89f,
-                glowShape = CircleShape
-              )
-              .aurixCrystalGlass(
-                shape = CircleShape,
-                darkTheme = darkTheme,
-                tone = AurixCrystalTone.NEUTRAL
-              )
-              .testTag("home_refresh_feed_button")
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
           ) {
-            if (isLoadingFeatured) {
-              OrbiView(
-                state = OrbiState.Scanning,
-                size = 30.dp,
-                runner = OrbiRunner.Refresh,
-                reducedMotion = reducedMotion
-              )
-            } else {
+            val searchNavInteraction = remember { MutableInteractionSource() }
+            IconButton(
+              onClick = onOpenSearch,
+              interactionSource = searchNavInteraction,
+              modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .aurixLiquidTouch(
+                  interactionSource = searchNavInteraction,
+                  pressedScale = 0.89f,
+                  glowShape = CircleShape
+                )
+                .aurixCrystalGlass(
+                  shape = CircleShape,
+                  darkTheme = darkTheme,
+                  tone = AurixCrystalTone.NEUTRAL
+                )
+                .testTag("home_search_button")
+            ) {
               Icon(
-                imageVector = Icons.Rounded.Refresh,
-                contentDescription = stringResource(id = R.string.home_refresh_cd),
+                imageVector = Icons.Rounded.Search,
+                contentDescription = stringResource(id = R.string.nav_search),
                 tint = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.size(20.dp)
               )
+            }
+
+            val refreshFeedInteraction = remember { MutableInteractionSource() }
+            IconButton(
+              onClick = {
+                if (!isLoadingFeatured) {
+                  onRefreshDailyFeed()
+                }
+              },
+              enabled = !isLoadingFeatured,
+              interactionSource = refreshFeedInteraction,
+              modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .aurixLiquidTouch(
+                  interactionSource = refreshFeedInteraction,
+                  enabled = !isLoadingFeatured,
+                  pressedScale = 0.89f,
+                  glowShape = CircleShape
+                )
+                .aurixCrystalGlass(
+                  shape = CircleShape,
+                  darkTheme = darkTheme,
+                  tone = AurixCrystalTone.NEUTRAL
+                )
+                .testTag("home_refresh_feed_button")
+            ) {
+              if (isLoadingFeatured) {
+                OrbiView(
+                  state = OrbiState.Scanning,
+                  size = 30.dp,
+                  runner = OrbiRunner.Refresh,
+                  reducedMotion = reducedMotion
+                )
+              } else {
+                Icon(
+                  imageVector = Icons.Rounded.Refresh,
+                  contentDescription = stringResource(id = R.string.home_refresh_cd),
+                  tint = MaterialTheme.colorScheme.onSurface,
+                  modifier = Modifier.size(20.dp)
+                )
+              }
             }
           }
         }
@@ -304,23 +335,10 @@ fun HomeScreen(
       }
 
       if (homeVideoTab == 0) {
-        // Clean 2x2 Quick Playlist Grid (For You only — keeps Discover & Mixes focused)
-        item {
-          VideoHomeQuickPlaylistGrid(
-            favoritesCount = favoritesCount,
-            localSongsCount = localSongsCount,
-            recentArtworkUrl = recentlyPlayed.firstOrNull()?.artworkUrl,
-            darkTheme = darkTheme,
-            onOpenLikedSongs = { onOpenLibraryTab(1) },
-            onOpenMySongs = { onOpenLibraryTab(0) },
-            onOpenRecent = { onOpenLibraryTab(2) },
-            onCreateOrImportPlaylist = onOpenAlbum
-          )
-        }
-        // Optional Continue Listening strip right above Trending when a recent track exists
+        // 1. Continue Listening or Start Listening Liquid Glass Hero
         val latestPlay = recentPlayEntries.firstOrNull()
-        if (latestPlay != null) {
-          item {
+        item {
+          if (latestPlay != null) {
             ContinueListeningBanner(
               entry = latestPlay,
               isCurrent = currentSong?.id == latestPlay.song.id,
@@ -331,7 +349,40 @@ fun HomeScreen(
                 onSongClick(latestPlay.song, recentlyPlayed.ifEmpty { listOf(latestPlay.song) })
               }
             )
+          } else {
+            val heroSong = featuredTracks.firstOrNull() ?: dailyDiscovery?.tracks?.firstOrNull()
+            StartListeningHeroCard(
+              heroSong = heroSong,
+              darkTheme = darkTheme,
+              onPlayClick = {
+                if (heroSong != null) {
+                  onSongClick(heroSong, featuredTracks.ifEmpty { listOf(heroSong) })
+                }
+              },
+              onExploreMixesClick = { homeVideoTab = 1 }
+            )
           }
+        }
+
+        // 2. Your Mixes Liquid Glass Shelf (replaces duplicated 2x2 Library shortcut grid)
+        item {
+          HomeLiquidMixesStrip(
+            dailyDiscovery = dailyDiscovery,
+            discoverWeekly = discoverWeekly,
+            favoritesMix = favoritesMix,
+            myMixes = myMixes,
+            smartPlaylists = smartPlaylists,
+            musicDna = musicDna,
+            darkTheme = darkTheme,
+            onOpenDailyDiscovery = onOpenDailyDiscovery,
+            onOpenDiscoverWeekly = onOpenDiscoverWeekly,
+            onOpenFavoritesMix = onOpenFavoritesMix,
+            onOpenPersonalMix = onOpenPersonalMix,
+            onOpenSmartPlaylist = onOpenSmartPlaylist,
+            onOpenInsights = onOpenInsights,
+            onPlayTracks = onPlayTracks,
+            onSeeAllMixes = { homeVideoTab = 1 }
+          )
         }
 
         // Ranked Trending Chart immediately visible on For You
@@ -518,16 +569,22 @@ fun HomeScreen(
             ) {
               playlistsToShow.forEach { playlist ->
                 val mood = playlist.mood
-                GlassCard(
-                  darkTheme = darkTheme,
-                  cornerRadius = 18.dp,
+                Box(
                   modifier = Modifier
-                    .width(146.dp)
-                    .clickable { onOpenMoodPlaylist(mood) }
+                    .width(148.dp)
+                    .aurixCrystalGlassButton(
+                      shape = RoundedCornerShape(20.dp),
+                      darkTheme = darkTheme,
+                      tone = AurixCrystalTone.TINTED,
+                      tintColor = MaterialTheme.colorScheme.primary,
+                      cornerRadiusHint = 20.dp,
+                      pressedScale = 0.96f,
+                      onClick = { onOpenMoodPlaylist(mood) }
+                    )
                     .testTag("home_mood_card_${mood.id}")
                 ) {
                   Column(
-                    modifier = Modifier.padding(12.dp),
+                    modifier = Modifier.padding(13.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                   ) {
                     Row(

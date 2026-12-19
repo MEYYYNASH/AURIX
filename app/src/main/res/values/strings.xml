@@ -125,16 +125,16 @@
     <string name="whats_new_title">What\&#39;s New in AURIX v%1$s</string>
     <string name="whats_new_got_it">Got it</string>
     <string name="whats_new_view_updates">Updates</string>
-    <string name="khmer_release_notes_button">Khmer Release Notes (v2.8.8-beta.2)</string>
-    <string name="khmer_release_notes_pill">ភាសាខ្មែរ · v2.8.8-beta.2</string>
+    <string name="khmer_release_notes_button">Khmer Release Notes (v2.9.1)</string>
+    <string name="khmer_release_notes_pill">ភាសាខ្មែរ · v2.9.1</string>
     <string name="khmer_release_notes_title">កំណត់ត្រាកំណែថ្មី (ភាសាខ្មែរ)</string>
-    <string name="khmer_release_notes_subtitle">ព័ត៌មានលម្អិតអំពីការអាប់ដេត AURIX v2.8.8-beta.2</string>
-    <string name="khmer_release_notes_sec1_title">កែលម្អ Radial Arc Player (Radial Arc Polish)</string>
-    <string name="khmer_release_notes_sec1_body">ផ្ទៃលេង AMOLED ខ្មៅសុទ្ធទាក់ទាញ កាតក្របចម្រៀងអណ្តែតរលូន ម៉ឺនុយកំណត់រហ័សនៅជ្រុងលើស្តាំ (Popover) បារសំឡេងរំញ័រ និងពណ៌បត់បែនតាមគម្របអាល់ប៊ុម ព្រមទាំងប៊ូតុងចែករំលែកទំនុកច្រៀង ១ ប៉ះ។</string>
-    <string name="khmer_release_notes_sec2_title">ចលនាតំបន់ក្រហមរំញ័រតាមចង្វាក់ភ្លេង (Beat-Reactive Red Zone)</string>
-    <string name="khmer_release_notes_sec2_body">បន្ទាត់ខ្នាតកោង (Arc Ticks) ក្នុងតំបន់ក្រហមខាងក្រោមក្របចម្រៀង រំញ័រ (ញាក់) មានលំដាប់លំដោយរលូនតាមចង្វាក់ BPM និងកម្រិតសំឡេងពិត ជាមួយពន្លឺគែមកោង និងចំណុច Playhead ភ្លឺស្រស់។</string>
-    <string name="khmer_release_notes_sec3_title">កែសម្រួលកំហុស និងអក្សរខ្មែរ (Bug Fixes &amp; Clarity)</string>
-    <string name="khmer_release_notes_sec3_body">ជួសជុលបញ្ហាទាញរៀបចំបទចម្រៀងក្នុងតារាង Up Next កុំឱ្យត្រួតគ្នាឬព្រិល ដកចេញការពង្រីកពាក្យទំនុកច្រៀងដែលរញ៉េរញ៉ៃជំនួសដោយចលនារលូន (Smooth Sweep) និងកែពុម្ពអក្សរខ្មែរឱ្យច្បាស់ល្អគ្រប់បន្ទាត់។</string>
+    <string name="khmer_release_notes_subtitle">ព័ត៌មានលម្អិតអំពីការអាប់ដេត AURIX v2.9.1</string>
+    <string name="khmer_release_notes_sec1_title">ផ្ទៃ Home រចនាបថ Liquid Glass ថ្មី (Liquid Glass Home)</string>
+    <string name="khmer_release_notes_sec1_body">រៀបចំអេក្រង់ Home ឡើងវិញជាមួយរបារប្តូរ For You / Discover &amp; Mixes កាត Continue Listening និងជួរ Your Mixes ដោយកាត់បន្ថយប៊ូតុងជាន់គ្នានិងរក្សាទម្រង់ស្អាតស្រឡះ។</string>
+    <string name="khmer_release_notes_sec2_title">ស្វែងរកឆ្លាតវៃតែមួយ និង Mini-Player ថ្មី (Smart Search &amp; Mini-Player)</string>
+    <string name="khmer_release_notes_sec2_body">របារស្វែងរកតែមួយដឹងដោយស្វ័យប្រវត្តិទាំងពាក្យស្វែងរក តំណភ្ជាប់ YouTube / TikTok និងតារាងទាញយក ព្រមទាំងកែលម្អ Mini-Player ឱ្យអូសឆ្វេងស្តាំប្តូរបទបានរលូន។</string>
+    <string name="khmer_release_notes_sec3_title">Now Playing ៣ ផ្ទាំង និងតារាង Queue (Player | Lyrics | Queue)</string>
+    <string name="khmer_release_notes_sec3_body">បន្ថែមផ្ទាំង Player | Lyrics | Queue នៅខាងលើ Now Playing រួមបញ្ចូលតារាង Up Next Queue ដែលអាចអូសរៀបលំដាប់ លុបបទ និងគ្រប់គ្រង DJ Auto-Mix បានភ្លាមៗ។</string>
     <string name="khmer_release_notes_confirm">យល់ព្រម</string>
     <string name="lang_english">English</string>
     <string name="lang_khmer">ភាសាខ្មែរ</string>
@@ -1274,6 +1274,18 @@
     <string name="studio_cd_rewind">Rewind 10 seconds</string>
     <string name="studio_cd_fast_forward">Fast forward 10 seconds</string>
     <string name="studio_double_tap_fav_cd">Album cover, double-tap to favorite</string>
+    <string name="home_quick_mixes_title">Your Mixes</string>
+    <string name="home_see_all_mixes">See all</string>
+    <string name="home_continue_explore">Start Listening</string>
+    <string name="home_continue_explore_sub">Jump into your personalized daily mix</string>
+    <string name="home_tab_for_you">For You</string>
+    <string name="home_tab_discover">Discover &amp; Mixes</string>
+    <string name="search_smart_placeholder">Search songs, artists, or paste a music link…</string>
+    <string name="search_smart_link_detected">%1$s link detected</string>
+    <string name="search_smart_import_action">Analyze &amp; Import</string>
+    <string name="search_mode_smart_all">Smart Search</string>
+    <string name="search_mode_link_import">Link &amp; Batch</string>
+    <string name="np_sideways_label">Landscape</string>
 </resources>
 
 
