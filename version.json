@@ -2,9 +2,9 @@
   "versionName": "2.9.1",
   "versionCode": 20901,
   "releaseDate": "2026-12-18",
-  "releaseTimestampMs": 1797641200000,
+  "releaseTimestampMs": 1797641793000,
   "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.9.1/AURIX-v2.9.1.apk",
-  "sha256": "",
+  "sha256": "c01859f93d92591a70aee0e41c6258addd7f4d3662c0c27aa98bc15cf5c61f7c",
   "mandatory": false,
   "notes": [
     "Liquid Glass Home, Unified Smart Search, Mini-Player & 3-Tab Now Playing (v2.9.1): Redesigned Home with a Liquid Glass For You / Discover & Mixes switcher, Continue Listening hero banner, and Your Mixes shelf replacing the duplicated 2x2 Library shortcut grid; unified Search into one smart Liquid Glass bar that auto-detects keywords as well as YouTube & TikTok links with playlist analysis and download queue status; upgraded the floating Mini-Player with horizontal track-swipe cues and unified iOS 26 Liquid Glass dock spacing; and upgraded Now Playing with a 3-tab Player | Lyrics | Queue header and embedded Up Next Queue reordering, swipe-to-remove, and DJ Auto-Mix controls",
