@@ -3,6 +3,7 @@ package com.example.ui.screens
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -15,7 +16,6 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -41,7 +41,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -53,16 +53,15 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
@@ -77,6 +76,7 @@ import androidx.compose.material.icons.rounded.NorthWest
 import androidx.compose.material.icons.rounded.Piano
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Whatshot
@@ -84,13 +84,10 @@ import androidx.compose.material3.*
 import androidx.compose.material3.minimumInteractiveComponentSize
 import com.example.ui.theme.LocalAurixDesktopStageActive
 import com.example.ui.glass.AurixCrystalTone
-import com.example.ui.glass.GlassSegmented
-import com.example.ui.glass.LocalAurixHazeState
 import com.example.ui.glass.LocalAurixLiquidGlass
 import com.example.ui.glass.SegOption
 import com.example.ui.glass.aurixCrystalGlass
 import com.example.ui.glass.aurixCrystalGlassButton
-import com.example.ui.glass.aurixGlassHazeStyle
 import com.example.ui.glass.aurixLiquidTouch
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -101,10 +98,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -114,23 +109,29 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import dev.chrisbanes.haze.hazeChild
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -144,10 +145,17 @@ import com.example.model.AlbumInfo
 import com.example.model.Song
 import com.example.model.computeAlbumId
 import com.example.recommendation.TrackMetadataClassifier
-import androidx.compose.material.icons.rounded.Sync
 import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+private val AurixLibEase = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+
+private fun performLightLibraryTap(view: android.view.View, haptic: HapticFeedback) {
+  if (!view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)) {
+    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+  }
+}
 
 internal const val GENRE_FILTER_ALL = "ALL"
 
@@ -256,6 +264,7 @@ fun LibraryScreen(
   val context = LocalContext.current
   val focusManager = LocalFocusManager.current
   val haptic = LocalHapticFeedback.current
+  val view = LocalView.current
   val isInspection = LocalInspectionMode.current
   val systemAnimatorScale = remember(context, isInspection) {
     if (isInspection) 1f
@@ -286,6 +295,17 @@ fun LibraryScreen(
   val coverlessLocalCount = remember(localSongs) {
     localSongs.count { it.artworkUrl.isBlank() || it.artworkUrl == APP_ICON_ARTWORK }
   }
+
+  // Card entrance animation runs ONLY on first load of LibraryScreen, never on re-render/search/tab/selection.
+  var hasPlayedInitialGridEntrance by rememberSaveable { mutableStateOf(false) }
+  val allowFirstLoadGridEntrance = remember { !hasPlayedInitialGridEntrance && !effectiveReducedMotion }
+  LaunchedEffect(Unit) {
+    if (!hasPlayedInitialGridEntrance) {
+      delay(820L)
+      hasPlayedInitialGridEntrance = true
+    }
+  }
+
   LaunchedEffect(selectedTab) {
     if (multiSelectMode) {
       multiSelectMode = false
@@ -298,14 +318,25 @@ fun LibraryScreen(
   var pulsingAlbumId by remember { mutableStateOf<String?>(null) }
   val albumCoverBoundsMap = remember { mutableStateMapOf<String, Rect>() }
 
-  // Orbi "Syncing your library..." & skeleton shimmer state (shown during refresh, import, and tab sync)
+  // Orbi "Syncing your library..." & skeleton shimmer state + smooth 550ms sync spin
   var isSyncingLibrary by remember { mutableStateOf(false) }
   var syncStatusOutcome by remember { mutableStateOf<OrbiStatusOutcome?>(null) }
   var syncTriggerCounter by remember { mutableIntStateOf(0) }
+  val syncSpinAnim = remember { Animatable(0f) }
 
   fun triggerLibrarySync(customDurationMs: Long = 680L) {
     syncTriggerCounter += 1
     val token = syncTriggerCounter
+    if (!effectiveReducedMotion) {
+      coroutineScope.launch {
+        syncSpinAnim.snapTo(0f)
+        syncSpinAnim.animateTo(
+          targetValue = 360f,
+          animationSpec = tween(durationMillis = 550, easing = AurixLibEase)
+        )
+        syncSpinAnim.snapTo(0f)
+      }
+    }
     coroutineScope.launch {
       isSyncingLibrary = true
       syncStatusOutcome = OrbiStatusOutcome.Loading
@@ -340,11 +371,28 @@ fun LibraryScreen(
   var albumPendingDelete by remember { mutableStateOf<AlbumInfo?>(null) }
   var albumPendingAddSongs by remember { mutableStateOf<AlbumInfo?>(null) }
 
+  // Android Back hierarchy: 1) Close menu popover (handled inside popover), 2) Exit selection mode, 3) Leave screen
+  BackHandler(
+    enabled = multiSelectMode &&
+      !showLibraryToolsMenu &&
+      !showCreateAlbumDialog &&
+      !showLibraryCleanerSheet &&
+      !showBatchAlbumPicker &&
+      albumPendingHoldOptions == null &&
+      albumPendingDelete == null &&
+      albumPendingAddSongs == null
+  ) {
+    performLightLibraryTap(view, haptic)
+    multiSelectMode = false
+    selectedSongIds = emptySet()
+    selectedAlbumIds = emptySet()
+  }
+
   val animatedBackdropFactor by animateFloatAsState(
     targetValue = if (showCreateAlbumDialog) createBackdropFactor else 0f,
     animationSpec = if (effectiveReducedMotion) snap() else tween(
-      durationMillis = 320,
-      easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+      durationMillis = 360,
+      easing = AurixLibEase
     ),
     label = "library_backdrop_factor"
   )
@@ -369,13 +417,10 @@ fun LibraryScreen(
     }
   }
 
-  val backdropScale = lerp(1f, 0.93f, animatedBackdropFactor)
+  // Transform & opacity only on backdrop transitions (no animated blur for locked 60fps on low-end devices)
+  val backdropScale = lerp(1f, 0.94f, animatedBackdropFactor)
+  val backdropAlpha = lerp(1f, 0.78f, animatedBackdropFactor)
   val backdropCorner = lerp(0f, 26f, animatedBackdropFactor).dp
-  val backdropBlur = if (!effectiveReducedMotion && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-    (animatedBackdropFactor * 10f).dp
-  } else {
-    0.dp
-  }
 
   var rootTopPx by remember { mutableFloatStateOf(0f) }
   var toolsAnchorBottomPx by remember { mutableFloatStateOf(0f) }
@@ -392,14 +437,22 @@ fun LibraryScreen(
   Column(
     modifier = Modifier
       .fillMaxSize()
-      .scale(backdropScale)
+      .graphicsLayer {
+        scaleX = backdropScale
+        scaleY = backdropScale
+        alpha = backdropAlpha
+        transformOrigin = TransformOrigin(0.5f, 0.5f)
+      }
       .then(if (backdropCorner > 0.5.dp) Modifier.clip(RoundedCornerShape(backdropCorner)) else Modifier)
-      .then(if (backdropBlur > 0.2.dp) Modifier.blur(backdropBlur) else Modifier)
       .padding(horizontal = 16.dp)
       .then(if (isDesktopStage) Modifier else Modifier.windowInsetsPadding(WindowInsets.statusBars)),
   ) {
     Spacer(modifier = Modifier.height(if (isDesktopStage) 8.dp else 14.dp))
-    // Tier 1: Clean Minimal Header (Title + Subtitle on left, compact Tools + Sync + Primary CTA on right — never squeezes title)
+    // Tier 1: Glass Library Header (Title + count subtitle on left; Select/Done pill, Filter, Sync, and contextual CTA on right)
+    val baseSubtitle = stringResource(id = R.string.library_subtitle)
+    val headerSubtitle = remember(albums.size, baseSubtitle) {
+      if (albums.isNotEmpty()) "${albums.size} albums · $baseSubtitle" else baseSubtitle
+    }
     Row(
       modifier = Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.SpaceBetween,
@@ -408,7 +461,7 @@ fun LibraryScreen(
       Column(
         modifier = Modifier
           .weight(1f)
-          .padding(end = 8.dp)
+          .padding(end = 6.dp)
       ) {
         Text(
           text = stringResource(id = R.string.library_title),
@@ -423,10 +476,11 @@ fun LibraryScreen(
           overflow = TextOverflow.Ellipsis
         )
         Text(
-          text = stringResource(id = R.string.library_subtitle),
+          text = headerSubtitle,
           style = MaterialTheme.typography.bodySmall.copy(
-            fontSize = 12.sp,
-            lineHeight = 16.sp
+            fontSize = 12.5.sp,
+            lineHeight = 16.sp,
+            fontWeight = FontWeight.SemiBold
           ),
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           maxLines = 1,
@@ -435,49 +489,64 @@ fun LibraryScreen(
       }
 
       Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
       ) {
-        // Show compact orange Done pill only while Multi-Select Mode is active (keeps header spacious otherwise)
-        if (multiSelectMode && selectedTab in 0..3) {
+        // Persistent orange Select / Done pill for quick multi-select entry & exit
+        if (selectedTab in 0..3) {
           val orangeTint = Color(0xFFFFB27A)
           Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
               .minimumInteractiveComponentSize()
-              .defaultMinSize(minWidth = 68.dp)
-              .height(40.dp)
+              .defaultMinSize(minWidth = 66.dp)
+              .height(42.dp)
               .aurixCrystalGlassButton(
                 shape = CircleShape,
                 darkTheme = darkTheme,
                 tone = AurixCrystalTone.TINTED,
                 tintColor = orangeTint,
+                isFocused = multiSelectMode,
                 pressedScale = 0.95f,
                 onClick = {
-                  multiSelectMode = false
-                  selectedSongIds = emptySet()
-                  selectedAlbumIds = emptySet()
+                  performLightLibraryTap(view, haptic)
+                  multiSelectMode = !multiSelectMode
+                  if (!multiSelectMode) {
+                    selectedSongIds = emptySet()
+                    selectedAlbumIds = emptySet()
+                  }
                 }
               )
               .testTag("library_multiselect_toggle_button")
           ) {
             Text(
-              text = stringResource(id = R.string.playlist_done_selecting),
-              style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
-              color = if (darkTheme) orangeTint else Color(0xFFC2410C),
+              text = if (multiSelectMode) {
+                stringResource(id = R.string.playlist_done_selecting)
+              } else {
+                stringResource(id = R.string.library_multiselect_short)
+              },
+              style = MaterialTheme.typography.labelMedium.copy(
+                fontSize = 13.sp,
+                fontWeight = FontWeight.ExtraBold
+              ),
+              color = if (multiSelectMode) {
+                if (darkTheme) Color.White else Color(0xFF9A3412)
+              } else {
+                if (darkTheme) Color(0xFFFFDFC6) else Color(0xFFC2410C)
+              },
               maxLines = 1,
               softWrap = false,
-              modifier = Modifier.padding(horizontal = 12.dp)
+              modifier = Modifier.padding(horizontal = 11.dp)
             )
           }
         }
 
-        // Compact Tools / Filter menu button (opens in-screen Crystal Liquid Glass Popover)
+        // Compact Tools / Filter menu button (42dp visual inside 48dp touch target)
         Box(
           contentAlignment = Alignment.Center,
           modifier = Modifier
             .minimumInteractiveComponentSize()
-            .size(40.dp)
+            .size(42.dp)
             .onGloballyPositioned { coords ->
               toolsAnchorBottomPx = coords.positionInRoot().y + coords.size.height
             }
@@ -490,7 +559,10 @@ fun LibraryScreen(
                 AurixCrystalTone.NEUTRAL
               },
               pressedScale = 0.95f,
-              onClick = { showLibraryToolsMenu = !showLibraryToolsMenu }
+              onClick = {
+                performLightLibraryTap(view, haptic)
+                showLibraryToolsMenu = !showLibraryToolsMenu
+              }
             )
             .testTag("library_tools_menu_button")
         ) {
@@ -516,18 +588,21 @@ fun LibraryScreen(
           }
         }
 
-        // Circular Sync / Refresh button (Crystal Liquid Glass)
+        // Circular Sync / Refresh button with smooth 550ms rotation
         Box(
           contentAlignment = Alignment.Center,
           modifier = Modifier
             .minimumInteractiveComponentSize()
-            .size(40.dp)
+            .size(42.dp)
             .aurixCrystalGlassButton(
               shape = CircleShape,
               darkTheme = darkTheme,
               tone = AurixCrystalTone.NEUTRAL,
-              pressedScale = 0.90f,
-              onClick = { triggerLibrarySync(720L) }
+              pressedScale = 0.95f,
+              onClick = {
+                performLightLibraryTap(view, haptic)
+                triggerLibrarySync(720L)
+              }
             )
             .testTag("library_sync_button")
         ) {
@@ -535,11 +610,13 @@ fun LibraryScreen(
             imageVector = Icons.Rounded.Sync,
             contentDescription = "Sync library",
             tint = if (isSyncingLibrary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier
+              .size(18.dp)
+              .graphicsLayer { rotationZ = syncSpinAnim.value }
           )
         }
 
-        // Single primary contextual action button (Milky Pearl Crystal Glass matching Library screenshot)
+        // Contextual primary action button on tabs that don't already display + New album inline
         when {
           selectedTab == 0 -> {
             val ctaInk = Color(0xFF0F172A)
@@ -547,66 +624,29 @@ fun LibraryScreen(
               contentAlignment = Alignment.Center,
               modifier = Modifier
                 .minimumInteractiveComponentSize()
-                .height(40.dp)
+                .height(42.dp)
                 .aurixCrystalGlassButton(
                   shape = CircleShape,
                   darkTheme = darkTheme,
                   tone = AurixCrystalTone.MILKY_PEARL,
-                  pressedScale = 0.93f,
+                  pressedScale = 0.95f,
                   onClick = { audioLauncher.launch(arrayOf("audio/*")) }
                 )
                 .testTag("library_add_local_button")
             ) {
               Row(
-                modifier = Modifier.padding(horizontal = 14.dp),
+                modifier = Modifier.padding(horizontal = 11.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
               ) {
                 Icon(
                   Icons.Rounded.Add,
                   contentDescription = null,
                   tint = ctaInk,
-                  modifier = Modifier.size(17.dp)
+                  modifier = Modifier.size(16.dp)
                 )
                 Text(
                   text = stringResource(id = R.string.library_add_local_short),
-                  style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                  color = ctaInk,
-                  maxLines = 1,
-                  softWrap = false
-                )
-              }
-            }
-          }
-          selectedTab == 3 -> {
-            val ctaInk = Color(0xFF0F172A)
-            Box(
-              contentAlignment = Alignment.Center,
-              modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .height(40.dp)
-                .aurixCrystalGlassButton(
-                  shape = CircleShape,
-                  darkTheme = darkTheme,
-                  tone = AurixCrystalTone.MILKY_PEARL,
-                  pressedScale = 0.93f,
-                  onClick = { showCreateAlbumDialog = true }
-                )
-                .testTag("library_create_album_button")
-            ) {
-              Row(
-                modifier = Modifier.padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-              ) {
-                Icon(
-                  Icons.Rounded.Add,
-                  contentDescription = null,
-                  tint = ctaInk,
-                  modifier = Modifier.size(17.dp)
-                )
-                Text(
-                  text = stringResource(id = R.string.album_new_button),
                   style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                   color = ctaInk,
                   maxLines = 1,
@@ -620,19 +660,19 @@ fun LibraryScreen(
               contentAlignment = Alignment.Center,
               modifier = Modifier
                 .minimumInteractiveComponentSize()
-                .height(40.dp)
+                .height(42.dp)
                 .aurixCrystalGlassButton(
                   shape = CircleShape,
                   darkTheme = darkTheme,
                   tone = AurixCrystalTone.TINTED,
                   tintColor = MaterialTheme.colorScheme.error,
-                  pressedScale = 0.93f,
+                  pressedScale = 0.95f,
                   onClick = onClearRecentHistory
                 )
                 .testTag("library_clear_recent_button")
             ) {
               Row(
-                modifier = Modifier.padding(horizontal = 12.dp),
+                modifier = Modifier.padding(horizontal = 11.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
               ) {
@@ -966,122 +1006,174 @@ fun LibraryScreen(
         testTag = "library_tab_folders"
       )
     )
-    val tabsListState = rememberLazyListState()
-    LaunchedEffect(selectedTab) {
-      val idx = selectedTab.coerceIn(0, tabOptions.lastIndex)
-      if (!effectiveReducedMotion) {
-        tabsListState.animateScrollToItem((idx - 1).coerceAtLeast(0))
-      } else {
-        tabsListState.scrollToItem((idx - 1).coerceAtLeast(0))
+    val safeSelectedTab = selectedTab.coerceIn(0, tabOptions.lastIndex)
+    val tabsScrollState = rememberScrollState()
+    val tabOffsetsPx = remember { mutableStateMapOf<Int, Float>() }
+    val tabWidthsPx = remember { mutableStateMapOf<Int, Float>() }
+    var tabViewportWidthPx by remember { mutableIntStateOf(0) }
+    val indicatorXAnim = remember { Animatable(0f) }
+    val indicatorWidthAnim = remember { Animatable(0f) }
+    val indicatorSquishAnim = remember { Animatable(0f) }
+    var indicatorInitialized by remember { mutableStateOf(false) }
+
+    val targetTabX = tabOffsetsPx[safeSelectedTab] ?: 0f
+    val targetTabW = tabWidthsPx[safeSelectedTab] ?: 0f
+    LaunchedEffect(safeSelectedTab, targetTabX, targetTabW, tabViewportWidthPx, effectiveReducedMotion) {
+      if (targetTabW > 1f) {
+        if (!indicatorInitialized || effectiveReducedMotion) {
+          indicatorXAnim.snapTo(targetTabX)
+          indicatorWidthAnim.snapTo(targetTabW)
+          indicatorSquishAnim.snapTo(0f)
+          indicatorInitialized = true
+        } else {
+          launch {
+            indicatorXAnim.animateTo(targetTabX, tween(durationMillis = 440, easing = AurixLibEase))
+          }
+          launch {
+            indicatorWidthAnim.animateTo(targetTabW, tween(durationMillis = 440, easing = AurixLibEase))
+          }
+          launch {
+            indicatorSquishAnim.snapTo(0f)
+            indicatorSquishAnim.animateTo(1f, tween(durationMillis = 175, easing = AurixLibEase))
+            indicatorSquishAnim.animateTo(0f, tween(durationMillis = 285, easing = AurixLibEase))
+          }
+        }
+        if (tabViewportWidthPx > 0) {
+          val centerScroll = (targetTabX + targetTabW * 0.5f - tabViewportWidthPx * 0.5f)
+            .toInt()
+            .coerceIn(0, tabsScrollState.maxValue)
+          if (effectiveReducedMotion) {
+            tabsScrollState.scrollTo(centerScroll)
+          } else {
+            tabsScrollState.animateScrollTo(centerScroll, tween(durationMillis = 400, easing = AurixLibEase))
+          }
+        }
       }
     }
 
     val borderScale = opacityScale.coerceIn(0.55f, 1.35f)
+    val density = LocalDensity.current
+    val pillBgBrush = remember(darkTheme, opacityScale, borderScale) {
+      Brush.linearGradient(
+        colors = if (darkTheme) {
+          listOf(
+            Color.White.copy(alpha = (0.28f * opacityScale).coerceIn(0.14f, 0.48f)),
+            Color.White.copy(alpha = (0.12f * opacityScale).coerceIn(0.06f, 0.32f))
+          )
+        } else {
+          listOf(
+            Color.White.copy(alpha = (0.96f * borderScale).coerceIn(0.54f, 1.0f)),
+            Color(0xFFEEF3FF).copy(alpha = (0.86f * borderScale).coerceIn(0.44f, 0.96f))
+          )
+        }
+      )
+    }
+    val pillBorderBrush = remember(darkTheme, borderScale) {
+      Brush.verticalGradient(
+        listOf(
+          Color.White.copy(alpha = ((if (darkTheme) 0.48f else 1.0f) * borderScale).coerceIn(0.24f, 1.0f)),
+          Color.White.copy(alpha = ((if (darkTheme) 0.16f else 0.48f) * borderScale).coerceIn(0.10f, 0.72f))
+        )
+      )
+    }
+
     Box(
       modifier = Modifier
         .fillMaxWidth()
-        .height(48.dp)
+        .height(50.dp)
         .aurixCrystalGlass(
-          shape = CircleShape,
+          shape = RoundedCornerShape(26.dp),
           darkTheme = darkTheme,
-          tone = AurixCrystalTone.NEUTRAL
+          tone = AurixCrystalTone.NEUTRAL,
+          cornerRadiusHint = 26.dp
         )
+        .padding(4.dp)
     ) {
-      LazyRow(
-        state = tabsListState,
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically
+      Box(
+        modifier = Modifier
+          .fillMaxSize()
+          .onPlaced { tabViewportWidthPx = it.size.width }
+          .horizontalScroll(tabsScrollState)
       ) {
-        itemsIndexed(tabOptions) { idx, option ->
-          val isSelected = selectedTab.coerceIn(0, tabOptions.lastIndex) == idx
-          val selectionProgress by animateFloatAsState(
-            targetValue = if (isSelected) 1f else 0f,
-            animationSpec = if (effectiveReducedMotion) {
-              snap()
-            } else {
-              spring(dampingRatio = 0.68f, stiffness = 460f)
-            },
-            label = "library_tab_sel_progress_$idx"
-          )
-          val p = selectionProgress.coerceIn(0f, 1f)
-          val pillBgBrush = if (p > 0.01f) {
-            Brush.verticalGradient(
-              colors = if (darkTheme) {
-                listOf(
-                  Color.White.copy(alpha = ((0.24f * opacityScale).coerceIn(0.12f, 0.48f)) * p),
-                  Color.White.copy(alpha = ((0.14f * opacityScale).coerceIn(0.06f, 0.34f)) * p)
-                )
-              } else {
-                listOf(
-                  Color.White.copy(alpha = ((0.96f * borderScale).coerceIn(0.52f, 1.0f)) * p),
-                  Color(0xFFEEF3FF).copy(alpha = ((0.86f * borderScale).coerceIn(0.42f, 0.96f)) * p)
-                )
-              }
-            )
-          } else {
-            Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
-          }
-          val pillBorderBrush = if (p > 0.01f) {
-            Brush.verticalGradient(
-              listOf(
-                Color.White.copy(alpha = (((if (darkTheme) 0.50f else 1.0f) * borderScale).coerceIn(0.24f, 1.0f)) * p),
-                Color.White.copy(alpha = (((if (darkTheme) 0.18f else 0.48f) * borderScale).coerceIn(0.10f, 0.72f)) * p)
-              )
-            )
-          } else {
-            Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
-          }
-          val tabTextColor by animateColorAsState(
-            targetValue = if (isSelected) {
-              MaterialTheme.colorScheme.onSurface
-            } else {
-              MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (darkTheme) 0.85f else 0.90f)
-            },
-            animationSpec = if (effectiveReducedMotion) snap() else tween(durationMillis = 180),
-            label = "library_tab_text_color_$idx"
-          )
-          val tabInteraction = remember(idx) { MutableInteractionSource() }
-
+        // Single sliding highlight indicator behind all tab items
+        if (indicatorInitialized && indicatorWidthAnim.value > 1f) {
+          val indicatorWidthDp = with(density) { indicatorWidthAnim.value.toDp() }
           Box(
             modifier = Modifier
-              .minimumInteractiveComponentSize()
+              .width(indicatorWidthDp)
               .fillMaxHeight()
-              .aurixLiquidTouch(
-                interactionSource = tabInteraction,
-                pressedScale = 0.92f,
-                hoveredScale = 1.03f,
-                glowShape = CircleShape,
-                touchGlowAlpha = 0.14f
-              )
-              .clip(CircleShape)
-              .background(pillBgBrush)
-              .border(if (p > 0.01f) 1.dp else 0.dp, pillBorderBrush, CircleShape)
-              .clickable(
-                interactionSource = tabInteraction,
-                indication = LocalIndication.current,
-                role = Role.Tab
-              ) {
-                if (idx != selectedTab) {
-                  haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                  onTabSelected(idx)
-                }
+              .graphicsLayer {
+                translationX = indicatorXAnim.value
+                val sq = indicatorSquishAnim.value
+                scaleX = 1f + 0.10f * sq
+                scaleY = 1f - 0.10f * sq
+                transformOrigin = TransformOrigin(0.5f, 0.5f)
               }
-              .padding(horizontal = 15.dp)
-              .then(if (option.testTag != null) Modifier.testTag(option.testTag) else Modifier),
-            contentAlignment = Alignment.Center
-          ) {
-            Text(
-              text = option.label,
-              style = MaterialTheme.typography.labelLarge.copy(
-                fontSize = 13.sp,
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-              ),
-              color = tabTextColor,
-              maxLines = 1,
-              softWrap = false
+              .clip(RoundedCornerShape(22.dp))
+              .background(pillBgBrush)
+              .border(1.dp, pillBorderBrush, RoundedCornerShape(22.dp))
+          )
+        }
+
+        Row(
+          modifier = Modifier.fillMaxHeight(),
+          horizontalArrangement = Arrangement.spacedBy(2.dp),
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          tabOptions.forEachIndexed { idx, option ->
+            val isSelected = safeSelectedTab == idx
+            val tabTextColor by animateColorAsState(
+              targetValue = if (isSelected) {
+                MaterialTheme.colorScheme.onSurface
+              } else {
+                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (darkTheme) 0.84f else 0.90f)
+              },
+              animationSpec = if (effectiveReducedMotion) snap() else tween(durationMillis = 340, easing = AurixLibEase),
+              label = "library_tab_text_color_$idx"
             )
+            val tabInteraction = remember(idx) { MutableInteractionSource() }
+
+            Box(
+              modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .fillMaxHeight()
+                .onPlaced { coords ->
+                  tabOffsetsPx[idx] = coords.positionInParent().x
+                  tabWidthsPx[idx] = coords.size.width.toFloat()
+                }
+                .aurixLiquidTouch(
+                  interactionSource = tabInteraction,
+                  pressedScale = 0.95f,
+                  hoveredScale = 1.02f,
+                  glowShape = RoundedCornerShape(22.dp),
+                  touchGlowAlpha = 0.12f
+                )
+                .clip(RoundedCornerShape(22.dp))
+                .clickable(
+                  interactionSource = tabInteraction,
+                  indication = LocalIndication.current,
+                  role = Role.Tab
+                ) {
+                  if (idx != selectedTab) {
+                    performLightLibraryTap(view, haptic)
+                    onTabSelected(idx)
+                  }
+                }
+                .padding(horizontal = 14.dp)
+                .then(if (option.testTag != null) Modifier.testTag(option.testTag) else Modifier),
+              contentAlignment = Alignment.Center
+            ) {
+              Text(
+                text = option.label,
+                style = MaterialTheme.typography.labelLarge.copy(
+                  fontSize = 12.5.sp,
+                  fontWeight = FontWeight.ExtraBold
+                ),
+                color = tabTextColor,
+                maxLines = 1,
+                softWrap = false
+              )
+            }
           }
         }
       }
@@ -1205,15 +1297,14 @@ fun LibraryScreen(
         targetState = selectedTab,
         modifier = Modifier.weight(1f).fillMaxWidth(),
         transitionSpec = {
-          if (reducedMotion) {
+          if (effectiveReducedMotion) {
             fadeIn(snap()) togetherWith fadeOut(snap())
           } else {
-            val ease = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1.0f)
             val forward = targetState >= initialState
-            (fadeIn(tween(240, easing = ease)) +
-              slideInHorizontally(tween(260, easing = ease)) { w -> if (forward) w / 10 else -w / 10 }) togetherWith
-              (fadeOut(tween(170)) +
-                slideOutHorizontally(tween(220, easing = ease)) { w -> if (forward) -w / 14 else w / 14 })
+            (fadeIn(tween(340, easing = AurixLibEase)) +
+              slideInHorizontally(tween(380, easing = AurixLibEase)) { w -> if (forward) w / 10 else -w / 10 }) togetherWith
+              (fadeOut(tween(240, easing = AurixLibEase)) +
+                slideOutHorizontally(tween(300, easing = AurixLibEase)) { w -> if (forward) -w / 14 else w / 14 })
           }
         },
         label = "library_tab_content"
@@ -1393,9 +1484,9 @@ fun LibraryScreen(
               }
             }
           } else {
-            // 3-Column Frameless Album Grid + Selection Bar + "New album" card
-            val gridEase = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+            // 3-Column Glass Album Grid + Selection Bar + "New album" card
             val toggleAlbumSelection: (AlbumInfo) -> Unit = { album ->
+              performLightLibraryTap(view, haptic)
               selectedAlbumIds = if (album.albumId in selectedAlbumIds) {
                 selectedAlbumIds - album.albumId
               } else {
@@ -1415,54 +1506,96 @@ fun LibraryScreen(
                 modifier = Modifier
                   .fillMaxSize()
                   .testTag("library_album_grid"),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 contentPadding = PaddingValues(
                   bottom = if (isDesktopStage) {
                     if (multiSelectMode) 110.dp else 24.dp
-                  } else if (multiSelectMode) 250.dp else if (currentSong != null) 195.dp else 125.dp
+                  } else if (multiSelectMode) 264.dp else if (currentSong != null) 204.dp else 132.dp
                 )
               ) {
                 item(
-                  key = "album_hold_tip",
+                  key = "album_section_heading",
                   span = { GridItemSpan(maxLineSpan) }
                 ) {
-                  Row(
-                    modifier = Modifier
-                      .fillMaxWidth()
-                      .clip(RoundedCornerShape(12.dp))
-                      .background(MaterialTheme.colorScheme.primary.copy(alpha = if (darkTheme) 0.12f else 0.08f))
-                      .padding(horizontal = 10.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
-                  ) {
-                    Icon(
-                      imageVector = Icons.Rounded.TouchApp,
-                      contentDescription = null,
-                      tint = MaterialTheme.colorScheme.primary,
-                      modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                      text = stringResource(id = R.string.album_hold_tip),
-                      style = MaterialTheme.typography.bodySmall.copy(
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        lineHeight = 16.sp
-                      ),
-                      color = MaterialTheme.colorScheme.onSurface
-                    )
+                  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                      modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 2.dp),
+                      horizontalArrangement = Arrangement.SpaceBetween,
+                      verticalAlignment = Alignment.CenterVertically
+                    ) {
+                      Text(
+                        text = stringResource(id = R.string.library_tab_albums),
+                        style = MaterialTheme.typography.titleMedium.copy(
+                          fontSize = 17.sp,
+                          fontWeight = FontWeight.ExtraBold
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface
+                      )
+                      Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                          .minimumInteractiveComponentSize()
+                          .clip(CircleShape)
+                          .clickable {
+                            performLightLibraryTap(view, haptic)
+                            showCreateAlbumDialog = true
+                          }
+                          .padding(horizontal = 8.dp, vertical = 6.dp)
+                          .testTag("library_create_album_button")
+                      ) {
+                        Text(
+                          text = "+ " + stringResource(id = R.string.album_new_button),
+                          style = MaterialTheme.typography.labelLarge.copy(
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.ExtraBold
+                          ),
+                          color = if (darkTheme) Color(0xFF7B8CFF) else MaterialTheme.colorScheme.primary
+                        )
+                      }
+                    }
+
+                    Row(
+                      modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = if (darkTheme) 0.12f else 0.08f))
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                      verticalAlignment = Alignment.CenterVertically,
+                      horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                      Icon(
+                        imageVector = Icons.Rounded.TouchApp,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                      )
+                      Text(
+                        text = stringResource(id = R.string.album_hold_tip),
+                        style = MaterialTheme.typography.bodySmall.copy(
+                          fontSize = 11.5.sp,
+                          fontWeight = FontWeight.Medium,
+                          lineHeight = 16.sp
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface
+                      )
+                    }
                   }
                 }
-                items(
+                itemsIndexed(
                   items = displayAlbums,
-                  key = { it.albumId }
-                ) { album ->
+                  key = { _, it -> it.albumId }
+                ) { idx, album ->
                   val isFlyingTarget = flyingCoverPayload?.albumId == album.albumId
                   val isAlbumSelected = album.albumId in selectedAlbumIds
                   LibraryAlbumGridCard(
                     album = album,
                     darkTheme = darkTheme,
                     reducedMotion = effectiveReducedMotion,
+                    animateEntranceOnFirstLoad = allowFirstLoadGridEntrance,
+                    entranceIndex = idx,
                     isHiddenForFlight = isFlyingTarget,
                     pulseRing = pulsingAlbumId == album.albumId,
                     multiSelectMode = multiSelectMode,
@@ -1478,6 +1611,7 @@ fun LibraryScreen(
                       else handleAlbumClickWithSearchRecord(album)
                     },
                     onLongClick = {
+                      performLightLibraryTap(view, haptic)
                       if (!multiSelectMode) {
                         multiSelectMode = true
                         selectedAlbumIds = selectedAlbumIds + album.albumId
@@ -1486,9 +1620,9 @@ fun LibraryScreen(
                       }
                     },
                     modifier = Modifier.animateItem(
-                      fadeInSpec = if (effectiveReducedMotion) snap() else tween(260, easing = gridEase),
-                      placementSpec = if (effectiveReducedMotion) snap() else tween(380, easing = gridEase),
-                      fadeOutSpec = if (effectiveReducedMotion) snap() else tween(200)
+                      fadeInSpec = if (effectiveReducedMotion) snap() else tween(360, easing = AurixLibEase),
+                      placementSpec = if (effectiveReducedMotion) snap() else tween(420, easing = AurixLibEase),
+                      fadeOutSpec = if (effectiveReducedMotion) snap() else tween(340, easing = AurixLibEase)
                     )
                   )
                 }
@@ -1496,7 +1630,11 @@ fun LibraryScreen(
                   LibraryNewAlbumSlotCard(
                     slotIndex = 0,
                     darkTheme = darkTheme,
-                    onClick = { showCreateAlbumDialog = true }
+                    reducedMotion = effectiveReducedMotion,
+                    onClick = {
+                      performLightLibraryTap(view, haptic)
+                      showCreateAlbumDialog = true
+                    }
                   )
                 }
               }
@@ -1529,6 +1667,7 @@ fun LibraryScreen(
                   selectedAlbumIds = emptySet()
                 },
                 onRemoveBatch = {
+                  performLightLibraryTap(view, haptic)
                   selectedAlbums.forEach { onDeleteAlbum(it, false) }
                   multiSelectMode = false
                   selectedAlbumIds = emptySet()
@@ -1539,7 +1678,8 @@ fun LibraryScreen(
                 },
                 modifier = Modifier
                   .align(Alignment.BottomCenter)
-                  .padding(bottom = if (isDesktopStage) 20.dp else if (currentSong != null) 168.dp else 102.dp)
+                  .navigationBarsPadding()
+                  .padding(bottom = if (isDesktopStage) 20.dp else if (currentSong != null) 174.dp else 94.dp)
               )
             }
           }
@@ -1808,6 +1948,7 @@ fun LibraryScreen(
                 val songListState = rememberLazyListState()
                 val visibleSongs = remember(filteredPairs) { filteredPairs.map { it.first } }
                 val toggleSongSelection: (Song) -> Unit = { target ->
+                  performLightLibraryTap(view, haptic)
                   selectedSongIds = if (target.id in selectedSongIds) {
                     selectedSongIds - target.id
                   } else {
@@ -1827,23 +1968,45 @@ fun LibraryScreen(
                       end = if (!groupByGenre && visibleSongs.size >= 12) 26.dp else 0.dp,
                       bottom = if (isDesktopStage) {
                         if (multiSelectMode) 110.dp else 24.dp
-                      } else if (multiSelectMode) 250.dp else if (currentSong != null) 195.dp else 125.dp
+                      } else if (multiSelectMode) 264.dp else if (currentSong != null) 204.dp else 132.dp
                     )
                   ) {
-                    // Unified 3-Column Frameless Albums Row above the Track List (matching the reference photo)
+                    // Unified 3-Column Glass Albums Row above the Track List
                     item(key = "unified_3col_albums_showcase") {
                       LibraryUnifiedAlbumsRow(
                         albums = displayAlbums,
                         darkTheme = darkTheme,
                         reducedMotion = effectiveReducedMotion,
+                        animateEntranceOnFirstLoad = allowFirstLoadGridEntrance,
+                        multiSelectMode = multiSelectMode,
+                        selectedAlbumIds = selectedAlbumIds,
                         flyingAlbumId = flyingCoverPayload?.albumId,
                         pulsingAlbumId = pulsingAlbumId,
                         onCoverBoundsMeasured = { id, rect -> albumCoverBoundsMap[id] = rect },
                         onPulseFinished = { id ->
                           if (pulsingAlbumId == id) pulsingAlbumId = null
                         },
-                        onAlbumClick = handleAlbumClickWithSearchRecord,
-                        onAlbumLongClick = { albumPendingHoldOptions = it },
+                        onAlbumClick = { album ->
+                          if (multiSelectMode) {
+                            performLightLibraryTap(view, haptic)
+                            selectedAlbumIds = if (album.albumId in selectedAlbumIds) {
+                              selectedAlbumIds - album.albumId
+                            } else {
+                              selectedAlbumIds + album.albumId
+                            }
+                          } else {
+                            handleAlbumClickWithSearchRecord(album)
+                          }
+                        },
+                        onAlbumLongClick = { album ->
+                          performLightLibraryTap(view, haptic)
+                          if (!multiSelectMode) {
+                            multiSelectMode = true
+                            selectedAlbumIds = selectedAlbumIds + album.albumId
+                          } else {
+                            albumPendingHoldOptions = album
+                          }
+                        },
                         onCreateAlbumClick = { showCreateAlbumDialog = true },
                         onSeeAllAlbumsClick = { onTabSelected(3) },
                         modifier = Modifier.padding(bottom = 8.dp)
@@ -2016,9 +2179,14 @@ fun LibraryScreen(
                   }
 
                   // Floating Liquid Glass Multi-Select Batch Action Bar
+                  val combinedSelectionSongs = remember(selectedSongs, albums, selectedAlbumIds) {
+                    val albumTracks = albums.filter { it.albumId in selectedAlbumIds }.flatMap { it.tracks }
+                    (selectedSongs + albumTracks).distinctBy { it.id }
+                  }
+                  val combinedSelectionCount = selectedSongs.size + selectedAlbumIds.size
                   LibraryMultiSelectActionBar(
                     visible = multiSelectMode,
-                    selectedCount = selectedSongs.size,
+                    selectedCount = combinedSelectionCount,
                     totalCount = visibleSongs.size,
                     darkTheme = darkTheme,
                     onSelectAllToggle = {
@@ -2029,34 +2197,43 @@ fun LibraryScreen(
                       }
                     },
                     onPlayNextBatch = {
-                      onPlayNextBatch(selectedSongs)
+                      if (combinedSelectionSongs.isNotEmpty()) onPlayNextBatch(combinedSelectionSongs)
                       multiSelectMode = false
                       selectedSongIds = emptySet()
+                      selectedAlbumIds = emptySet()
                     },
                     onFavoriteBatch = {
-                      onFavoriteBatch(selectedSongs)
+                      if (combinedSelectionSongs.isNotEmpty()) onFavoriteBatch(combinedSelectionSongs)
                       multiSelectMode = false
                       selectedSongIds = emptySet()
+                      selectedAlbumIds = emptySet()
                     },
                     onAddToAlbumBatch = {
-                      if (albums.isNotEmpty()) {
+                      if (albums.isNotEmpty() && selectedSongs.isNotEmpty()) {
                         showBatchAlbumPicker = true
                       } else {
                         showCreateAlbumDialog = true
                       }
                     },
                     onRemoveBatch = {
-                      onRemoveBatch(selectedSongs)
+                      performLightLibraryTap(view, haptic)
+                      if (selectedSongs.isNotEmpty()) onRemoveBatch(selectedSongs)
+                      if (selectedAlbumIds.isNotEmpty()) {
+                        albums.filter { it.albumId in selectedAlbumIds }.forEach { onDeleteAlbum(it, false) }
+                      }
                       multiSelectMode = false
                       selectedSongIds = emptySet()
+                      selectedAlbumIds = emptySet()
                     },
                     onCancel = {
                       multiSelectMode = false
                       selectedSongIds = emptySet()
+                      selectedAlbumIds = emptySet()
                     },
                     modifier = Modifier
                       .align(Alignment.BottomCenter)
-                      .padding(bottom = if (isDesktopStage) 20.dp else if (currentSong != null) 168.dp else 102.dp)
+                      .navigationBarsPadding()
+                      .padding(bottom = if (isDesktopStage) 20.dp else if (currentSong != null) 174.dp else 94.dp)
                   )
                 }
 
@@ -2254,14 +2431,16 @@ fun LibraryScreen(
 }
 
 /**
- * Unified 3-Column Frameless Albums Row displayed directly above the track list in the Library screen,
- * matching the 3 side-by-side album cards in the reference photo.
+ * Unified 3-Column Glass Albums Row displayed directly above the track list in the Library screen.
  */
 @Composable
 private fun LibraryUnifiedAlbumsRow(
   albums: List<AlbumInfo>,
   darkTheme: Boolean,
   reducedMotion: Boolean,
+  animateEntranceOnFirstLoad: Boolean = false,
+  multiSelectMode: Boolean = false,
+  selectedAlbumIds: Set<String> = emptySet(),
   flyingAlbumId: String?,
   pulsingAlbumId: String?,
   onCoverBoundsMeasured: (String, Rect) -> Unit,
@@ -2273,75 +2452,88 @@ private fun LibraryUnifiedAlbumsRow(
   modifier: Modifier = Modifier
 ) {
   val topAlbums = remember(albums) { albums.take(3) }
-  val accentColor = MaterialTheme.colorScheme.primary
+  val accentColor = if (darkTheme) Color(0xFF7B8CFF) else MaterialTheme.colorScheme.primary
 
   Column(
     modifier = modifier
       .fillMaxWidth()
       .testTag("library_unified_albums_row"),
-    verticalArrangement = Arrangement.spacedBy(8.dp)
+    verticalArrangement = Arrangement.spacedBy(10.dp)
   ) {
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(horizontal = 4.dp),
+        .padding(horizontal = 2.dp),
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically
     ) {
       Text(
         text = stringResource(id = R.string.library_tab_albums),
-        style = MaterialTheme.typography.titleSmall.copy(
-          fontSize = 13.5.sp,
-          fontWeight = FontWeight.Bold
+        style = MaterialTheme.typography.titleMedium.copy(
+          fontSize = 17.sp,
+          fontWeight = FontWeight.ExtraBold
         ),
         color = MaterialTheme.colorScheme.onSurface
       )
       Row(
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically
       ) {
         if (albums.size > 3) {
-          Text(
-            text = "See all (${albums.size})",
-            style = MaterialTheme.typography.labelMedium.copy(
-              fontSize = 12.sp,
-              fontWeight = FontWeight.SemiBold
-            ),
-            color = accentColor,
+          Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
-              .clip(RoundedCornerShape(8.dp))
+              .minimumInteractiveComponentSize()
+              .clip(CircleShape)
               .clickable { onSeeAllAlbumsClick() }
-              .padding(horizontal = 6.dp, vertical = 2.dp)
+              .padding(horizontal = 8.dp, vertical = 4.dp)
+          ) {
+            Text(
+              text = "See all (${albums.size})",
+              style = MaterialTheme.typography.labelMedium.copy(
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold
+              ),
+              color = accentColor
+            )
+          }
+        }
+        Box(
+          contentAlignment = Alignment.Center,
+          modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .clip(CircleShape)
+            .clickable { onCreateAlbumClick() }
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+        ) {
+          Text(
+            text = "+ " + stringResource(id = R.string.album_new_button),
+            style = MaterialTheme.typography.labelLarge.copy(
+              fontSize = 14.sp,
+              fontWeight = FontWeight.ExtraBold
+            ),
+            color = accentColor
           )
         }
-        Text(
-          text = "+ " + stringResource(id = R.string.album_new_button),
-          style = MaterialTheme.typography.labelMedium.copy(
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold
-          ),
-          color = accentColor,
-          modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .clickable { onCreateAlbumClick() }
-            .padding(horizontal = 6.dp, vertical = 2.dp)
-        )
       }
     }
 
     Row(
       modifier = Modifier
-        .fillMaxWidth()
-        .padding(horizontal = 2.dp),
+        .fillMaxWidth(),
       horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-      topAlbums.forEach { album ->
+      topAlbums.forEachIndexed { idx, album ->
         LibraryAlbumGridCard(
           album = album,
           darkTheme = darkTheme,
           reducedMotion = reducedMotion,
+          animateEntranceOnFirstLoad = animateEntranceOnFirstLoad,
+          entranceIndex = idx,
           isHiddenForFlight = flyingAlbumId == album.albumId,
           pulseRing = pulsingAlbumId == album.albumId,
+          multiSelectMode = multiSelectMode,
+          isSelected = album.albumId in selectedAlbumIds,
           onCoverBoundsMeasured = { rect -> onCoverBoundsMeasured(album.albumId, rect) },
           onPulseFinished = { onPulseFinished(album.albumId) },
           onClick = { onAlbumClick(album) },
@@ -2350,12 +2542,12 @@ private fun LibraryUnifiedAlbumsRow(
         )
       }
 
-      // Fill remaining slots up to 3 columns so the 3-column geometry always matches the reference photo
       val remainingSlots = (3 - topAlbums.size).coerceAtLeast(0)
       for (slotIdx in 0 until remainingSlots) {
         LibraryNewAlbumSlotCard(
           slotIndex = slotIdx,
           darkTheme = darkTheme,
+          reducedMotion = reducedMotion,
           onClick = onCreateAlbumClick,
           modifier = Modifier.weight(1f)
         )
@@ -2368,68 +2560,105 @@ private fun LibraryUnifiedAlbumsRow(
 private fun LibraryNewAlbumSlotCard(
   slotIndex: Int,
   darkTheme: Boolean,
+  reducedMotion: Boolean = false,
   onClick: () -> Unit,
   modifier: Modifier = Modifier
 ) {
-  val accentColor = MaterialTheme.colorScheme.primary
-  val coverShape = RoundedCornerShape(16.dp)
-  val slotFill = if (darkTheme) {
-    Color.White.copy(alpha = if (slotIndex == 0) 0.07f else 0.045f)
+  val cardShape = RoundedCornerShape(24.dp)
+  val coverShape = RoundedCornerShape(18.dp)
+  val interactionSource = remember { MutableInteractionSource() }
+  val isPressed by interactionSource.collectIsPressedAsState()
+  val pressScale by animateFloatAsState(
+    targetValue = if (isPressed && !reducedMotion) 0.95f else 1f,
+    animationSpec = if (reducedMotion) snap() else tween(durationMillis = 340, easing = AurixLibEase),
+    label = "new_album_card_press"
+  )
+  // Lightweight opaque fallback background on scrolling grid cards for locked 60fps
+  val cardBgColor = if (darkTheme) {
+    Color(0xFF1D1538).copy(alpha = 0.72f)
   } else {
-    Color(0xFF94A3B8).copy(alpha = if (slotIndex == 0) 0.16f else 0.11f)
+    Color.White.copy(alpha = 0.76f)
   }
-  val slotBorder = if (darkTheme) {
-    Color.White.copy(alpha = if (slotIndex == 0) 0.14f else 0.08f)
+  val cardBorderColor = if (darkTheme) {
+    Color.White.copy(alpha = 0.14f)
   } else {
-    Color(0xFF64748B).copy(alpha = if (slotIndex == 0) 0.18f else 0.11f)
+    Color.White.copy(alpha = 0.90f)
+  }
+  val coverGradient = if (slotIndex == 0) {
+    Brush.linearGradient(
+      colors = listOf(
+        Color(0xFF7B8CFF).copy(alpha = if (darkTheme) 0.24f else 0.18f),
+        Color(0xFFA47BFF).copy(alpha = if (darkTheme) 0.14f else 0.10f)
+      )
+    )
+  } else {
+    Brush.linearGradient(
+      colors = listOf(
+        Color.White.copy(alpha = if (darkTheme) 0.08f else 0.36f),
+        Color.White.copy(alpha = if (darkTheme) 0.03f else 0.18f)
+      )
+    )
   }
 
   Column(
     modifier = modifier
-      .clip(RoundedCornerShape(16.dp))
-      .clickable { onClick() }
-      .padding(vertical = 2.dp),
-    verticalArrangement = Arrangement.spacedBy(6.dp)
+      .graphicsLayer {
+        scaleX = pressScale
+        scaleY = pressScale
+        transformOrigin = TransformOrigin(0.5f, 0.5f)
+      }
+      .clip(cardShape)
+      .background(cardBgColor)
+      .border(1.dp, cardBorderColor, cardShape)
+      .clickable(
+        interactionSource = interactionSource,
+        indication = LocalIndication.current,
+        role = Role.Button,
+        onClick = onClick
+      )
+      .padding(7.dp),
+    verticalArrangement = Arrangement.spacedBy(7.dp)
   ) {
     Box(
       modifier = Modifier
         .fillMaxWidth()
-        .height(82.dp)
+        .aspectRatio(1f)
         .clip(coverShape)
-        .background(slotFill)
-        .border(0.9.dp, slotBorder, coverShape),
+        .background(coverGradient)
+        .border(0.9.dp, Color.White.copy(alpha = if (darkTheme) 0.24f else 0.85f), coverShape),
       contentAlignment = Alignment.Center
     ) {
       Icon(
         imageVector = if (slotIndex == 0) Icons.Rounded.Add else Icons.Rounded.Album,
         contentDescription = stringResource(id = R.string.album_new_button),
-        tint = if (slotIndex == 0) accentColor else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-        modifier = Modifier.size(22.dp)
+        tint = if (slotIndex == 0) Color.White else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+        modifier = Modifier.size(28.dp)
       )
     }
 
     Column(
-      modifier = Modifier.padding(horizontal = 2.dp),
+      modifier = Modifier.padding(start = 3.dp, end = 3.dp, bottom = 2.dp),
       verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
       Text(
         text = if (slotIndex == 0) stringResource(id = R.string.album_new_button) else stringResource(id = R.string.library_tab_albums),
         style = MaterialTheme.typography.labelMedium.copy(
-          fontSize = 12.5.sp,
+          fontSize = 13.5.sp,
           lineHeight = 16.sp,
-          fontWeight = FontWeight.Bold
+          fontWeight = FontWeight.ExtraBold
         ),
-        color = if (slotIndex == 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+        color = if (slotIndex == 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.76f),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis
       )
       Text(
-        text = if (slotIndex == 0) "Tap to create" else "Custom cover",
+        text = if (slotIndex == 0) "Create" else "Custom cover",
         style = MaterialTheme.typography.bodySmall.copy(
-          fontSize = 11.sp,
-          lineHeight = 14.sp
+          fontSize = 11.5.sp,
+          lineHeight = 14.sp,
+          fontWeight = FontWeight.Bold
         ),
-        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.68f),
+        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.76f),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis
       )
@@ -2438,9 +2667,10 @@ private fun LibraryNewAlbumSlotCard(
 }
 
 /**
- * Clean Frameless 3-Column Album Card matching the reference screenshot:
- * - NO outer card box background or outer border around the card.
- * - Rounded cover box (82dp height, 16dp corner radius) + 2 compact text lines below.
+ * 3-Column Glass Album Card matching aurix-library-liquid-glass.html:
+ * - Rounded 24dp glass frame with lightweight opaque-fallback fill (zero per-card blur for 60fps).
+ * - Square aspectRatio(1f) cover box (18dp radius), bottom-right track badge, top-left animated check badge.
+ * - 500ms long press triggers multi-select with light haptic tap; first-load-only entrance animation.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -2448,6 +2678,8 @@ private fun LibraryAlbumGridCard(
   album: AlbumInfo,
   darkTheme: Boolean,
   reducedMotion: Boolean,
+  animateEntranceOnFirstLoad: Boolean = false,
+  entranceIndex: Int = 0,
   isHiddenForFlight: Boolean = false,
   pulseRing: Boolean = false,
   multiSelectMode: Boolean = false,
@@ -2459,23 +2691,57 @@ private fun LibraryAlbumGridCard(
   modifier: Modifier = Modifier
 ) {
   val context = LocalContext.current
+  val cardShape = RoundedCornerShape(24.dp)
   val coverShape = RoundedCornerShape(18.dp)
   val coverUrl = album.coverUrl
   val savedPreset = remember(album.albumId, coverUrl) {
     if (coverUrl.isNullOrBlank()) AlbumCoverPresetStore.getPresetOrNull(context, album.albumId) else null
   }
   val haptic = LocalHapticFeedback.current
+  val view = LocalView.current
   val interactionSource = remember { MutableInteractionSource() }
   val isPressed by interactionSource.collectIsPressedAsState()
-  val gridEase = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
+
+  // Exact 500ms long-press configuration preserving accessibility and ripple feedback
+  val baseViewConfig = LocalViewConfiguration.current
+  val viewConfig500ms = remember(baseViewConfig) {
+    object : ViewConfiguration {
+      override val longPressTimeoutMillis: Long get() = 500L
+      override val doubleTapTimeoutMillis: Long get() = baseViewConfig.doubleTapTimeoutMillis
+      override val doubleTapMinTimeMillis: Long get() = baseViewConfig.doubleTapMinTimeMillis
+      override val touchSlop: Float get() = baseViewConfig.touchSlop
+      override val minimumTouchTargetSize: DpSize get() = baseViewConfig.minimumTouchTargetSize
+    }
+  }
+
+  // First-load-only entrance animation (translateY 14dp->0, scale 0.97->1, alpha 0->1, staggered by min(idx, 8)*35ms)
+  val entranceProgress = remember {
+    Animatable(if (animateEntranceOnFirstLoad && !reducedMotion) 0f else 1f)
+  }
+  LaunchedEffect(Unit) {
+    if (animateEntranceOnFirstLoad && !reducedMotion && entranceProgress.value < 1f) {
+      delay((entranceIndex.coerceAtMost(8) * 35L))
+      entranceProgress.animateTo(
+        targetValue = 1f,
+        animationSpec = tween(durationMillis = 480, easing = AurixLibEase)
+      )
+    }
+  }
+
   val cardScale by animateFloatAsState(
     targetValue = when {
       isPressed && !reducedMotion -> 0.95f
       isSelected && !reducedMotion -> 0.96f
       else -> 1f
     },
-    animationSpec = if (reducedMotion) snap() else tween(durationMillis = 340, easing = gridEase),
+    animationSpec = if (reducedMotion) snap() else tween(durationMillis = 340, easing = AurixLibEase),
     label = "album_card_press_scale"
+  )
+
+  val checkVisibilityProgress by animateFloatAsState(
+    targetValue = if (multiSelectMode) 1f else 0f,
+    animationSpec = if (reducedMotion) snap() else tween(durationMillis = 320, easing = AurixLibEase),
+    label = "album_card_check_vis"
   )
 
   // Violet ring pulse on newly created album landing
@@ -2487,14 +2753,14 @@ private fun LibraryAlbumGridCard(
     }
     if (reducedMotion) {
       ringProgress.snapTo(0.5f)
-      kotlinx.coroutines.delay(350L)
+      delay(350L)
       ringProgress.snapTo(0f)
       onPulseFinished()
     } else {
       ringProgress.snapTo(0f)
       ringProgress.animateTo(
         targetValue = 1f,
-        animationSpec = tween(durationMillis = 760, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))
+        animationSpec = tween(durationMillis = 760, easing = AurixLibEase)
       )
       ringProgress.snapTo(0f)
       onPulseFinished()
@@ -2505,68 +2771,56 @@ private fun LibraryAlbumGridCard(
   val selectionRingColor = Color(0xFF7B8CFF)
   val lightAccent = androidx.compose.ui.graphics.lerp(primaryAccent, Color.White, 0.32f)
 
-  Column(
-    modifier = modifier
-      .scale(cardScale)
-      .clip(RoundedCornerShape(20.dp))
-      .then(
-        if (isSelected) {
-          Modifier.border(2.2.dp, selectionRingColor, RoundedCornerShape(20.dp))
-        } else {
-          Modifier
+  // Lightweight opaque-fallback frosted surface (NO heavy per-card backdrop blur for smooth 60fps on low-end phones)
+  val cardBgColor = if (darkTheme) {
+    Color(0xFF1D1538).copy(alpha = 0.72f)
+  } else {
+    Color.White.copy(alpha = 0.78f)
+  }
+  val cardBorderColor = when {
+    isSelected -> selectionRingColor
+    darkTheme -> Color.White.copy(alpha = 0.14f)
+    else -> Color.White.copy(alpha = 0.90f)
+  }
+  val density = LocalDensity.current
+  val enterOffsetPx = with(density) { 14.dp.toPx() }
+
+  CompositionLocalProvider(LocalViewConfiguration provides viewConfig500ms) {
+    Column(
+      modifier = modifier
+        .graphicsLayer {
+          val e = entranceProgress.value
+          val enterScale = lerp(0.97f, 1f, e)
+          val totalScale = cardScale * enterScale
+          scaleX = totalScale
+          scaleY = totalScale
+          translationY = (1f - e) * enterOffsetPx
+          alpha = e
+          transformOrigin = TransformOrigin(0.5f, 0.5f)
         }
-      )
-      .combinedClickable(
-        interactionSource = interactionSource,
-        indication = ripple(color = MaterialTheme.colorScheme.primary),
-        role = Role.Button,
-        onClickLabel = album.title,
-        onLongClickLabel = stringResource(id = R.string.album_delete),
-        onClick = onClick,
-        onLongClick = {
-          haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-          onLongClick()
-        }
-      )
-      .padding(horizontal = 3.dp, vertical = 3.dp)
-      .testTag("library_album_card_${album.albumId}"),
-    verticalArrangement = Arrangement.spacedBy(6.dp)
-  ) {
-    // Subtle stacked album sleeve depth above the primary artwork card
-    Box(
-      modifier = Modifier
-        .fillMaxWidth()
-        .height(88.dp),
-      contentAlignment = Alignment.BottomCenter
+        .clip(cardShape)
+        .background(cardBgColor)
+        .border(if (isSelected) 2.5.dp else 1.dp, cardBorderColor, cardShape)
+        .combinedClickable(
+          interactionSource = interactionSource,
+          indication = ripple(color = selectionRingColor),
+          role = Role.Button,
+          onClickLabel = album.title,
+          onLongClickLabel = stringResource(id = R.string.library_multiselect_short),
+          onClick = onClick,
+          onLongClick = {
+            performLightLibraryTap(view, haptic)
+            onLongClick()
+          }
+        )
+        .padding(7.dp)
+        .testTag("library_album_card_${album.albumId}"),
+      verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
       Box(
         modifier = Modifier
-          .fillMaxWidth(0.78f)
-          .height(10.dp)
-          .align(Alignment.TopCenter)
-          .clip(RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp))
-          .background(
-            if (darkTheme) Color.White.copy(alpha = 0.08f)
-            else Color(0xFF64748B).copy(alpha = 0.16f)
-          )
-      )
-      Box(
-        modifier = Modifier
-          .fillMaxWidth(0.90f)
-          .height(12.dp)
-          .align(Alignment.TopCenter)
-          .padding(top = 3.dp)
-          .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
-          .background(
-            if (darkTheme) Color.White.copy(alpha = 0.13f)
-            else Color(0xFF64748B).copy(alpha = 0.22f)
-          )
-      )
-      Box(
-        modifier = Modifier
           .fillMaxWidth()
-          .height(82.dp)
-          .align(Alignment.BottomCenter)
+          .aspectRatio(1f)
           .onGloballyPositioned { coords -> onCoverBoundsMeasured(coords.boundsInRoot()) }
           .alpha(if (isHiddenForFlight) 0f else 1f)
           .drawBehind {
@@ -2593,23 +2847,23 @@ private fun LibraryAlbumGridCard(
             Brush.linearGradient(
               colors = if (savedPreset != null) {
                 listOf(
-                  savedPreset.resolveStartColor(primaryAccent),
-                  savedPreset.resolveEndColor(primaryAccent)
+                  savedPreset.resolveStartColor(selectionRingColor),
+                  savedPreset.resolveEndColor(Color(0xFFA47BFF))
                 )
               } else {
                 listOf(
-                  primaryAccent,
-                  androidx.compose.ui.graphics.lerp(primaryAccent, Color(0xFF090710), 0.65f)
+                  selectionRingColor.copy(alpha = 0.88f),
+                  Color(0xFF4C3594)
                 )
               }
             )
           )
           .border(
-            width = if (pulseRing && ringProgress.value > 0.01f) 1.5.dp else 0.8.dp,
+            width = if (pulseRing && ringProgress.value > 0.01f) 1.5.dp else 0.9.dp,
             color = if (pulseRing && ringProgress.value > 0.01f) {
               lightAccent.copy(alpha = (1f - ringProgress.value * 0.6f).coerceIn(0.2f, 1f))
             } else {
-              Color.White.copy(alpha = if (darkTheme) 0.16f else 0.72f)
+              Color.White.copy(alpha = if (darkTheme) 0.24f else 0.78f)
             },
             shape = coverShape
           ),
@@ -2654,23 +2908,29 @@ private fun LibraryAlbumGridCard(
           }
         }
 
-        if (multiSelectMode) {
+        if (checkVisibilityProgress > 0.01f) {
           Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
               .align(Alignment.TopStart)
-              .padding(5.dp)
+              .padding(6.dp)
+              .graphicsLayer {
+                val sc = lerp(0.72f, 1f, checkVisibilityProgress)
+                scaleX = sc
+                scaleY = sc
+                alpha = checkVisibilityProgress
+              }
               .size(22.dp)
               .clip(CircleShape)
-              .background(if (isSelected) selectionRingColor else Color.Black.copy(alpha = 0.48f))
-              .border(1.3.dp, Color.White.copy(alpha = if (isSelected) 0.9f else 0.65f), CircleShape)
+              .background(if (isSelected) selectionRingColor else Color(0xFF120A24).copy(alpha = 0.54f))
+              .border(1.4.dp, Color.White.copy(alpha = if (isSelected) 0.92f else 0.65f), CircleShape)
           ) {
             if (isSelected) {
               Icon(
-                imageVector = Icons.Rounded.CheckCircle,
+                imageVector = Icons.Rounded.Check,
                 contentDescription = "Selected",
                 tint = Color.White,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(13.dp)
               )
             }
           }
@@ -2680,17 +2940,17 @@ private fun LibraryAlbumGridCard(
           Box(
             modifier = Modifier
               .align(Alignment.BottomEnd)
-              .padding(5.dp)
+              .padding(6.dp)
               .clip(CircleShape)
-              .background(Color.Black.copy(alpha = 0.56f))
-              .border(0.6.dp, Color.White.copy(alpha = 0.22f), CircleShape)
-              .padding(horizontal = 6.dp, vertical = 1.5.dp)
+              .background(Color(0xFF120A24).copy(alpha = 0.56f))
+              .border(0.8.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+              .padding(horizontal = 7.dp, vertical = 2.dp)
           ) {
             Text(
               text = album.tracks.size.toString(),
               style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = 9.5.sp,
-                fontWeight = FontWeight.Bold
+                fontSize = 11.sp,
+                fontWeight = FontWeight.ExtraBold
               ),
               color = Color.White,
               maxLines = 1
@@ -2698,39 +2958,34 @@ private fun LibraryAlbumGridCard(
           }
         }
       }
-    }
 
-    // Two clean text lines below the cover matching the reference photo
-    Column(
-      modifier = Modifier.padding(horizontal = 2.dp),
-      verticalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-      Text(
-        text = album.title,
-        style = MaterialTheme.typography.labelMedium.copy(
-          fontSize = 12.5.sp,
-          lineHeight = 16.sp,
-          fontWeight = FontWeight.Bold
-        ),
-        color = MaterialTheme.colorScheme.onSurface,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis
-      )
-      val countSuffix = when (album.tracks.size) {
-        0 -> album.artist
-        1 -> "${album.artist} · 1"
-        else -> "${album.artist} · ${album.tracks.size}"
+      Column(
+        modifier = Modifier.padding(start = 3.dp, end = 3.dp, bottom = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+      ) {
+        Text(
+          text = album.title,
+          style = MaterialTheme.typography.labelMedium.copy(
+            fontSize = 13.5.sp,
+            lineHeight = 16.sp,
+            fontWeight = FontWeight.ExtraBold
+          ),
+          color = MaterialTheme.colorScheme.onSurface,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis
+        )
+        Text(
+          text = album.artist,
+          style = MaterialTheme.typography.bodySmall.copy(
+            fontSize = 11.5.sp,
+            lineHeight = 14.sp,
+            fontWeight = FontWeight.Bold
+          ),
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis
+        )
       }
-      Text(
-        text = countSuffix,
-        style = MaterialTheme.typography.bodySmall.copy(
-          fontSize = 11.sp,
-          lineHeight = 14.sp
-        ),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis
-      )
     }
   }
 }
@@ -3170,8 +3425,8 @@ private fun LibraryToolsCrystalGlassPopover(
         progressAnim.animateTo(
           targetValue = 1f,
           animationSpec = tween(
-            durationMillis = 220,
-            easing = com.example.ui.theme.SafeCubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+            durationMillis = 360,
+            easing = AurixLibEase
           )
         )
       }
@@ -3181,7 +3436,7 @@ private fun LibraryToolsCrystalGlassPopover(
       } else {
         progressAnim.animateTo(
           targetValue = 0f,
-          animationSpec = tween(durationMillis = 150, easing = LinearOutSlowInEasing)
+          animationSpec = tween(durationMillis = 300, easing = AurixLibEase)
         )
       }
       renderPopover = false
@@ -3196,7 +3451,7 @@ private fun LibraryToolsCrystalGlassPopover(
   val selectOrange = if (darkTheme) Color(0xFFFFB27A) else Color(0xFFC2410C)
   val dismissInteraction = remember { MutableInteractionSource() }
   val cardInteraction = remember { MutableInteractionSource() }
-  val cardShape = RoundedCornerShape(26.dp)
+  val cardShape = RoundedCornerShape(24.dp)
 
   val liquidGlass = LocalAurixLiquidGlass.current
   val glassFraction = ((liquidGlass.surfaceOpacity - 0.05f) / 0.75f).coerceIn(0f, 1f)
@@ -3205,12 +3460,14 @@ private fun LibraryToolsCrystalGlassPopover(
   } else {
     androidx.compose.ui.util.lerp(0.32f, 0.84f, glassFraction)
   }
+  val enterLiftPx = with(density) { 8.dp.toPx() }
 
   Box(
     modifier = Modifier
       .fillMaxSize()
       .background(
-        Color.Black.copy(alpha = (if (darkTheme) 0.28f else 0.14f) * p)
+        if (darkTheme) Color(0xFF080414).copy(alpha = 0.48f * p)
+        else Color(0xFF0F172A).copy(alpha = 0.20f * p)
       )
       .clickable(
         interactionSource = dismissInteraction,
@@ -3223,16 +3480,17 @@ private fun LibraryToolsCrystalGlassPopover(
         .align(Alignment.TopEnd)
         .offset { IntOffset(x = 0, y = topOffsetPx) }
         .padding(end = 16.dp)
-        .widthIn(min = 248.dp, max = 284.dp)
+        .widthIn(min = 236.dp, max = 276.dp)
         .graphicsLayer {
-          val scale = lerp(0.90f, 1f, p)
+          val scale = lerp(0.84f, 1f, p)
           scaleX = scale
           scaleY = scale
+          translationY = (1f - p) * -enterLiftPx
           alpha = p
-          transformOrigin = TransformOrigin(0.88f, 0f)
+          transformOrigin = TransformOrigin(1f, 0f)
         }
         .drawBehind {
-          val cornerPx = 26.dp.toPx()
+          val cornerPx = 24.dp.toPx()
           drawRoundRect(
             color = if (darkTheme) Color(0xFF02040A).copy(alpha = 0.36f)
             else Color(0xFF0F172A).copy(alpha = 0.12f),
@@ -3245,7 +3503,7 @@ private fun LibraryToolsCrystalGlassPopover(
           shape = cardShape,
           darkTheme = darkTheme,
           tone = AurixCrystalTone.NEUTRAL,
-          cornerRadiusHint = 26.dp
+          cornerRadiusHint = 24.dp
         )
         .drawBehind {
           // Adaptive frosted readability veil synced live with Settings > Liquid Glass & Blur
@@ -3291,14 +3549,17 @@ private fun LibraryToolsCrystalGlassPopover(
       Column(
         modifier = Modifier
           .fillMaxWidth()
-          .padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+          .padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
       ) {
+        var rowStagger = 0
         LibraryGlassToolMenuRow(
           icon = Icons.Rounded.AutoAwesome,
           label = stringResource(id = R.string.studio_hub_title),
           tileColor = studioViolet,
           darkTheme = darkTheme,
+          reducedMotion = reducedMotion,
+          staggerDelayMs = (rowStagger++) * 40,
           onClick = {
             onDismiss()
             onOpenStudioHub()
@@ -3317,6 +3578,8 @@ private fun LibraryToolsCrystalGlassPopover(
             },
             tileColor = selectOrange,
             darkTheme = darkTheme,
+            reducedMotion = reducedMotion,
+            staggerDelayMs = (rowStagger++) * 40,
             onClick = {
               onDismiss()
               onToggleMultiSelect()
@@ -3332,6 +3595,8 @@ private fun LibraryToolsCrystalGlassPopover(
             label = "Spotify / Link Import",
             tileColor = SpotifyBrandGreen,
             darkTheme = darkTheme,
+            reducedMotion = reducedMotion,
+            staggerDelayMs = (rowStagger++) * 40,
             onClick = {
               onDismiss()
               onOpenSpotifyOrLinkImporter()
@@ -3348,6 +3613,8 @@ private fun LibraryToolsCrystalGlassPopover(
             countBadge = cleanerIssueCount.takeIf { it > 0 },
             tileColor = primaryAccent,
             darkTheme = darkTheme,
+            reducedMotion = reducedMotion,
+            staggerDelayMs = (rowStagger++) * 40,
             onClick = {
               onDismiss()
               onOpenLibraryCleaner()
@@ -3364,6 +3631,8 @@ private fun LibraryToolsCrystalGlassPopover(
             enabled = !isFindingLocalCovers,
             tileColor = primaryAccent,
             darkTheme = darkTheme,
+            reducedMotion = reducedMotion,
+            staggerDelayMs = (rowStagger++) * 40,
             onClick = {
               onDismiss()
               onFindMissingLocalCovers()
@@ -3379,6 +3648,8 @@ private fun LibraryToolsCrystalGlassPopover(
             label = stringResource(id = R.string.insights_pill_title),
             tileColor = primaryAccent,
             darkTheme = darkTheme,
+            reducedMotion = reducedMotion,
+            staggerDelayMs = (rowStagger++) * 40,
             onClick = {
               onDismiss()
               onOpenInsights()
@@ -3413,6 +3684,8 @@ private fun LibraryGlassToolMenuRow(
   label: String,
   tileColor: Color,
   darkTheme: Boolean,
+  reducedMotion: Boolean = false,
+  staggerDelayMs: Int = 0,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
   countBadge: Int? = null,
@@ -3423,6 +3696,18 @@ private fun LibraryGlassToolMenuRow(
   val glassFraction = ((liquidGlass.surfaceOpacity - 0.05f) / 0.75f).coerceIn(0f, 1f)
   val interactionSource = remember { MutableInteractionSource() }
   val isPressed by interactionSource.collectIsPressedAsState()
+  val itemEnter = remember { Animatable(if (reducedMotion) 1f else 0f) }
+  LaunchedEffect(reducedMotion) {
+    if (reducedMotion) {
+      itemEnter.snapTo(1f)
+    } else {
+      itemEnter.snapTo(0f)
+      delay(staggerDelayMs.toLong())
+      itemEnter.animateTo(1f, tween(durationMillis = 340, easing = AurixLibEase))
+    }
+  }
+  val enterVal = itemEnter.value.coerceIn(0f, 1f)
+  val rowOffsetPx = with(LocalDensity.current) { 6.dp.toPx() }
   val idleDarkAlpha = androidx.compose.ui.util.lerp(0.035f, 0.11f, glassFraction)
   val idleLightAlpha = androidx.compose.ui.util.lerp(0.28f, 0.68f, glassFraction)
   val rowBg by animateColorAsState(
@@ -3433,11 +3718,11 @@ private fun LibraryGlassToolMenuRow(
       darkTheme -> Color.White.copy(alpha = idleDarkAlpha)
       else -> Color.White.copy(alpha = idleLightAlpha)
     },
-    animationSpec = tween(durationMillis = 120),
+    animationSpec = tween(durationMillis = 300, easing = AurixLibEase),
     label = "library_glass_tool_row_bg"
   )
-  val rowShape = RoundedCornerShape(17.dp)
-  val tileShape = RoundedCornerShape(11.dp)
+  val rowShape = RoundedCornerShape(18.dp)
+  val tileShape = RoundedCornerShape(12.dp)
   val borderColor = if (darkTheme) Color.White.copy(alpha = 0.11f) else Color.White.copy(alpha = 0.84f)
   val inkColor = if (darkTheme) Color(0xFFF4F2FB) else Color(0xFF0F172A)
 
@@ -3445,6 +3730,18 @@ private fun LibraryGlassToolMenuRow(
     modifier = modifier
       .fillMaxWidth()
       .heightIn(min = 48.dp)
+      .graphicsLayer {
+        alpha = enterVal
+        translationY = (1f - enterVal) * -rowOffsetPx
+      }
+      .aurixLiquidTouch(
+        interactionSource = interactionSource,
+        enabled = enabled,
+        pressedScale = 0.95f,
+        hoveredScale = 1.015f,
+        glowShape = rowShape,
+        touchGlowAlpha = 0.12f
+      )
       .clip(rowShape)
       .background(rowBg)
       .border(0.8.dp, borderColor, rowShape)
@@ -3495,7 +3792,7 @@ private fun LibraryGlassToolMenuRow(
       text = label,
       style = MaterialTheme.typography.bodyMedium.copy(
         fontSize = 14.sp,
-        fontWeight = FontWeight.SemiBold
+        fontWeight = FontWeight.ExtraBold
       ),
       color = inkColor.copy(alpha = if (enabled) 1f else 0.45f),
       maxLines = 1,

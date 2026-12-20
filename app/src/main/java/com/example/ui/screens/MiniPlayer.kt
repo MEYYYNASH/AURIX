@@ -269,12 +269,14 @@ fun MiniPlayer(
     }
   }
 
+  val miniPillShape = androidx.compose.foundation.shape.RoundedCornerShape(34.dp)
+
   Box(
     modifier = Modifier
-      .padding(horizontal = 18.dp)
+      .padding(horizontal = 16.dp)
       .widthIn(max = 420.dp)
       .fillMaxWidth()
-      .height(68.dp)
+      .height(74.dp)
       .graphicsLayer {
         val s = containerScaleState.value
         scaleX = s
@@ -313,11 +315,11 @@ fun MiniPlayer(
         }
         .shadow(
           elevation = if (darkTheme) 22.dp else 12.dp,
-          shape = CircleShape,
+          shape = miniPillShape,
           ambientColor = Color.Black.copy(alpha = if (darkTheme) 0.46f else 0.12f),
           spotColor = Color.Black.copy(alpha = if (darkTheme) 0.54f else 0.18f)
         )
-        .clip(CircleShape)
+        .clip(miniPillShape)
         .then(
           if (supportsHazeBlur) {
             Modifier.hazeChild(state = effectiveHazeState!!, style = hazeStyle)
@@ -329,7 +331,7 @@ fun MiniPlayer(
         .background(auraBrush)
         .drawBehind {
           if (size.width <= 1f || size.height <= 1f) return@drawBehind
-          val pillRadius = size.height * 0.5f
+          val pillRadius = 34.dp.toPx().coerceAtMost(size.height * 0.5f)
           val cr = CornerRadius(pillRadius, pillRadius)
           // Bright inner top specular catch-light
           drawRoundRect(
@@ -367,7 +369,7 @@ fun MiniPlayer(
             style = Stroke(width = 1.dp.toPx())
           )
         }
-        .border(width = 1.dp, brush = borderBrush, shape = CircleShape)
+        .border(width = 1.dp, brush = borderBrush, shape = miniPillShape)
         .pointerInput(song.id, reducedMotion) {
           var lockedAxis = 0 // 0 = undecided, 1 = horizontal skip, 2 = vertical swipe-up to open
           val velocityTracker = VelocityTracker()

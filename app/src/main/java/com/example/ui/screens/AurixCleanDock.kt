@@ -416,10 +416,11 @@ fun AurixCleanDock(
     }
 
     // Main Floating Liquid Glass Navigation Island
+    val dockShape = RoundedCornerShape(34.dp)
     Box(
       modifier = Modifier
         .fillMaxWidth()
-        .height(62.dp)
+        .height(70.dp)
         .graphicsLayer {
           scaleX = dockScaleX
           scaleY = dockScaleY
@@ -427,11 +428,11 @@ fun AurixCleanDock(
         }
         .shadow(
           elevation = if (darkTheme) 22.dp else 12.dp,
-          shape = CircleShape,
+          shape = dockShape,
           ambientColor = Color.Black.copy(alpha = if (darkTheme) 0.48f else 0.12f),
           spotColor = Color.Black.copy(alpha = if (darkTheme) 0.56f else 0.18f)
         )
-        .clip(CircleShape)
+        .clip(dockShape)
         .then(
           if (supportsHazeBlur) {
             Modifier.hazeChild(state = effectiveHazeState!!, style = hazeStyle)
@@ -442,7 +443,7 @@ fun AurixCleanDock(
         .background(liquidGlassSheenBrush)
         .drawBehind {
           if (size.width <= 1f || size.height <= 1f) return@drawBehind
-          val pillRadius = size.height * 0.5f
+          val pillRadius = 34.dp.toPx().coerceAtMost(size.height * 0.5f)
           val cr = CornerRadius(pillRadius, pillRadius)
           // Bright inner top specular catch-light (iOS 26 curved optical glass top lip)
           drawRoundRect(
@@ -480,7 +481,7 @@ fun AurixCleanDock(
             style = Stroke(width = 1.dp.toPx())
           )
         }
-        .border(width = 1.dp, brush = opticalBorderBrush, shape = CircleShape)
+        .border(width = 1.dp, brush = opticalBorderBrush, shape = dockShape)
         .testTag("aurix_clean_dock"),
       contentAlignment = Alignment.Center
     ) {

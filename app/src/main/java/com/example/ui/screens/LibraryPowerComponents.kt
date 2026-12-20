@@ -2,7 +2,9 @@ package com.example.ui.screens
 
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -10,9 +12,9 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -27,14 +29,21 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -43,7 +52,10 @@ import com.example.R
 import com.example.model.Song
 import com.example.ui.glass.AurixCrystalTone
 import com.example.ui.glass.LocalAurixLiquidGlass
+import com.example.ui.glass.LocalAurixReducedMotion
 import com.example.ui.glass.aurixCrystalGlass
+import com.example.ui.glass.aurixCrystalGlassButton
+import com.example.ui.glass.aurixLiquidTouch
 import kotlinx.coroutines.launch
 
 data class LibraryArtistGroup(
@@ -609,67 +621,131 @@ fun LibraryMultiSelectActionBar(
   modifier: Modifier = Modifier
 ) {
   val liquidGlass = LocalAurixLiquidGlass.current
+  val reducedMotion = LocalAurixReducedMotion.current
+  val haptic = LocalHapticFeedback.current
   val ease = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
+  var revealActionChips by remember { mutableStateOf(visible) }
+  LaunchedEffect(visible, reducedMotion) {
+    if (visible) {
+      revealActionChips = true
+    } else if (reducedMotion) {
+      revealActionChips = false
+    } else {
+      revealActionChips = false
+    }
+  }
   AnimatedVisibility(
     visible = visible,
-    enter = slideInVertically(animationSpec = tween(380, easing = ease)) { it / 2 } + fadeIn(tween(320, easing = ease)),
-    exit = slideOutVertically(animationSpec = tween(320, easing = ease)) { it / 2 } + fadeOut(tween(260, easing = ease)),
+    enter = if (reducedMotion) {
+      fadeIn(tween(120))
+    } else {
+      slideInVertically(animationSpec = tween(420, easing = ease)) { (it * 0.45f).toInt() } +
+        androidx.compose.animation.scaleIn(
+          initialScale = 0.96f,
+          transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f),
+          animationSpec = tween(420, easing = ease)
+        ) +
+        fadeIn(tween(360, easing = ease))
+    },
+    exit = if (reducedMotion) {
+      fadeOut(tween(90))
+    } else {
+      slideOutVertically(animationSpec = tween(320, easing = ease)) { (it * 0.45f).toInt() } +
+        androidx.compose.animation.scaleOut(
+          targetScale = 0.96f,
+          transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f),
+          animationSpec = tween(300, easing = ease)
+        ) +
+        fadeOut(tween(260, easing = ease))
+    },
     modifier = modifier
   ) {
     val shape = RoundedCornerShape(28.dp)
-    val glassFraction = ((liquidGlass.surfaceOpacity - 0.05f) / 0.75f).coerceIn(0f, 1f)
-    val glassGradient = if (darkTheme) {
-      val baseAlpha = androidx.compose.ui.util.lerp(0.42f, 0.90f, glassFraction)
-      Brush.linearGradient(
-        colors = listOf(
-          Color(0xFF281D46).copy(alpha = baseAlpha),
-          Color(0xFF150E2A).copy(alpha = baseAlpha),
-          Color(0xFF1F163B).copy(alpha = baseAlpha)
-        )
-      )
-    } else {
-      val baseAlpha = androidx.compose.ui.util.lerp(0.58f, 0.96f, glassFraction)
-      Brush.linearGradient(
-        colors = listOf(
-          Color.White.copy(alpha = baseAlpha),
-          Color(0xFFF3F5FF).copy(alpha = (baseAlpha - 0.04f).coerceAtLeast(0.48f))
-        )
-      )
-    }
-    val highlightBorder = if (darkTheme) {
-      Brush.linearGradient(
-        colors = listOf(
-          Color.White.copy(alpha = 0.36f),
-          Color.White.copy(alpha = 0.08f),
-          Color.White.copy(alpha = 0.18f)
-        )
-      )
-    } else {
-      Brush.linearGradient(
-        colors = listOf(
-          Color.White,
-          Color.Black.copy(alpha = 0.10f)
-        )
-      )
-    }
+    val accentPrimary = MaterialTheme.colorScheme.primary
+    val countAccent = if (darkTheme) Color(0xFF7B8CFF) else accentPrimary
+    val warmOrange = Color(0xFFFFB27A)
+    val opacityScale = (liquidGlass.surfaceOpacity / 0.30f).coerceIn(0.16f, 2.2f)
+    val hasSelection = selectedCount > 0
+    val allSelected = selectedCount >= totalCount && totalCount > 0
 
-    val periwinkle = Color(0xFF7B8CFF)
-    val orangeAccent = Color(0xFFFFB27A)
     val pinkAccent = Color(0xFFFF7EB6)
     val violetAccent = Color(0xFFA47BFF)
     val redAccent = Color(0xFFFF7B8A)
 
+    val subtleAmbientSheen = remember(darkTheme, accentPrimary, opacityScale, hasSelection) {
+      if (darkTheme) {
+        Brush.linearGradient(
+          colors = listOf(
+            Color.White.copy(alpha = (0.10f * opacityScale).coerceIn(0.014f, 0.22f)),
+            accentPrimary.copy(alpha = if (hasSelection) 0.09f else 0.03f),
+            Color.White.copy(alpha = (0.04f * opacityScale).coerceIn(0.006f, 0.10f))
+          ),
+          start = Offset.Zero,
+          end = Offset(720f, 360f)
+        )
+      } else {
+        Brush.linearGradient(
+          colors = listOf(
+            Color.White.copy(alpha = (0.34f * opacityScale).coerceIn(0.04f, 0.56f)),
+            accentPrimary.copy(alpha = if (hasSelection) 0.07f else 0.025f),
+            Color.White.copy(alpha = (0.20f * opacityScale).coerceIn(0.02f, 0.42f))
+          ),
+          start = Offset.Zero,
+          end = Offset(720f, 360f)
+        )
+      }
+    }
+
+    val countBadgeColor by animateColorAsState(
+      targetValue = when {
+        hasSelection -> countAccent
+        darkTheme -> Color.White.copy(alpha = 0.88f)
+        else -> MaterialTheme.colorScheme.onSurface
+      },
+      animationSpec = if (reducedMotion) androidx.compose.animation.core.snap() else tween(320, easing = ease),
+      label = "multiselect_count_color"
+    )
+    val blockUnderlyingClicksInteraction = remember { MutableInteractionSource() }
+
     Column(
       modifier = Modifier
         .fillMaxWidth()
+        .shadow(
+          elevation = if (darkTheme) 20.dp else 12.dp,
+          shape = shape,
+          ambientColor = Color.Black.copy(alpha = if (darkTheme) 0.42f else 0.12f),
+          spotColor = Color.Black.copy(alpha = if (darkTheme) 0.52f else 0.18f)
+        )
         .aurixCrystalGlass(
           shape = shape,
           darkTheme = darkTheme,
           tone = AurixCrystalTone.NEUTRAL,
+          tintColor = accentPrimary,
+          borderWidth = 1.dp,
+          isFocused = hasSelection,
           cornerRadiusHint = 28.dp
         )
-        .background(glassGradient)
-        .border(1.dp, highlightBorder, shape)
+        .background(subtleAmbientSheen)
+        .drawBehind {
+          if (size.width <= 2f || size.height <= 2f) return@drawBehind
+          val cr = CornerRadius(28.dp.toPx(), 28.dp.toPx())
+          drawRoundRect(
+            brush = Brush.verticalGradient(
+              colors = listOf(
+                Color.White.copy(alpha = if (darkTheme) 0.18f else 0.44f),
+                Color.Transparent
+              ),
+              startY = 0f,
+              endY = size.height * 0.24f
+            ),
+            cornerRadius = cr
+          )
+        }
+        .clickable(
+          interactionSource = blockUnderlyingClicksInteraction,
+          indication = null,
+          onClick = {}
+        )
         .padding(horizontal = 14.dp, vertical = 12.dp)
         .testTag("library_multiselect_bar"),
       verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -679,65 +755,107 @@ fun LibraryMultiSelectActionBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
       ) {
-        Text(
-          text = stringResource(id = R.string.library_multiselect_count, selectedCount),
-          style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-          color = if (darkTheme) periwinkle else MaterialTheme.colorScheme.primary
-        )
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          modifier = Modifier
+            .aurixCrystalGlass(
+              shape = CircleShape,
+              darkTheme = darkTheme,
+              tone = if (hasSelection) AurixCrystalTone.TINTED else AurixCrystalTone.NEUTRAL,
+              tintColor = countAccent,
+              borderWidth = 0.85.dp,
+              cornerRadiusHint = 16.dp,
+              enableShimmer = false
+            )
+            .padding(horizontal = 12.dp, vertical = 7.dp)
+        ) {
+          Box(
+            modifier = Modifier
+              .size(7.dp)
+              .clip(CircleShape)
+              .background(
+                if (hasSelection) countAccent
+                else if (darkTheme) Color.White.copy(alpha = 0.42f)
+                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+              )
+          )
+          Text(
+            text = stringResource(id = R.string.library_multiselect_count, selectedCount),
+            style = MaterialTheme.typography.titleSmall.copy(
+              fontWeight = FontWeight.Bold,
+              fontFeatureSettings = "tnum"
+            ),
+            color = countBadgeColor
+          )
+        }
         Row(
           horizontalArrangement = Arrangement.spacedBy(8.dp),
           verticalAlignment = Alignment.CenterVertically
         ) {
-          val allSelected = selectedCount >= totalCount && totalCount > 0
-          Surface(
-            onClick = onSelectAllToggle,
-            shape = CircleShape,
-            color = orangeAccent.copy(alpha = if (darkTheme) 0.22f else 0.24f),
-            border = BorderStroke(1.dp, orangeAccent.copy(alpha = 0.38f)),
-            modifier = Modifier
-              .defaultMinSize(minWidth = 84.dp, minHeight = 36.dp)
-              .testTag("multiselect_select_all")
-          ) {
-            Box(
-              contentAlignment = Alignment.Center,
-              modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-            ) {
-              Text(
-                text = if (allSelected) {
-                  stringResource(id = R.string.library_multiselect_clear_all)
-                } else {
-                  stringResource(id = R.string.library_multiselect_select_all)
-                },
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
-                color = if (darkTheme) orangeAccent else Color(0xFFC2410C),
-                maxLines = 1,
-                softWrap = false
-              )
-            }
-          }
-          IconButton(
-            onClick = onCancel,
+          Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
               .minimumInteractiveComponentSize()
+              .defaultMinSize(minWidth = 88.dp, minHeight = 36.dp)
+              .aurixCrystalGlassButton(
+                shape = CircleShape,
+                darkTheme = darkTheme,
+                tone = AurixCrystalTone.TINTED,
+                tintColor = warmOrange,
+                isFocused = allSelected,
+                pressedScale = 0.95f,
+                cornerRadiusHint = 18.dp,
+                onClick = {
+                  haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  onSelectAllToggle()
+                }
+              )
+              .padding(horizontal = 14.dp, vertical = 7.dp)
+              .testTag("multiselect_select_all")
+          ) {
+            Text(
+              text = if (allSelected) {
+                stringResource(id = R.string.library_multiselect_clear_all)
+              } else {
+                stringResource(id = R.string.library_multiselect_select_all)
+              },
+              style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+              color = if (darkTheme) {
+                if (allSelected) Color.White else warmOrange
+              } else {
+                Color(0xFFC2410C)
+              },
+              maxLines = 1,
+              softWrap = false
+            )
+          }
+          Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+              .minimumInteractiveComponentSize()
+              .size(36.dp)
+              .aurixCrystalGlassButton(
+                shape = CircleShape,
+                darkTheme = darkTheme,
+                tone = AurixCrystalTone.NEUTRAL,
+                tintColor = accentPrimary,
+                pressedScale = 0.95f,
+                cornerRadiusHint = 18.dp,
+                role = Role.Button,
+                onClick = {
+                  haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  onCancel()
+                }
+              )
               .testTag("multiselect_cancel")
           ) {
-            Box(
-              contentAlignment = Alignment.Center,
-              modifier = Modifier
-                .size(34.dp)
-                .clip(CircleShape)
-                .background(
-                  if (darkTheme) Color.White.copy(alpha = 0.12f)
-                  else Color.Black.copy(alpha = 0.06f)
-                )
-            ) {
-              Icon(
-                imageVector = Icons.Rounded.Close,
-                contentDescription = stringResource(id = R.string.cd_close_sheet),
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(16.dp)
-              )
-            }
+            Icon(
+              imageVector = Icons.Rounded.Close,
+              contentDescription = stringResource(id = R.string.cd_close_sheet),
+              tint = MaterialTheme.colorScheme.onSurface,
+              modifier = Modifier.size(16.dp)
+            )
           }
         }
       }
@@ -749,8 +867,10 @@ fun LibraryMultiSelectActionBar(
         MultiSelectChipAction(
           icon = Icons.Rounded.QueuePlayNext,
           label = stringResource(id = R.string.library_batch_queue),
-          enabled = selectedCount > 0,
-          tint = if (darkTheme) periwinkle else Color(0xFF4F46E5),
+          enabled = hasSelection,
+          revealed = revealActionChips,
+          staggerDelayMs = 40,
+          tint = Color(0xFF7B8CFF),
           darkTheme = darkTheme,
           modifier = Modifier.weight(1f).testTag("multiselect_play_next"),
           onClick = onPlayNextBatch
@@ -758,7 +878,9 @@ fun LibraryMultiSelectActionBar(
         MultiSelectChipAction(
           icon = Icons.Rounded.Favorite,
           label = stringResource(id = R.string.library_batch_like),
-          enabled = selectedCount > 0,
+          enabled = hasSelection,
+          revealed = revealActionChips,
+          staggerDelayMs = 80,
           tint = if (darkTheme) pinkAccent else Color(0xFFDB2777),
           darkTheme = darkTheme,
           modifier = Modifier.weight(1f).testTag("multiselect_favorite"),
@@ -767,7 +889,9 @@ fun LibraryMultiSelectActionBar(
         MultiSelectChipAction(
           icon = Icons.Rounded.LibraryAdd,
           label = stringResource(id = R.string.library_batch_album),
-          enabled = selectedCount > 0,
+          enabled = hasSelection,
+          revealed = revealActionChips,
+          staggerDelayMs = 120,
           tint = if (darkTheme) violetAccent else Color(0xFF7C3AED),
           darkTheme = darkTheme,
           modifier = Modifier.weight(1f).testTag("multiselect_add_album"),
@@ -776,7 +900,9 @@ fun LibraryMultiSelectActionBar(
         MultiSelectChipAction(
           icon = Icons.Rounded.DeleteOutline,
           label = stringResource(id = R.string.library_batch_remove),
-          enabled = selectedCount > 0,
+          enabled = hasSelection,
+          revealed = revealActionChips,
+          staggerDelayMs = 160,
           tint = if (darkTheme) redAccent else Color(0xFFDC2626),
           darkTheme = darkTheme,
           modifier = Modifier.weight(1f).testTag("multiselect_remove"),
@@ -792,34 +918,97 @@ private fun MultiSelectChipAction(
   icon: androidx.compose.ui.graphics.vector.ImageVector,
   label: String,
   enabled: Boolean,
+  revealed: Boolean,
+  staggerDelayMs: Int,
   tint: Color = MaterialTheme.colorScheme.onSurface,
   darkTheme: Boolean = true,
   modifier: Modifier = Modifier,
   onClick: () -> Unit
 ) {
-  val bgAlpha = if (enabled) (if (darkTheme) 0.16f else 0.12f) else 0.04f
-  Surface(
-    onClick = onClick,
-    enabled = enabled,
-    shape = RoundedCornerShape(20.dp),
-    color = tint.copy(alpha = bgAlpha),
-    modifier = modifier.defaultMinSize(minHeight = 52.dp)
+  val reducedMotion = LocalAurixReducedMotion.current
+  val interactionSource = remember { MutableInteractionSource() }
+  val haptic = LocalHapticFeedback.current
+  val ease = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
+  val pillShape = RoundedCornerShape(22.dp)
+  val revealProgress = remember { androidx.compose.animation.core.Animatable(if (reducedMotion || !revealed) 1f else 0f) }
+  LaunchedEffect(revealed, reducedMotion) {
+    if (!revealed) {
+      revealProgress.snapTo(0f)
+    } else if (reducedMotion) {
+      revealProgress.snapTo(1f)
+    } else {
+      revealProgress.snapTo(0f)
+      kotlinx.coroutines.delay(staggerDelayMs.toLong())
+      revealProgress.animateTo(1f, tween(durationMillis = 360, easing = ease))
+    }
+  }
+  val revealVal = revealProgress.value.coerceIn(0f, 1f)
+  val pillAlpha = (if (enabled) 1f else 0.42f) * revealVal
+  val contentTint by animateColorAsState(
+    targetValue = if (enabled) {
+      if (darkTheme) lerp(tint, Color.White, 0.24f) else tint
+    } else {
+      MaterialTheme.colorScheme.onSurface.copy(alpha = 0.68f)
+    },
+    animationSpec = if (reducedMotion) androidx.compose.animation.core.snap() else tween(320, easing = ease),
+    label = "multiselect_action_tint"
+  )
+
+  Box(
+    contentAlignment = Alignment.Center,
+    modifier = modifier
+      .minimumInteractiveComponentSize()
+      .defaultMinSize(minHeight = 56.dp)
+      .graphicsLayer {
+        alpha = pillAlpha
+        if (!reducedMotion) {
+          translationY = (1f - revealVal) * 28f
+        }
+      }
+      .aurixLiquidTouch(
+        interactionSource = interactionSource,
+        enabled = enabled,
+        pressedScale = 0.95f,
+        hoveredScale = 1.02f,
+        glowShape = pillShape,
+        touchGlowAlpha = 0.18f
+      )
+      .aurixCrystalGlass(
+        shape = pillShape,
+        darkTheme = darkTheme,
+        tone = if (enabled) AurixCrystalTone.TINTED else AurixCrystalTone.NEUTRAL,
+        tintColor = tint,
+        borderWidth = 0.9.dp,
+        isFocused = enabled,
+        cornerRadiusHint = 22.dp,
+        enableShimmer = enabled
+      )
+      .clickable(
+        interactionSource = interactionSource,
+        indication = androidx.compose.foundation.LocalIndication.current,
+        enabled = enabled,
+        role = Role.Button,
+        onClick = {
+          haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+          onClick()
+        }
+      )
   ) {
     Column(
       modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(3.dp)
+      verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
       Icon(
         imageVector = icon,
         contentDescription = label,
-        tint = tint.copy(alpha = if (enabled) 1f else 0.36f),
-        modifier = Modifier.size(19.dp)
+        tint = contentTint,
+        modifier = Modifier.size(18.dp)
       )
       Text(
         text = label,
-        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold),
-        color = tint.copy(alpha = if (enabled) 0.96f else 0.36f),
+        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold),
+        color = contentTint,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis
       )
