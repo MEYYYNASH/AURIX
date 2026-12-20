@@ -67,16 +67,17 @@ fun AurixStudioHubSheet(
   val secondaryAccent = MaterialTheme.colorScheme.secondary
 
   val sheetShape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
+  val glassFraction = ((liquidGlass.surfaceOpacity - 0.05f) / 0.75f).coerceIn(0f, 1f)
   val sheetFill = when {
-    isAmoled -> Color(0xFF07060D).copy(alpha = (0.90f + liquidGlass.surfaceOpacity * 0.10f).coerceIn(0.90f, 0.98f))
-    isDark -> Color(0xFF0C0B16).copy(alpha = (0.88f + liquidGlass.surfaceOpacity * 0.10f).coerceIn(0.88f, 0.97f))
-    else -> surfaceColor.copy(alpha = 0.97f)
+    isAmoled -> Color(0xFF07060D).copy(alpha = androidx.compose.ui.util.lerp(0.70f, 0.97f, glassFraction))
+    isDark -> Color(0xFF0C0B16).copy(alpha = androidx.compose.ui.util.lerp(0.68f, 0.96f, glassFraction))
+    else -> surfaceColor.copy(alpha = androidx.compose.ui.util.lerp(0.80f, 0.97f, glassFraction))
   }
   val topBorderBrush = Brush.verticalGradient(
     colors = if (isDark) {
-      listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.06f))
+      listOf(Color.White.copy(alpha = 0.36f), Color.White.copy(alpha = 0.08f))
     } else {
-      listOf(Color.White.copy(alpha = 0.95f), Color.Black.copy(alpha = 0.07f))
+      listOf(Color.White.copy(alpha = 0.96f), Color.Black.copy(alpha = 0.08f))
     }
   )
 

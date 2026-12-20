@@ -9,6 +9,7 @@ import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.view.TextureView
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -117,7 +118,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
@@ -162,6 +165,8 @@ import com.example.R
 import com.example.model.LyricLine
 import com.example.model.LyricsResult
 import com.example.model.Song
+import com.example.ui.glass.LocalAurixLiquidGlass
+import com.example.ui.glass.LocalAurixReducedMotion
 import com.example.ui.image.AurixImagePipeline
 import com.example.ui.theme.KhmerLyricsFont
 import com.example.ui.theme.rememberKhmerLyricsText
@@ -1267,30 +1272,30 @@ fun CinematicBluePlayerStage(
       )
     }
 
-    // 5. FROSTED GLASS OPTIONS SHEET (Speed, Repeat, Volume, Load Video Background, Skins, Minimize)
+    // 5. FROSTED CRYSTAL GLASS OPTIONS POPOVER (Synced with System Liquid Glass & Blur)
     AnimatedVisibility(
       visible = showOptionsSheet,
       enter = if (reducedMotion) fadeIn(snap()) else fadeIn(tween(200)) + scaleIn(
-        initialScale = 0.94f,
-        animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMedium)
+        initialScale = 0.88f,
+        transformOrigin = TransformOrigin(0.92f, 0.02f),
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium)
       ),
-      exit = if (reducedMotion) fadeOut(snap()) else fadeOut(tween(160)) + scaleOut(
-        targetScale = 0.94f
+      exit = if (reducedMotion) fadeOut(snap()) else fadeOut(tween(140)) + scaleOut(
+        targetScale = 0.90f,
+        transformOrigin = TransformOrigin(0.92f, 0.02f),
+        animationSpec = tween(150)
       )
     ) {
       CinematicFrostedOptionsOverlay(
         context = context,
         hazeState = hazeState,
         playbackSpeed = playbackSpeed,
-        repeatEnabled = repeatEnabled,
         tintMode = tintMode,
         coverPrimaryColor = coverPrimaryColor,
         posterFocusEnabled = posterFocusEnabled,
         cinemaFxEnabled = cinemaFxEnabled,
         hasCustomMedia = customVideoUri != null || customPhotoUri != null,
-        khmerEnabled = khmerTranslationState.enabled,
         onSetPlaybackSpeed = onSetPlaybackSpeed,
-        onToggleRepeat = onToggleRepeat,
         onSelectTintMode = { selected ->
           tintMode = selected
           prefs.edit().putString(KEY_TINT_MODE, selected.id).apply()
@@ -1321,22 +1326,13 @@ fun CinematicBluePlayerStage(
             .remove(KEY_PHOTO_BG_URI)
             .apply()
         },
-        onToggleKhmer = onToggleKhmerTranslation,
         onOpenShareLyrics = {
           showOptionsSheet = false
           onOpenShareLyrics()
         },
-        onOpenQueue = {
-          showOptionsSheet = false
-          onOpenQueue()
-        },
         onOpenSkinPicker = {
           showOptionsSheet = false
           onOpenSkinPicker()
-        },
-        onMinimize = {
-          showOptionsSheet = false
-          onClose()
         },
         onDismiss = { showOptionsSheet = false }
       )
@@ -2387,11 +2383,14 @@ private fun CinematicTopGlassOrb(
     ),
     label = "cinematic_top_orb_press"
   )
-  val frostStyle = remember {
+  val liquidGlass = LocalAurixLiquidGlass.current
+  val effectiveBlurDp = (if (reducedMotion) liquidGlass.blurRadiusDp.coerceIn(0f, 10f) else liquidGlass.blurRadiusDp.coerceIn(0f, 40f)).dp
+  val glassFraction = ((liquidGlass.surfaceOpacity - 0.05f) / 0.75f).coerceIn(0f, 1f)
+  val frostStyle = remember(effectiveBlurDp, glassFraction) {
     HazeStyle(
-      backgroundColor = Color.Black.copy(alpha = 0.24f),
-      tint = HazeTint(Color.White.copy(alpha = 0.12f)),
-      blurRadius = 18.dp
+      backgroundColor = Color.Black.copy(alpha = androidx.compose.ui.util.lerp(0.05f, 0.34f, glassFraction)),
+      tint = HazeTint(Color.White.copy(alpha = androidx.compose.ui.util.lerp(0.04f, 0.18f, glassFraction))),
+      blurRadius = effectiveBlurDp
     )
   }
 
@@ -2405,12 +2404,18 @@ private fun CinematicTopGlassOrb(
       }
       .size(38.dp)
       .clip(CircleShape)
-      .hazeChild(state = hazeState, style = frostStyle)
-      .background(Color.White.copy(alpha = 0.12f))
+      .then(
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && effectiveBlurDp > 0.5.dp) {
+          Modifier.hazeChild(state = hazeState, style = frostStyle)
+        } else {
+          Modifier
+        }
+      )
+      .background(Color.White.copy(alpha = androidx.compose.ui.util.lerp(0.05f, 0.18f, glassFraction)))
       .border(
-        width = 0.75.dp,
+        width = 0.85.dp,
         brush = Brush.verticalGradient(
-          listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.06f))
+          listOf(Color.White.copy(alpha = 0.38f), Color.White.copy(alpha = 0.08f))
         ),
         shape = CircleShape
       )
@@ -2509,11 +2514,14 @@ private fun CinematicGlassControlDock(
   onNext: () -> Unit,
   onToggleKhmer: () -> Unit
 ) {
-  val dockFrostStyle = remember(moodDeep) {
+  val liquidGlass = LocalAurixLiquidGlass.current
+  val effectiveBlurDp = (if (reducedMotion) liquidGlass.blurRadiusDp.coerceIn(0f, 10f) else liquidGlass.blurRadiusDp.coerceIn(0f, 40f)).dp
+  val glassFraction = ((liquidGlass.surfaceOpacity - 0.05f) / 0.75f).coerceIn(0f, 1f)
+  val dockFrostStyle = remember(moodDeep, effectiveBlurDp, glassFraction) {
     HazeStyle(
-      backgroundColor = moodDeep.copy(alpha = 0.44f),
-      tint = HazeTint(Color.White.copy(alpha = 0.11f)),
-      blurRadius = 24.dp
+      backgroundColor = moodDeep.copy(alpha = androidx.compose.ui.util.lerp(0.08f, 0.56f, glassFraction)),
+      tint = HazeTint(Color.White.copy(alpha = androidx.compose.ui.util.lerp(0.04f, 0.18f, glassFraction))),
+      blurRadius = effectiveBlurDp
     )
   }
 
@@ -2550,12 +2558,18 @@ private fun CinematicGlassControlDock(
         spotColor = Color.Black.copy(alpha = 0.55f)
       )
       .clip(CircleShape)
-      .hazeChild(state = hazeState, style = dockFrostStyle)
+      .then(
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && effectiveBlurDp > 0.5.dp) {
+          Modifier.hazeChild(state = hazeState, style = dockFrostStyle)
+        } else {
+          Modifier
+        }
+      )
       .background(
         Brush.verticalGradient(
           listOf(
-            Color.White.copy(alpha = 0.15f),
-            moodDeep.copy(alpha = 0.52f)
+            Color.White.copy(alpha = androidx.compose.ui.util.lerp(0.06f, 0.22f, glassFraction)),
+            moodDeep.copy(alpha = androidx.compose.ui.util.lerp(0.14f, 0.64f, glassFraction))
           )
         )
       )
@@ -2563,9 +2577,9 @@ private fun CinematicGlassControlDock(
         width = 0.9.dp,
         brush = Brush.verticalGradient(
           listOf(
-            Color.White.copy(alpha = 0.34f),
-            moodRim.copy(alpha = 0.12f),
-            Color.White.copy(alpha = 0.06f)
+            Color.White.copy(alpha = 0.38f),
+            moodRim.copy(alpha = 0.14f),
+            Color.White.copy(alpha = 0.08f)
           )
         ),
         shape = CircleShape
@@ -2751,28 +2765,33 @@ private fun CinematicFrostedOptionsOverlay(
   context: Context,
   hazeState: HazeState,
   playbackSpeed: Float,
-  repeatEnabled: Boolean,
   tintMode: CinematicTintMode,
   coverPrimaryColor: Color,
   posterFocusEnabled: Boolean,
   cinemaFxEnabled: Boolean,
   hasCustomMedia: Boolean,
-  khmerEnabled: Boolean,
   onSetPlaybackSpeed: (Float) -> Unit,
-  onToggleRepeat: () -> Unit,
   onSelectTintMode: (CinematicTintMode) -> Unit,
   onTogglePosterFocus: (Boolean) -> Unit,
   onToggleCinemaFx: (Boolean) -> Unit,
   onLoadVideoBackground: () -> Unit,
   onLoadPhotoBackground: () -> Unit,
   onClearCustomMedia: () -> Unit,
-  onToggleKhmer: () -> Unit,
   onOpenShareLyrics: () -> Unit,
-  onOpenQueue: () -> Unit,
   onOpenSkinPicker: () -> Unit,
-  onMinimize: () -> Unit,
   onDismiss: () -> Unit
 ) {
+  BackHandler(enabled = true, onBack = onDismiss)
+
+  val liquidGlass = LocalAurixLiquidGlass.current
+  val reducedMotion = LocalAurixReducedMotion.current
+  val effectiveBlurDp = (
+    if (reducedMotion) liquidGlass.blurRadiusDp.coerceIn(0f, 10f)
+    else liquidGlass.blurRadiusDp.coerceIn(0f, 40f)
+  ).dp
+  val glassFraction = ((liquidGlass.surfaceOpacity - 0.05f) / 0.75f).coerceIn(0f, 1f)
+  val supportsBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && effectiveBlurDp > 0.5.dp
+
   val audioManager = remember(context) {
     context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
   }
@@ -2784,18 +2803,36 @@ private fun CinematicFrostedOptionsOverlay(
     mutableFloatStateOf((cur.toFloat() / maxVolume.toFloat()).coerceIn(0f, 1f))
   }
 
-  val sheetHazeStyle = remember {
+  val cardShape = RoundedCornerShape(26.dp)
+  val sheetHazeStyle = remember(effectiveBlurDp, glassFraction) {
     HazeStyle(
-      backgroundColor = Color(0xFF101C3B).copy(alpha = 0.72f),
-      tint = HazeTint(Color(0xFF182A54).copy(alpha = 0.45f)),
-      blurRadius = 26.dp
+      backgroundColor = Color(0xFF0A142C).copy(alpha = androidx.compose.ui.util.lerp(0.12f, 0.62f, glassFraction)),
+      tint = HazeTint(Color(0xFF14264F).copy(alpha = androidx.compose.ui.util.lerp(0.06f, 0.38f, glassFraction))),
+      blurRadius = effectiveBlurDp,
+      noiseFactor = 0f
     )
   }
+  val panelFillBrush = remember(glassFraction, coverPrimaryColor) {
+    val topA = androidx.compose.ui.util.lerp(0.24f, 0.78f, glassFraction)
+    val midA = androidx.compose.ui.util.lerp(0.18f, 0.72f, glassFraction)
+    val botA = androidx.compose.ui.util.lerp(0.22f, 0.76f, glassFraction)
+    Brush.linearGradient(
+      colors = listOf(
+        Color(0xFF142347).copy(alpha = topA),
+        Color(0xFF0B1328).copy(alpha = midA),
+        lerp(Color(0xFF0E1A36), coverPrimaryColor, 0.14f).copy(alpha = botA)
+      ),
+      start = Offset.Zero,
+      end = Offset(720f, 980f)
+    )
+  }
+  val pillIdleAlpha = androidx.compose.ui.util.lerp(0.08f, 0.16f, glassFraction)
+  val pillActiveAlpha = androidx.compose.ui.util.lerp(0.18f, 0.28f, glassFraction)
 
   Box(
     modifier = Modifier
       .fillMaxSize()
-      .background(Color(0xFF050A17).copy(alpha = 0.36f))
+      .background(Color(0xFF040814).copy(alpha = 0.28f))
       .clickable(
         interactionSource = remember { MutableInteractionSource() },
         indication = null,
@@ -2809,21 +2846,76 @@ private fun CinematicFrostedOptionsOverlay(
         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
         .padding(top = 56.dp, end = 16.dp, start = 20.dp)
         .width(304.dp)
-        .heightIn(max = 560.dp)
-        .clip(RoundedCornerShape(26.dp))
-        .hazeChild(state = hazeState, style = sheetHazeStyle)
-        .background(Color(0xFF101D3D).copy(alpha = 0.78f))
+        .heightIn(max = 540.dp)
+        .drawBehind {
+          val cornerPx = 26.dp.toPx()
+          drawRoundRect(
+            color = Color(0xFF02040B).copy(alpha = 0.42f),
+            topLeft = Offset(0f, 8.dp.toPx()),
+            size = size,
+            cornerRadius = CornerRadius(cornerPx, cornerPx)
+          )
+        }
+        .clip(cardShape)
+        .then(
+          if (supportsBlur) {
+            Modifier.hazeChild(state = hazeState, style = sheetHazeStyle)
+          } else {
+            Modifier
+          }
+        )
+        .background(panelFillBrush)
+        .drawBehind {
+          // 135° Crystal Liquid Glass specular gloss + crisp top catch-light rim
+          drawRect(
+            brush = Brush.linearGradient(
+              colors = listOf(
+                Color.White.copy(alpha = 0.16f),
+                Color.White.copy(alpha = 0.02f),
+                Color.White.copy(alpha = 0.09f)
+              ),
+              start = Offset.Zero,
+              end = Offset(size.width, size.height)
+            )
+          )
+          val lineInset = size.width * 0.14f
+          drawLine(
+            brush = Brush.horizontalGradient(
+              colors = listOf(
+                Color.Transparent,
+                Color.White.copy(alpha = 0.72f),
+                Color.Transparent
+              ),
+              startX = lineInset,
+              endX = size.width - lineInset
+            ),
+            start = Offset(lineInset, 1.dp.toPx()),
+            end = Offset(size.width - lineInset, 1.dp.toPx()),
+            strokeWidth = 1.4.dp.toPx()
+          )
+        }
+        .border(
+          width = 1.dp,
+          brush = Brush.linearGradient(
+            colors = listOf(
+              Color.White.copy(alpha = 0.38f),
+              Color.White.copy(alpha = 0.10f),
+              CinematicPeriwinkle.copy(alpha = 0.28f)
+            )
+          ),
+          shape = cardShape
+        )
         .clickable(
           interactionSource = remember { MutableInteractionSource() },
           indication = null,
           onClick = {}
         )
         .verticalScroll(rememberScrollState())
-        .padding(18.dp),
-      verticalArrangement = Arrangement.spacedBy(14.dp)
+        .padding(16.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
       // Speed selector
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Row(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -2832,14 +2924,14 @@ private fun CinematicFrostedOptionsOverlay(
             imageVector = Icons.Rounded.Speed,
             contentDescription = null,
             tint = Color.White.copy(alpha = 0.85f),
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier.size(17.dp)
           )
           Text(
             text = stringResource(id = R.string.cinematic_menu_speed),
             style = TextStyle(
               fontFamily = CinematicOutfitFamily,
               fontWeight = FontWeight.SemiBold,
-              fontSize = 14.sp
+              fontSize = 13.5.sp
             ),
             color = Color.White
           )
@@ -2858,7 +2950,12 @@ private fun CinematicFrostedOptionsOverlay(
                 .height(36.dp)
                 .clip(CircleShape)
                 .background(
-                  if (selected) Color.White else Color.White.copy(alpha = 0.14f)
+                  if (selected) Color.White else Color.White.copy(alpha = pillIdleAlpha)
+                )
+                .border(
+                  width = 0.8.dp,
+                  color = if (selected) Color.White else Color.White.copy(alpha = 0.18f),
+                  shape = CircleShape
                 )
                 .clickable { onSetPlaybackSpeed(spd) }
             ) {
@@ -2877,7 +2974,7 @@ private fun CinematicFrostedOptionsOverlay(
       }
 
       // Adaptive Color Mood swatches
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Row(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -2886,14 +2983,14 @@ private fun CinematicFrostedOptionsOverlay(
             imageVector = Icons.Rounded.Palette,
             contentDescription = null,
             tint = Color.White.copy(alpha = 0.85f),
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier.size(17.dp)
           )
           Text(
             text = stringResource(id = R.string.cinematic_menu_tint),
             style = TextStyle(
               fontFamily = CinematicOutfitFamily,
               fontWeight = FontWeight.SemiBold,
-              fontSize = 14.sp
+              fontSize = 13.5.sp
             ),
             color = Color.White
           )
@@ -2918,10 +3015,10 @@ private fun CinematicFrostedOptionsOverlay(
                 .weight(1f)
                 .minimumInteractiveComponentSize()
                 .clip(RoundedCornerShape(14.dp))
-                .background(Color.White.copy(alpha = if (selected) 0.20f else 0.08f))
+                .background(Color.White.copy(alpha = if (selected) pillActiveAlpha else pillIdleAlpha))
                 .border(
-                  width = if (selected) 1.dp else 0.dp,
-                  color = if (selected) Color.White.copy(alpha = 0.65f) else Color.Transparent,
+                  width = if (selected) 1.dp else 0.75.dp,
+                  color = if (selected) Color.White.copy(alpha = 0.68f) else Color.White.copy(alpha = 0.14f),
                   shape = RoundedCornerShape(14.dp)
                 )
                 .clickable { onSelectTintMode(mode) }
@@ -2933,7 +3030,7 @@ private fun CinematicFrostedOptionsOverlay(
                   .size(16.dp)
                   .clip(CircleShape)
                   .background(dotColor)
-                  .border(1.dp, Color.White.copy(alpha = 0.65f), CircleShape)
+                  .border(1.dp, Color.White.copy(alpha = 0.68f), CircleShape)
               )
               Text(
                 text = stringResource(id = labelRes),
@@ -2952,7 +3049,7 @@ private fun CinematicFrostedOptionsOverlay(
       }
 
       // Cover Framing toggle (Full bleed vs Poster focus)
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Row(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -2961,14 +3058,14 @@ private fun CinematicFrostedOptionsOverlay(
             imageVector = Icons.Rounded.FilterFrames,
             contentDescription = null,
             tint = Color.White.copy(alpha = 0.85f),
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier.size(17.dp)
           )
           Text(
             text = stringResource(id = R.string.cinematic_menu_framing),
             style = TextStyle(
               fontFamily = CinematicOutfitFamily,
               fontWeight = FontWeight.SemiBold,
-              fontSize = 14.sp
+              fontSize = 13.5.sp
             ),
             color = Color.White
           )
@@ -2986,7 +3083,12 @@ private fun CinematicFrostedOptionsOverlay(
                 .minimumInteractiveComponentSize()
                 .height(36.dp)
                 .clip(CircleShape)
-                .background(if (selected) Color.White else Color.White.copy(alpha = 0.14f))
+                .background(if (selected) Color.White else Color.White.copy(alpha = pillIdleAlpha))
+                .border(
+                  width = 0.8.dp,
+                  color = if (selected) Color.White else Color.White.copy(alpha = 0.18f),
+                  shape = CircleShape
+                )
                 .clickable { onTogglePosterFocus(isPoster) }
                 .testTag(if (isPoster) "np_cinematic_framing_poster" else "np_cinematic_framing_full")
             ) {
@@ -3019,14 +3121,14 @@ private fun CinematicFrostedOptionsOverlay(
               imageVector = Icons.Rounded.VolumeUp,
               contentDescription = null,
               tint = Color.White.copy(alpha = 0.85f),
-              modifier = Modifier.size(18.dp)
+              modifier = Modifier.size(17.dp)
             )
             Text(
               text = stringResource(id = R.string.cinematic_menu_volume),
               style = TextStyle(
                 fontFamily = CinematicOutfitFamily,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 14.sp
+                fontSize = 13.5.sp
               ),
               color = Color.White
             )
@@ -3038,7 +3140,7 @@ private fun CinematicFrostedOptionsOverlay(
               fontWeight = FontWeight.Medium,
               fontSize = 12.sp
             ),
-            color = Color.White.copy(alpha = 0.70f)
+            color = Color.White.copy(alpha = 0.72f)
           )
         }
         Slider(
@@ -3057,58 +3159,18 @@ private fun CinematicFrostedOptionsOverlay(
         )
       }
 
-      // Repeat toggle row
-      Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .minimumInteractiveComponentSize()
-          .clip(RoundedCornerShape(16.dp))
-          .background(Color.White.copy(alpha = if (repeatEnabled) 0.22f else 0.10f))
-          .clickable { onToggleRepeat() }
-          .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-      ) {
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-          Icon(
-            imageVector = Icons.Rounded.Repeat,
-            contentDescription = null,
-            tint = Color.White,
-            modifier = Modifier.size(18.dp)
-          )
-          Text(
-            text = stringResource(id = R.string.cinematic_menu_repeat),
-            style = TextStyle(
-              fontFamily = CinematicOutfitFamily,
-              fontWeight = FontWeight.SemiBold,
-              fontSize = 14.sp
-            ),
-            color = Color.White
-          )
-        }
-        Text(
-          text = stringResource(
-            id = if (repeatEnabled) R.string.cinematic_repeat_on else R.string.cinematic_repeat_off
-          ),
-          style = TextStyle(
-            fontFamily = CinematicOutfitFamily,
-            fontWeight = FontWeight.Bold,
-            fontSize = 12.5.sp
-          ),
-          color = if (repeatEnabled) CinematicPeriwinkle else Color.White.copy(alpha = 0.65f)
-        )
-      }
-
       // Gyro parallax & 35mm film grain toggle
       Row(
         modifier = Modifier
           .fillMaxWidth()
           .minimumInteractiveComponentSize()
           .clip(RoundedCornerShape(16.dp))
-          .background(Color.White.copy(alpha = if (cinemaFxEnabled) 0.22f else 0.10f))
+          .background(Color.White.copy(alpha = if (cinemaFxEnabled) pillActiveAlpha else pillIdleAlpha))
+          .border(
+            width = 0.8.dp,
+            color = if (cinemaFxEnabled) CinematicPeriwinkle.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.14f),
+            shape = RoundedCornerShape(16.dp)
+          )
           .clickable { onToggleCinemaFx(!cinemaFxEnabled) }
           .padding(horizontal = 14.dp, vertical = 10.dp)
           .testTag("np_cinematic_fx_toggle"),
@@ -3130,7 +3192,7 @@ private fun CinematicFrostedOptionsOverlay(
             style = TextStyle(
               fontFamily = CinematicOutfitFamily,
               fontWeight = FontWeight.SemiBold,
-              fontSize = 14.sp
+              fontSize = 13.5.sp
             ),
             color = Color.White
           )
@@ -3154,7 +3216,8 @@ private fun CinematicFrostedOptionsOverlay(
           .fillMaxWidth()
           .minimumInteractiveComponentSize()
           .clip(RoundedCornerShape(16.dp))
-          .background(Color.White.copy(alpha = 0.14f))
+          .background(Color.White.copy(alpha = pillIdleAlpha))
+          .border(0.8.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(16.dp))
           .clickable { onLoadPhotoBackground() }
           .padding(horizontal = 14.dp, vertical = 10.dp)
           .testTag("np_cinematic_load_photo"),
@@ -3172,7 +3235,7 @@ private fun CinematicFrostedOptionsOverlay(
           style = TextStyle(
             fontFamily = CinematicOutfitFamily,
             fontWeight = FontWeight.SemiBold,
-            fontSize = 14.sp
+            fontSize = 13.5.sp
           ),
           color = Color.White
         )
@@ -3184,7 +3247,8 @@ private fun CinematicFrostedOptionsOverlay(
           .fillMaxWidth()
           .minimumInteractiveComponentSize()
           .clip(RoundedCornerShape(16.dp))
-          .background(Color.White.copy(alpha = 0.14f))
+          .background(Color.White.copy(alpha = pillIdleAlpha))
+          .border(0.8.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(16.dp))
           .clickable { onLoadVideoBackground() }
           .padding(horizontal = 14.dp, vertical = 10.dp)
           .testTag("np_cinematic_load_video"),
@@ -3202,7 +3266,7 @@ private fun CinematicFrostedOptionsOverlay(
           style = TextStyle(
             fontFamily = CinematicOutfitFamily,
             fontWeight = FontWeight.SemiBold,
-            fontSize = 14.sp
+            fontSize = 13.5.sp
           ),
           color = Color.White
         )
@@ -3214,7 +3278,8 @@ private fun CinematicFrostedOptionsOverlay(
             .fillMaxWidth()
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(16.dp))
-            .background(Color.White.copy(alpha = 0.10f))
+            .background(Color.White.copy(alpha = pillIdleAlpha))
+            .border(0.8.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(16.dp))
             .clickable { onClearCustomMedia() }
             .padding(horizontal = 14.dp, vertical = 10.dp),
           verticalAlignment = Alignment.CenterVertically,
@@ -3238,96 +3303,73 @@ private fun CinematicFrostedOptionsOverlay(
         }
       }
 
-      // Quick utility footer: Khmer, Share Poster, Queue, Player Styles, Minimize
+      // Clean 2-action footer (Share Lyric Card · Player Themes; Repeat/Translate/Queue/Minimize removed as duplicates)
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
       ) {
-        Box(
-          contentAlignment = Alignment.Center,
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
           modifier = Modifier
             .weight(1f)
             .minimumInteractiveComponentSize()
+            .height(42.dp)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = if (khmerEnabled) 0.24f else 0.11f))
-            .clickable { onToggleKhmer() }
-            .padding(vertical = 8.dp)
-        ) {
-          Icon(
-            imageVector = Icons.Rounded.Translate,
-            contentDescription = stringResource(id = R.string.lyrics_khmer_translate_cd),
-            tint = Color.White,
-            modifier = Modifier.size(18.dp)
-          )
-        }
-        Box(
-          contentAlignment = Alignment.Center,
-          modifier = Modifier
-            .weight(1f)
-            .minimumInteractiveComponentSize()
-            .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.11f))
+            .background(Color.White.copy(alpha = pillIdleAlpha))
+            .border(0.8.dp, Color.White.copy(alpha = 0.18f), CircleShape)
             .clickable { onOpenShareLyrics() }
-            .padding(vertical = 8.dp)
+            .padding(horizontal = 10.dp)
             .testTag("np_cinematic_share_card")
         ) {
           Icon(
             imageVector = Icons.Rounded.Share,
-            contentDescription = stringResource(id = R.string.cinematic_menu_share_card),
+            contentDescription = null,
             tint = Color.White,
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier.size(16.dp)
+          )
+          Text(
+            text = stringResource(id = R.string.cinematic_menu_share_card),
+            style = TextStyle(
+              fontFamily = CinematicOutfitFamily,
+              fontWeight = FontWeight.SemiBold,
+              fontSize = 12.sp
+            ),
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
           )
         }
-        Box(
-          contentAlignment = Alignment.Center,
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
           modifier = Modifier
             .weight(1f)
             .minimumInteractiveComponentSize()
+            .height(42.dp)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.11f))
-            .clickable { onOpenQueue() }
-            .padding(vertical = 8.dp)
-            .testTag("np_cinematic_queue_btn")
-        ) {
-          Icon(
-            imageVector = Icons.Rounded.QueueMusic,
-            contentDescription = stringResource(id = R.string.cinematic_menu_queue),
-            tint = Color.White,
-            modifier = Modifier.size(18.dp)
-          )
-        }
-        Box(
-          contentAlignment = Alignment.Center,
-          modifier = Modifier
-            .weight(1f)
-            .minimumInteractiveComponentSize()
-            .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.11f))
+            .background(CinematicPeriwinkle.copy(alpha = 0.22f))
+            .border(0.8.dp, CinematicPeriwinkle.copy(alpha = 0.45f), CircleShape)
             .clickable { onOpenSkinPicker() }
-            .padding(vertical = 8.dp)
+            .padding(horizontal = 10.dp)
+            .testTag("np_cinematic_skin_picker")
         ) {
           Icon(
             imageVector = Icons.Rounded.Palette,
-            contentDescription = stringResource(id = R.string.cinematic_menu_skin_picker),
+            contentDescription = null,
             tint = Color.White,
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier.size(16.dp)
           )
-        }
-        Box(
-          contentAlignment = Alignment.Center,
-          modifier = Modifier
-            .weight(1f)
-            .minimumInteractiveComponentSize()
-            .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.11f))
-            .clickable { onMinimize() }
-            .padding(vertical = 8.dp)
-        ) {
-          Icon(
-            imageVector = Icons.Rounded.KeyboardArrowDown,
-            contentDescription = stringResource(id = R.string.cinematic_menu_minimize),
-            tint = Color.White,
-            modifier = Modifier.size(20.dp)
+          Text(
+            text = stringResource(id = R.string.cinematic_menu_skin_picker),
+            style = TextStyle(
+              fontFamily = CinematicOutfitFamily,
+              fontWeight = FontWeight.SemiBold,
+              fontSize = 12.sp
+            ),
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
           )
         }
       }

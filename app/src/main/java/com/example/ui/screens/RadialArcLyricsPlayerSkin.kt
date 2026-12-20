@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -99,6 +101,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -134,6 +138,8 @@ import com.example.R
 import com.example.model.LyricLine
 import com.example.model.LyricsResult
 import com.example.model.Song
+import com.example.ui.glass.LocalAurixLiquidGlass
+import com.example.ui.glass.LocalAurixReducedMotion
 import com.example.ui.theme.AurixFontFamilies
 import com.example.ui.theme.KhmerLyricsFont
 import com.example.ui.theme.rememberKhmerLyricsText
@@ -469,7 +475,20 @@ fun RadialArcLyricsPlayerStage(
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.SpaceBetween
     ) {
-      // SECTION 1: Top bar (Outlined Back Circle · "Now playing" · Outlined ⋯ Settings Circle)
+      // SECTION 1: Top bar (Frosted Back Circle · "Now playing" · Frosted ⋯ Settings Circle)
+      val topOrbGlass = LocalAurixLiquidGlass.current
+      val topOrbBlurDp = (
+        if (reducedMotion) topOrbGlass.blurRadiusDp.coerceIn(0f, 10f)
+        else topOrbGlass.blurRadiusDp.coerceIn(0f, 40f)
+      ).dp
+      val topOrbFraction = ((topOrbGlass.surfaceOpacity - 0.05f) / 0.75f).coerceIn(0f, 1f)
+      val topOrbStyle = remember(topOrbBlurDp, topOrbFraction) {
+        HazeStyle(
+          backgroundColor = Color.Black.copy(alpha = androidx.compose.ui.util.lerp(0.05f, 0.34f, topOrbFraction)),
+          tint = HazeTint(Color.White.copy(alpha = androidx.compose.ui.util.lerp(0.04f, 0.14f, topOrbFraction))),
+          blurRadius = topOrbBlurDp
+        )
+      }
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -481,8 +500,19 @@ fun RadialArcLyricsPlayerStage(
             .minimumInteractiveComponentSize()
             .size(40.dp)
             .clip(CircleShape)
-            .border(1.dp, Color.White.copy(alpha = 0.20f), CircleShape)
-            .background(Color.White.copy(alpha = 0.04f))
+            .then(
+              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && topOrbBlurDp > 0.5.dp) {
+                Modifier.hazeChild(state = hazeState, style = topOrbStyle)
+              } else {
+                Modifier
+              }
+            )
+            .background(Color.White.copy(alpha = androidx.compose.ui.util.lerp(0.05f, 0.14f, topOrbFraction)))
+            .border(
+              1.dp,
+              Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.36f), Color.White.copy(alpha = 0.08f))),
+              CircleShape
+            )
             .clickable {
               haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
               onClose()
@@ -514,8 +544,19 @@ fun RadialArcLyricsPlayerStage(
             .minimumInteractiveComponentSize()
             .size(40.dp)
             .clip(CircleShape)
-            .border(1.dp, Color.White.copy(alpha = 0.20f), CircleShape)
-            .background(Color.White.copy(alpha = 0.04f))
+            .then(
+              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && topOrbBlurDp > 0.5.dp) {
+                Modifier.hazeChild(state = hazeState, style = topOrbStyle)
+              } else {
+                Modifier
+              }
+            )
+            .background(Color.White.copy(alpha = androidx.compose.ui.util.lerp(0.05f, 0.14f, topOrbFraction)))
+            .border(
+              1.dp,
+              Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.36f), Color.White.copy(alpha = 0.08f))),
+              CircleShape
+            )
             .clickable {
               haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
               showSettingsPopover = !showSettingsPopover
@@ -764,20 +805,36 @@ fun RadialArcLyricsPlayerStage(
       }
 
       // SECTION 7: Bottom Capsule with 3 icons (Lyrics · Equalizer · Queue)
-      val capsuleHazeStyle = remember {
+      val capsuleGlass = LocalAurixLiquidGlass.current
+      val capsuleBlurDp = (
+        if (reducedMotion) capsuleGlass.blurRadiusDp.coerceIn(0f, 10f)
+        else capsuleGlass.blurRadiusDp.coerceIn(0f, 40f)
+      ).dp
+      val capsuleFraction = ((capsuleGlass.surfaceOpacity - 0.05f) / 0.75f).coerceIn(0f, 1f)
+      val capsuleHazeStyle = remember(capsuleBlurDp, capsuleFraction) {
         HazeStyle(
-          backgroundColor = Color(0xFF14161D).copy(alpha = 0.62f),
-          tint = HazeTint(Color.White.copy(alpha = 0.08f)),
-          blurRadius = 22.dp
+          backgroundColor = Color(0xFF14161D).copy(alpha = androidx.compose.ui.util.lerp(0.07f, 0.62f, capsuleFraction)),
+          tint = HazeTint(Color.White.copy(alpha = androidx.compose.ui.util.lerp(0.03f, 0.14f, capsuleFraction))),
+          blurRadius = capsuleBlurDp
         )
       }
       Row(
         modifier = Modifier
           .graphicsLayer { alpha = capsuleAlpha }
           .clip(CircleShape)
-          .hazeChild(state = hazeState, style = capsuleHazeStyle)
-          .background(Color.White.copy(alpha = 0.08f))
-          .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+          .then(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && capsuleBlurDp > 0.5.dp) {
+              Modifier.hazeChild(state = hazeState, style = capsuleHazeStyle)
+            } else {
+              Modifier
+            }
+          )
+          .background(Color.White.copy(alpha = androidx.compose.ui.util.lerp(0.04f, 0.14f, capsuleFraction)))
+          .border(
+            1.dp,
+            Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.07f))),
+            CircleShape
+          )
           .padding(horizontal = 12.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(18.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -835,21 +892,22 @@ fun RadialArcLyricsPlayerStage(
       }
     }
 
-    // TOP-RIGHT SMALL POPOVER SETTINGS CARD (60cqw wide, glass blur, thin edge, pops from corner)
+    // TOP-RIGHT CRYSTAL LIQUID GLASS SETTINGS POPOVER
     AnimatedVisibility(
       visible = showSettingsPopover,
-      enter = if (reducedMotion) fadeIn(snap()) else fadeIn(tween(170)) + scaleIn(
-        initialScale = 0.84f,
-        transformOrigin = TransformOrigin(1f, 0f),
-        animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMedium)
+      enter = if (reducedMotion) fadeIn(snap()) else fadeIn(tween(180)) + scaleIn(
+        initialScale = 0.86f,
+        transformOrigin = TransformOrigin(0.95f, 0.02f),
+        animationSpec = spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMedium)
       ),
-      exit = if (reducedMotion) fadeOut(snap()) else fadeOut(tween(130)) + scaleOut(
-        targetScale = 0.86f,
-        transformOrigin = TransformOrigin(1f, 0f)
+      exit = if (reducedMotion) fadeOut(snap()) else fadeOut(tween(140)) + scaleOut(
+        targetScale = 0.88f,
+        transformOrigin = TransformOrigin(0.95f, 0.02f),
+        animationSpec = tween(140)
       )
     ) {
       RadialTopRightSettingsPopover(
-        popoverWidth = (appWidth * 0.62f).coerceIn(220.dp, 286.dp),
+        popoverWidth = (appWidth * 0.68f).coerceIn(244.dp, 296.dp),
         hazeState = hazeState,
         accentColor = accentColor,
         isKhmerUi = isKhmerUi,
@@ -1428,20 +1486,36 @@ private fun RadialGlassLyricsCard(
   }
 
   val cardShape = RoundedCornerShape(22.dp)
-  val glassStyle = remember {
+  val liquidGlass = LocalAurixLiquidGlass.current
+  val effectiveBlurDp = (
+    if (reducedMotion) liquidGlass.blurRadiusDp.coerceIn(0f, 10f)
+    else liquidGlass.blurRadiusDp.coerceIn(0f, 40f)
+  ).dp
+  val glassFraction = ((liquidGlass.surfaceOpacity - 0.05f) / 0.75f).coerceIn(0f, 1f)
+  val glassStyle = remember(effectiveBlurDp, glassFraction) {
     HazeStyle(
-      backgroundColor = Color(0xFF12141B).copy(alpha = 0.56f),
-      tint = HazeTint(Color.White.copy(alpha = 0.06f)),
-      blurRadius = 20.dp
+      backgroundColor = Color(0xFF12141B).copy(alpha = androidx.compose.ui.util.lerp(0.07f, 0.56f, glassFraction)),
+      tint = HazeTint(Color.White.copy(alpha = androidx.compose.ui.util.lerp(0.03f, 0.14f, glassFraction))),
+      blurRadius = effectiveBlurDp
     )
   }
 
   Box(
     modifier = modifier
       .clip(cardShape)
-      .hazeChild(state = hazeState, style = glassStyle)
-      .background(Color.White.copy(alpha = 0.06f))
-      .border(1.dp, Color.White.copy(alpha = 0.12f), cardShape)
+      .then(
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && effectiveBlurDp > 0.5.dp) {
+          Modifier.hazeChild(state = hazeState, style = glassStyle)
+        } else {
+          Modifier
+        }
+      )
+      .background(Color.White.copy(alpha = androidx.compose.ui.util.lerp(0.035f, 0.12f, glassFraction)))
+      .border(
+        1.dp,
+        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.06f))),
+        cardShape
+      )
       .clickable(enabled = syncedLines.isNotEmpty() || plainLines.isNotEmpty()) { onOpenFullLyrics() }
       .padding(horizontal = 16.dp, vertical = 14.dp)
       .testTag("np_radial_lyrics_card")
@@ -1853,18 +1927,45 @@ private fun RadialTopRightSettingsPopover(
   onOpenDetails: () -> Unit,
   onDismiss: () -> Unit
 ) {
-  val popoverShape = RoundedCornerShape(20.dp)
-  val glassStyle = remember {
+  BackHandler(enabled = true, onBack = onDismiss)
+
+  val liquidGlass = LocalAurixLiquidGlass.current
+  val reducedMotion = LocalAurixReducedMotion.current
+  val effectiveBlurDp = (
+    if (reducedMotion) liquidGlass.blurRadiusDp.coerceIn(0f, 10f)
+    else liquidGlass.blurRadiusDp.coerceIn(0f, 40f)
+  ).dp
+  val glassFraction = ((liquidGlass.surfaceOpacity - 0.05f) / 0.75f).coerceIn(0f, 1f)
+  val supportsBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && effectiveBlurDp > 0.5.dp
+
+  val popoverShape = RoundedCornerShape(24.dp)
+  val glassStyle = remember(effectiveBlurDp, glassFraction) {
     HazeStyle(
-      backgroundColor = Color(0xFF141720).copy(alpha = 0.74f),
-      tint = HazeTint(Color.White.copy(alpha = 0.08f)),
-      blurRadius = 24.dp
+      backgroundColor = Color(0xFF10131D).copy(alpha = androidx.compose.ui.util.lerp(0.12f, 0.64f, glassFraction)),
+      tint = HazeTint(Color.White.copy(alpha = androidx.compose.ui.util.lerp(0.04f, 0.16f, glassFraction))),
+      blurRadius = effectiveBlurDp
     )
   }
+  val frostedFillBrush = remember(glassFraction, accentColor) {
+    val aTop = androidx.compose.ui.util.lerp(0.24f, 0.78f, glassFraction)
+    val aMid = androidx.compose.ui.util.lerp(0.18f, 0.72f, glassFraction)
+    val aBot = androidx.compose.ui.util.lerp(0.22f, 0.76f, glassFraction)
+    Brush.linearGradient(
+      colors = listOf(
+        Color(0xFF191D2B).copy(alpha = aTop),
+        Color(0xFF0E1019).copy(alpha = aMid),
+        lerp(Color(0xFF121520), accentColor, 0.12f).copy(alpha = aBot)
+      ),
+      start = Offset.Zero,
+      end = Offset(620f, 760f)
+    )
+  }
+  val pillIdleAlpha = androidx.compose.ui.util.lerp(0.07f, 0.14f, glassFraction)
 
   Box(
     modifier = Modifier
       .fillMaxSize()
+      .background(Color.Black.copy(alpha = 0.24f))
       .clickable(
         interactionSource = remember { MutableInteractionSource() },
         indication = null,
@@ -1878,10 +1979,64 @@ private fun RadialTopRightSettingsPopover(
         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
         .padding(top = 56.dp, end = 16.dp)
         .width(popoverWidth)
+        .drawBehind {
+          val cornerPx = 24.dp.toPx()
+          drawRoundRect(
+            color = Color(0xFF020308).copy(alpha = 0.44f),
+            topLeft = Offset(0f, 8.dp.toPx()),
+            size = size,
+            cornerRadius = CornerRadius(cornerPx, cornerPx)
+          )
+        }
         .clip(popoverShape)
-        .hazeChild(state = hazeState, style = glassStyle)
-        .background(Color(0xFF11131A).copy(alpha = 0.80f))
-        .border(1.dp, Color.White.copy(alpha = 0.16f), popoverShape)
+        .then(
+          if (supportsBlur) {
+            Modifier.hazeChild(state = hazeState, style = glassStyle)
+          } else {
+            Modifier
+          }
+        )
+        .background(frostedFillBrush)
+        .drawBehind {
+          // 135° frosted crystal specular gloss + crisp top catch-light rim
+          drawRect(
+            brush = Brush.linearGradient(
+              colors = listOf(
+                Color.White.copy(alpha = 0.16f),
+                Color.White.copy(alpha = 0.02f),
+                Color.White.copy(alpha = 0.09f)
+              ),
+              start = Offset.Zero,
+              end = Offset(size.width, size.height)
+            )
+          )
+          val lineInset = size.width * 0.14f
+          drawLine(
+            brush = Brush.horizontalGradient(
+              colors = listOf(
+                Color.Transparent,
+                Color.White.copy(alpha = 0.72f),
+                Color.Transparent
+              ),
+              startX = lineInset,
+              endX = size.width - lineInset
+            ),
+            start = Offset(lineInset, 1.dp.toPx()),
+            end = Offset(size.width - lineInset, 1.dp.toPx()),
+            strokeWidth = 1.4.dp.toPx()
+          )
+        }
+        .border(
+          width = 1.dp,
+          brush = Brush.linearGradient(
+            colors = listOf(
+              Color.White.copy(alpha = 0.36f),
+              Color.White.copy(alpha = 0.10f),
+              accentColor.copy(alpha = 0.28f)
+            )
+          ),
+          shape = popoverShape
+        )
         .clickable(
           interactionSource = remember { MutableInteractionSource() },
           indication = null,
@@ -1900,13 +2055,14 @@ private fun RadialTopRightSettingsPopover(
             fontWeight = FontWeight.SemiBold,
             fontSize = 11.5.sp
           ),
-          color = Color.White.copy(alpha = 0.62f)
+          color = Color.White.copy(alpha = 0.68f)
         )
         Row(
           modifier = Modifier
             .fillMaxWidth()
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.07f))
+            .background(Color.White.copy(alpha = pillIdleAlpha))
+            .border(0.75.dp, Color.White.copy(alpha = 0.14f), CircleShape)
             .padding(3.dp),
           horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -1930,7 +2086,7 @@ private fun RadialTopRightSettingsPopover(
                   fontWeight = FontWeight.Bold,
                   fontSize = 12.sp
                 ),
-                color = if (selected) Color(0xFF07090F) else Color.White.copy(alpha = 0.80f)
+                color = if (selected) Color(0xFF07090F) else Color.White.copy(alpha = 0.85f)
               )
             }
           }
@@ -1946,7 +2102,7 @@ private fun RadialTopRightSettingsPopover(
             fontWeight = FontWeight.SemiBold,
             fontSize = 11.5.sp
           ),
-          color = Color.White.copy(alpha = 0.62f)
+          color = Color.White.copy(alpha = 0.68f)
         )
         Row(
           modifier = Modifier.fillMaxWidth(),
@@ -2022,7 +2178,7 @@ private fun RadialTopRightSettingsPopover(
             fontWeight = FontWeight.SemiBold,
             fontSize = 11.5.sp
           ),
-          color = Color.White.copy(alpha = 0.62f)
+          color = Color.White.copy(alpha = 0.68f)
         )
         Row(
           modifier = Modifier.fillMaxWidth(),
@@ -2035,9 +2191,14 @@ private fun RadialTopRightSettingsPopover(
               modifier = Modifier
                 .weight(1f)
                 .minimumInteractiveComponentSize()
-                .height(32.dp)
+                .height(34.dp)
                 .clip(CircleShape)
-                .background(if (selected) accentColor else Color.White.copy(alpha = 0.09f))
+                .background(if (selected) accentColor else Color.White.copy(alpha = pillIdleAlpha))
+                .border(
+                  width = 0.75.dp,
+                  color = if (selected) accentColor else Color.White.copy(alpha = 0.16f),
+                  shape = CircleShape
+                )
                 .clickable { onSetPlaybackSpeed(spd) }
             ) {
               Text(
@@ -2047,67 +2208,113 @@ private fun RadialTopRightSettingsPopover(
                   fontWeight = FontWeight.Bold,
                   fontSize = 11.sp
                 ),
-                color = if (selected) Color(0xFF07090F) else Color.White.copy(alpha = 0.85f)
+                color = if (selected) Color(0xFF07090F) else Color.White.copy(alpha = 0.88f)
               )
             }
           }
         }
       }
 
-      // Compact quick utilities (Khmer Translate · Skin Picker · Details)
+      // Crisp labeled crystal action pills (Translate · Themes · Details)
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
       ) {
-        Box(
-          contentAlignment = Alignment.Center,
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
           modifier = Modifier
             .weight(1f)
             .minimumInteractiveComponentSize()
-            .height(34.dp)
+            .height(38.dp)
             .clip(CircleShape)
-            .background(if (khmerTranslationEnabled) accentColor.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.08f))
+            .background(if (khmerTranslationEnabled) accentColor.copy(alpha = 0.24f) else Color.White.copy(alpha = pillIdleAlpha))
+            .border(
+              0.8.dp,
+              if (khmerTranslationEnabled) accentColor.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.16f),
+              CircleShape
+            )
             .clickable { onToggleKhmerTranslation() }
+            .padding(horizontal = 6.dp)
         ) {
           Icon(
             imageVector = Icons.Rounded.Translate,
             contentDescription = stringResource(id = R.string.lyrics_khmer_translate_cd),
-            tint = if (khmerTranslationEnabled) accentColor else Color.White.copy(alpha = 0.85f),
-            modifier = Modifier.size(16.dp)
+            tint = if (khmerTranslationEnabled) accentColor else Color.White.copy(alpha = 0.90f),
+            modifier = Modifier.size(15.dp)
+          )
+          Text(
+            text = if (isKhmerUi) "ប្រែ" else "KH",
+            style = TextStyle(
+              fontFamily = RadialBilingualFamily,
+              fontWeight = FontWeight.SemiBold,
+              fontSize = 11.sp
+            ),
+            color = if (khmerTranslationEnabled) accentColor else Color.White.copy(alpha = 0.90f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
           )
         }
-        Box(
-          contentAlignment = Alignment.Center,
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
           modifier = Modifier
             .weight(1f)
             .minimumInteractiveComponentSize()
-            .height(34.dp)
+            .height(38.dp)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.08f))
+            .background(Color.White.copy(alpha = pillIdleAlpha))
+            .border(0.8.dp, Color.White.copy(alpha = 0.16f), CircleShape)
             .clickable { onOpenSkinPicker() }
+            .padding(horizontal = 6.dp)
         ) {
           Icon(
             imageVector = Icons.Rounded.Palette,
             contentDescription = stringResource(id = R.string.cd_choose_player_skin),
-            tint = Color.White.copy(alpha = 0.85f),
-            modifier = Modifier.size(16.dp)
+            tint = Color.White.copy(alpha = 0.90f),
+            modifier = Modifier.size(15.dp)
+          )
+          Text(
+            text = if (isKhmerUi) "រចនា" else "Themes",
+            style = TextStyle(
+              fontFamily = RadialBilingualFamily,
+              fontWeight = FontWeight.SemiBold,
+              fontSize = 11.sp
+            ),
+            color = Color.White.copy(alpha = 0.90f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
           )
         }
-        Box(
-          contentAlignment = Alignment.Center,
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
           modifier = Modifier
             .weight(1f)
             .minimumInteractiveComponentSize()
-            .height(34.dp)
+            .height(38.dp)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.08f))
+            .background(Color.White.copy(alpha = pillIdleAlpha))
+            .border(0.8.dp, Color.White.copy(alpha = 0.16f), CircleShape)
             .clickable { onOpenDetails() }
+            .padding(horizontal = 6.dp)
         ) {
           Icon(
             imageVector = Icons.Rounded.MoreHoriz,
             contentDescription = stringResource(id = R.string.cd_song_details),
-            tint = Color.White.copy(alpha = 0.85f),
-            modifier = Modifier.size(16.dp)
+            tint = Color.White.copy(alpha = 0.90f),
+            modifier = Modifier.size(15.dp)
+          )
+          Text(
+            text = if (isKhmerUi) "បន្ថែម" else "Info",
+            style = TextStyle(
+              fontFamily = RadialBilingualFamily,
+              fontWeight = FontWeight.SemiBold,
+              fontSize = 11.sp
+            ),
+            color = Color.White.copy(alpha = 0.90f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
           )
         }
       }

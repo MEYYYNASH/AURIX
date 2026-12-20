@@ -406,37 +406,28 @@ fun CustomLyricsEditorScreen(
             )
           }
 
-          DropdownMenu(
+          GlassPopupMenuContainer(
             expanded = showOverflowMenu,
             onDismissRequest = { showOverflowMenu = false },
-            containerColor = EditorCard
+            horizontalAlignment = Alignment.End,
+            menuWidth = 248.dp,
+            reducedMotion = reducedMotion,
+            testTag = "lyrics_editor_overflow_glass_menu"
           ) {
-            DropdownMenuItem(
-              text = {
-                Text(
-                  text = stringResource(id = R.string.lyrics_editor_export_lrc),
-                  color = Color.White
-                )
-              },
-              leadingIcon = {
-                Icon(Icons.Rounded.FileDownload, contentDescription = null, tint = EditorCyan)
-              },
+            GlassMenuRow(
+              icon = Icons.Rounded.FileDownload,
+              label = stringResource(id = R.string.lyrics_editor_export_lrc),
+              tileColor = EditorCyan,
               enabled = rows.isNotEmpty(),
               onClick = {
                 showOverflowMenu = false
                 exportLauncher.launch(LrcCodec.suggestedLrcFileName(song.title, song.artist))
               }
             )
-            DropdownMenuItem(
-              text = {
-                Text(
-                  text = stringResource(id = R.string.lyrics_editor_share_lrc),
-                  color = Color.White
-                )
-              },
-              leadingIcon = {
-                Icon(Icons.Rounded.Share, contentDescription = null, tint = EditorCyan)
-              },
+            GlassMenuRow(
+              icon = Icons.Rounded.Share,
+              label = stringResource(id = R.string.lyrics_editor_share_lrc),
+              tileColor = EditorCyan,
               enabled = rows.isNotEmpty(),
               onClick = {
                 showOverflowMenu = false
@@ -460,17 +451,12 @@ fun CustomLyricsEditorScreen(
               }
             )
             if (hasExistingCustom) {
-              HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
-              DropdownMenuItem(
-                text = {
-                  Text(
-                    text = stringResource(id = R.string.lyrics_editor_delete_custom),
-                    color = EditorDanger
-                  )
-                },
-                leadingIcon = {
-                  Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = EditorDanger)
-                },
+              GlassMenuDivider()
+              GlassMenuRow(
+                icon = Icons.Rounded.DeleteOutline,
+                label = stringResource(id = R.string.lyrics_editor_delete_custom),
+                tileColor = EditorDanger,
+                isDestructive = true,
                 onClick = {
                   showOverflowMenu = false
                   showDeleteConfirmDialog = true

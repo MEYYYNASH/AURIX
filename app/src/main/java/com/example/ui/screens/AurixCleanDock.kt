@@ -162,9 +162,9 @@ fun AurixCleanDock(
     else -> Color(0xFFFFFFFF)
   }
   val hazeTintColor = if (darkTheme) {
-    baseGlassColor.copy(alpha = (clampedOpacity * if (amoledTheme) 0.78f else 0.62f).coerceIn(0.03f, 0.78f))
+    baseGlassColor.copy(alpha = (clampedOpacity * if (amoledTheme) 0.72f else 0.56f).coerceIn(0.02f, 0.76f))
   } else {
-    Color.White.copy(alpha = (0.16f + clampedOpacity * 0.82f).coerceIn(0.18f, 0.90f))
+    Color.White.copy(alpha = (clampedOpacity * 0.92f).coerceIn(0.04f, 0.86f))
   }
   val fallbackSurfaceColor = if (darkTheme) {
     baseGlassColor.copy(alpha = (0.28f + clampedOpacity * 0.85f).coerceIn(0.24f, 0.94f))
@@ -173,21 +173,21 @@ fun AurixCleanDock(
   }
 
   val liquidGlassSheenBrush = remember(darkTheme, amoledTheme, clampedOpacity) {
-    val opacityScale = (clampedOpacity / 0.30f).coerceIn(0.25f, 2.2f)
+    val opacityScale = (clampedOpacity / 0.30f).coerceIn(0.16f, 2.2f)
     if (darkTheme) {
       Brush.verticalGradient(
         colorStops = arrayOf(
-          0.0f to Color.White.copy(alpha = ((if (amoledTheme) 0.14f else 0.18f) * opacityScale).coerceIn(0.04f, 0.38f)),
-          0.42f to Color.White.copy(alpha = ((if (amoledTheme) 0.06f else 0.08f) * opacityScale).coerceIn(0.02f, 0.22f)),
-          1.0f to Color.White.copy(alpha = (0.05f * opacityScale).coerceIn(0.01f, 0.16f))
+          0.0f to Color.White.copy(alpha = ((if (amoledTheme) 0.14f else 0.18f) * opacityScale).coerceIn(0.028f, 0.38f)),
+          0.42f to Color.White.copy(alpha = ((if (amoledTheme) 0.06f else 0.08f) * opacityScale).coerceIn(0.012f, 0.22f)),
+          1.0f to Color.White.copy(alpha = (0.05f * opacityScale).coerceIn(0.008f, 0.16f))
         )
       )
     } else {
       Brush.verticalGradient(
         colorStops = arrayOf(
-          0.0f to Color.White.copy(alpha = (0.42f + clampedOpacity * 0.65f).coerceIn(0.35f, 0.94f)),
-          0.50f to Color.White.copy(alpha = (0.24f + clampedOpacity * 0.58f).coerceIn(0.22f, 0.86f)),
-          1.0f to Color.White.copy(alpha = (0.18f + clampedOpacity * 0.52f).coerceIn(0.18f, 0.82f))
+          0.0f to Color.White.copy(alpha = (0.58f * opacityScale).coerceIn(0.06f, 0.92f)),
+          0.50f to Color.White.copy(alpha = (0.34f * opacityScale).coerceIn(0.03f, 0.84f)),
+          1.0f to Color.White.copy(alpha = (0.26f * opacityScale).coerceIn(0.025f, 0.80f))
         )
       )
     }
@@ -258,9 +258,9 @@ fun AurixCleanDock(
     Color(0xFF14171F).copy(alpha = 0.64f)
   }
 
-  val hazeStyle = remember(baseGlassColor, hazeTintColor, effectiveBlurDp) {
+  val hazeStyle = remember(baseGlassColor, hazeTintColor, effectiveBlurDp, clampedOpacity) {
     HazeStyle(
-      backgroundColor = baseGlassColor.copy(alpha = 0.16f),
+      backgroundColor = baseGlassColor.copy(alpha = (clampedOpacity * 0.35f).coerceIn(0.015f, 0.34f)),
       tint = HazeTint(hazeTintColor),
       blurRadius = effectiveBlurDp,
       noiseFactor = 0f

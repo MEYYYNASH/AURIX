@@ -73,6 +73,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -93,11 +94,12 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.example.R
 import com.example.model.Song
+import com.example.ui.glass.LocalAurixLiquidGlass
 import kotlinx.coroutines.launch
 
 object GlassMenuTokens {
-  val CardBackground = Color(0xFF0B0914).copy(alpha = 0.97f)
-  val CardBorder = Color.White.copy(alpha = 0.10f)
+  val CardBackground = Color(0xFF141929).copy(alpha = 0.78f)
+  val CardBorder = Color.White.copy(alpha = 0.24f)
   val CardCornerRadius = 26.dp
   val CardPadding = 10.dp
   val BlueAccent = Color(0xFF38BDF8)
@@ -105,9 +107,13 @@ object GlassMenuTokens {
   val PurpleAccent = Color(0xFFC084FC)
   val DestructiveRed = Color(0xFFFB7185)
   val TextPrimary = Color(0xFFF4F2FB)
-  val HintGray = Color(0xFF8F8AA6)
-  val DividerColor = Color.White.copy(alpha = 0.08f)
-  val PressHighlight = Color.White.copy(alpha = 0.10f)
+  val TextPrimaryLight = Color(0xFF0F172A)
+  val HintGray = Color(0xFFA7A3BE)
+  val HintGrayLight = Color(0xFF475569)
+  val DividerColor = Color.White.copy(alpha = 0.12f)
+  val DividerColorLight = Color(0xFF64748B).copy(alpha = 0.16f)
+  val PressHighlight = Color.White.copy(alpha = 0.14f)
+  val PressHighlightLight = Color(0xFF64748B).copy(alpha = 0.14f)
   val IconTileSize = 36.dp
   val IconTileRadius = 12.dp
 }
@@ -182,9 +188,10 @@ fun GlassPopupMenuContainer(
 ) {
   if (!expanded) return
 
+  val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
   val primaryAccent = MaterialTheme.colorScheme.primary
   val lightAccent = lerp(primaryAccent, Color.White, 0.34f)
-  val secondaryGlow = lerp(primaryAccent, Color(0xFFD946EF), 0.28f)
+  val secondaryGlow = lerp(primaryAccent, Color(0xFF38BDF8), 0.36f)
 
   val density = LocalDensity.current
   val shadowPad = 14.dp
@@ -259,6 +266,36 @@ fun GlassPopupMenuContainer(
     val cardShape = RoundedCornerShape(GlassMenuTokens.CardCornerRadius)
     val dismissInteraction = remember { MutableInteractionSource() }
     val cardInteraction = remember { MutableInteractionSource() }
+    val liquidGlass = LocalAurixLiquidGlass.current
+    val glassFraction = ((liquidGlass.surfaceOpacity - 0.05f) / 0.75f).coerceIn(0f, 1f)
+    val frostedFillBrush = remember(isDark, primaryAccent, glassFraction) {
+      if (isDark) {
+        val aTop = androidx.compose.ui.util.lerp(0.42f, 0.88f, glassFraction)
+        val aMid = androidx.compose.ui.util.lerp(0.34f, 0.82f, glassFraction)
+        val aBot = androidx.compose.ui.util.lerp(0.40f, 0.86f, glassFraction)
+        Brush.linearGradient(
+          colors = listOf(
+            Color(0xFF1F273B).copy(alpha = aTop),
+            Color(0xFF121625).copy(alpha = aMid),
+            Color(0xFF181D2F).copy(alpha = aBot)
+          ),
+          start = Offset.Zero,
+          end = Offset(720f, 820f)
+        )
+      } else {
+        val aEdge = androidx.compose.ui.util.lerp(0.54f, 0.94f, glassFraction)
+        val aMid = androidx.compose.ui.util.lerp(0.46f, 0.88f, glassFraction)
+        Brush.linearGradient(
+          colors = listOf(
+            Color.White.copy(alpha = aEdge),
+            lerp(Color(0xFFF1F5FF), primaryAccent, 0.05f).copy(alpha = aMid),
+            Color.White.copy(alpha = aEdge)
+          ),
+          start = Offset.Zero,
+          end = Offset(720f, 820f)
+        )
+      }
+    }
 
     Box(
       modifier = Modifier
@@ -283,38 +320,50 @@ fun GlassPopupMenuContainer(
             val cornerPx = GlassMenuTokens.CardCornerRadius.toPx()
             // Soft outer ambient shadow drawn cleanly outside the card without inner RenderNode bleed
             drawRoundRect(
-              color = Color(0xFF030208).copy(alpha = 0.56f),
-              topLeft = Offset(0f, 6.dp.toPx()),
+              color = if (isDark) Color(0xFF030208).copy(alpha = 0.44f) else Color(0xFF0F172A).copy(alpha = 0.14f),
+              topLeft = Offset(0f, 7.dp.toPx()),
               size = size,
               cornerRadius = CornerRadius(cornerPx, cornerPx)
             )
             drawRoundRect(
-              color = primaryAccent.copy(alpha = 0.12f),
+              color = primaryAccent.copy(alpha = if (isDark) 0.14f else 0.08f),
               topLeft = Offset(0f, 3.dp.toPx()),
               size = size,
               cornerRadius = CornerRadius(cornerPx, cornerPx)
             )
           }
           .clip(cardShape)
-          .background(GlassMenuTokens.CardBackground)
+          .background(frostedFillBrush)
           .drawBehind {
-            // Smooth Dark Glass radial glows (artifact-free, no inner blur rectangle)
+            // Diagonal Crystal Liquid Glass frosted highlight sheen (135°)
+            drawRect(
+              brush = Brush.linearGradient(
+                colors = listOf(
+                  Color.White.copy(alpha = if (isDark) 0.18f else 0.62f),
+                  Color.White.copy(alpha = if (isDark) 0.03f else 0.16f),
+                  Color.White.copy(alpha = if (isDark) 0.11f else 0.38f)
+                ),
+                start = Offset.Zero,
+                end = Offset(size.width, size.height)
+              )
+            )
+            // Subtle accent corner refraction
             drawCircle(
               brush = Brush.radialGradient(
                 colors = listOf(
-                  primaryAccent.copy(alpha = 0.24f),
+                  primaryAccent.copy(alpha = if (isDark) 0.22f else 0.11f),
                   Color.Transparent
                 ),
-                center = Offset(size.width * 0.16f, size.height * 0.12f),
+                center = Offset(size.width * 0.14f, size.height * 0.12f),
                 radius = size.minDimension * 0.85f
               ),
               radius = size.minDimension * 0.85f,
-              center = Offset(size.width * 0.16f, size.height * 0.12f)
+              center = Offset(size.width * 0.14f, size.height * 0.12f)
             )
             drawCircle(
               brush = Brush.radialGradient(
                 colors = listOf(
-                  secondaryGlow.copy(alpha = 0.16f),
+                  secondaryGlow.copy(alpha = if (isDark) 0.14f else 0.08f),
                   Color.Transparent
                 ),
                 center = Offset(size.width * 0.88f, size.height * 0.86f),
@@ -323,13 +372,13 @@ fun GlassPopupMenuContainer(
               radius = size.minDimension * 0.78f,
               center = Offset(size.width * 0.88f, size.height * 0.86f)
             )
-            // Subtle top specular highlight glow line
-            val lineInset = size.width * 0.18f
+            // Crisp top specular catch-light rim
+            val lineInset = size.width * 0.14f
             drawLine(
               brush = Brush.horizontalGradient(
                 colors = listOf(
                   Color.Transparent,
-                  lightAccent.copy(alpha = 0.72f),
+                  Color.White.copy(alpha = if (isDark) 0.76f else 0.96f),
                   Color.Transparent
                 ),
                 startX = lineInset,
@@ -337,17 +386,25 @@ fun GlassPopupMenuContainer(
               ),
               start = Offset(lineInset, 1.dp.toPx()),
               end = Offset(size.width - lineInset, 1.dp.toPx()),
-              strokeWidth = 1.6.dp.toPx()
+              strokeWidth = 1.5.dp.toPx()
             )
           }
           .border(
             width = 1.dp,
             brush = Brush.linearGradient(
-              colors = listOf(
-                lightAccent.copy(alpha = 0.42f),
-                Color.White.copy(alpha = 0.10f),
-                primaryAccent.copy(alpha = 0.26f)
-              )
+              colors = if (isDark) {
+                listOf(
+                  Color.White.copy(alpha = 0.42f),
+                  Color.White.copy(alpha = 0.14f),
+                  lightAccent.copy(alpha = 0.28f)
+                )
+              } else {
+                listOf(
+                  Color.White.copy(alpha = 0.96f),
+                  Color(0xFF94A3B8).copy(alpha = 0.26f),
+                  primaryAccent.copy(alpha = 0.22f)
+                )
+              }
             ),
             shape = cardShape
           )
@@ -373,6 +430,8 @@ fun GlassPopupMenuContainer(
 
 @Composable
 fun GlassMenuDivider(modifier: Modifier = Modifier) {
+  val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+  val divColor = if (isDark) GlassMenuTokens.DividerColor else GlassMenuTokens.DividerColorLight
   Box(
     modifier = modifier
       .fillMaxWidth()
@@ -382,8 +441,8 @@ fun GlassMenuDivider(modifier: Modifier = Modifier) {
         Brush.horizontalGradient(
           colors = listOf(
             Color.Transparent,
-            GlassMenuTokens.DividerColor,
-            GlassMenuTokens.DividerColor,
+            divColor,
+            divColor,
             Color.Transparent
           )
         )
@@ -399,17 +458,21 @@ fun GlassMenuRow(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
   hint: String? = null,
+  enabled: Boolean = true,
   isDestructive: Boolean = false,
   fontFamily: FontFamily = FontFamily.Default
 ) {
+  val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
   val interactionSource = remember { MutableInteractionSource() }
   val isPressed by interactionSource.collectIsPressedAsState()
+  val destructiveInk = if (isDark) GlassMenuTokens.DestructiveRed else Color(0xFFE11D48)
   val rowBg by animateColorAsState(
     targetValue = when {
-      isPressed && isDestructive -> GlassMenuTokens.DestructiveRed.copy(alpha = 0.16f)
-      isPressed -> GlassMenuTokens.PressHighlight
-      isDestructive -> GlassMenuTokens.DestructiveRed.copy(alpha = 0.06f)
-      else -> Color.White.copy(alpha = 0.035f)
+      !enabled -> if (isDark) Color.White.copy(alpha = 0.02f) else Color(0xFF64748B).copy(alpha = 0.04f)
+      isPressed && isDestructive -> destructiveInk.copy(alpha = 0.16f)
+      isPressed -> if (isDark) GlassMenuTokens.PressHighlight else GlassMenuTokens.PressHighlightLight
+      isDestructive -> destructiveInk.copy(alpha = 0.07f)
+      else -> if (isDark) Color.White.copy(alpha = 0.05f) else Color.White.copy(alpha = 0.56f)
     },
     animationSpec = tween(durationMillis = 120),
     label = "glass_menu_row_bg"
@@ -417,11 +480,17 @@ fun GlassMenuRow(
 
   val rowShape = RoundedCornerShape(18.dp)
   val tileShape = RoundedCornerShape(GlassMenuTokens.IconTileRadius)
-  val labelColor = if (isDestructive) GlassMenuTokens.DestructiveRed else GlassMenuTokens.TextPrimary
-  val borderColor = if (isDestructive) {
-    GlassMenuTokens.DestructiveRed.copy(alpha = 0.20f)
-  } else {
-    Color.White.copy(alpha = 0.065f)
+  val basePrimaryText = if (isDark) GlassMenuTokens.TextPrimary else GlassMenuTokens.TextPrimaryLight
+  val baseHintText = if (isDark) GlassMenuTokens.HintGray else GlassMenuTokens.HintGrayLight
+  val labelColor = when {
+    !enabled -> basePrimaryText.copy(alpha = 0.42f)
+    isDestructive -> destructiveInk
+    else -> basePrimaryText
+  }
+  val borderColor = when {
+    isDestructive -> destructiveInk.copy(alpha = if (isDark) 0.22f else 0.26f)
+    isDark -> Color.White.copy(alpha = 0.09f)
+    else -> Color.White.copy(alpha = 0.85f)
   }
 
   Row(
@@ -432,9 +501,10 @@ fun GlassMenuRow(
       .background(rowBg)
       .border(0.8.dp, borderColor, rowShape)
       .clickable(
+        enabled = enabled,
         interactionSource = interactionSource,
         indication = ripple(
-          color = if (isDestructive) GlassMenuTokens.DestructiveRed else tileColor.copy(alpha = 0.30f)
+          color = if (isDestructive) destructiveInk else tileColor.copy(alpha = 0.30f)
         ),
         role = Role.Button,
         onClick = onClick
@@ -449,18 +519,19 @@ fun GlassMenuRow(
         .background(
           Brush.linearGradient(
             colors = listOf(
-              tileColor.copy(alpha = 0.24f),
-              tileColor.copy(alpha = 0.10f)
+              tileColor.copy(alpha = if (enabled) 0.26f else 0.10f),
+              tileColor.copy(alpha = if (enabled) 0.12f else 0.05f)
             )
           )
         )
-        .border(0.9.dp, tileColor.copy(alpha = 0.36f), tileShape),
+        .border(0.9.dp, tileColor.copy(alpha = if (enabled) 0.40f else 0.16f), tileShape),
       contentAlignment = Alignment.Center
     ) {
       Icon(
         imageVector = icon,
         contentDescription = null,
-        tint = lerp(tileColor, Color.White, 0.18f),
+        tint = if (isDark) lerp(tileColor, Color.White, 0.18f).copy(alpha = if (enabled) 1f else 0.45f)
+        else lerp(tileColor, Color(0xFF0F172A), 0.12f).copy(alpha = if (enabled) 1f else 0.45f),
         modifier = Modifier.size(18.dp)
       )
     }
@@ -489,7 +560,7 @@ fun GlassMenuRow(
           fontSize = 11.5.sp,
           fontWeight = FontWeight.Normal,
           lineHeight = 15.sp,
-          color = if (isDestructive) GlassMenuTokens.DestructiveRed.copy(alpha = 0.76f) else GlassMenuTokens.HintGray,
+          color = if (isDestructive) destructiveInk.copy(alpha = 0.76f) else baseHintText,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis
         )
@@ -509,6 +580,7 @@ private fun AlbumHeroActionButton(
   onClick: () -> Unit,
   modifier: Modifier = Modifier
 ) {
+  val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
   val primaryAccent = MaterialTheme.colorScheme.primary
   val lightAccent = lerp(primaryAccent, Color.White, 0.30f)
 
@@ -532,15 +604,26 @@ private fun AlbumHeroActionButton(
     )
   } else {
     Modifier.background(
-      if (isActive) primaryAccent.copy(alpha = 0.22f)
-      else Color.White.copy(alpha = 0.06f)
+      when {
+        isActive -> primaryAccent.copy(alpha = 0.22f)
+        isDark -> Color.White.copy(alpha = 0.08f)
+        else -> Color.White.copy(alpha = 0.65f)
+      }
     )
   }
 
   val borderColor = when {
     isPrimaryGradient -> lightAccent.copy(alpha = 0.50f)
     isActive -> lightAccent.copy(alpha = 0.45f)
-    else -> Color.White.copy(alpha = 0.10f)
+    isDark -> Color.White.copy(alpha = 0.14f)
+    else -> Color.White.copy(alpha = 0.88f)
+  }
+  val inkColor = when {
+    isPrimaryGradient -> Color.White
+    isActive && isDark -> lightAccent
+    isActive -> primaryAccent
+    isDark -> GlassMenuTokens.TextPrimary
+    else -> GlassMenuTokens.TextPrimaryLight
   }
 
   Box(
@@ -566,11 +649,7 @@ private fun AlbumHeroActionButton(
       Icon(
         imageVector = icon,
         contentDescription = null,
-        tint = when {
-          isPrimaryGradient -> Color.White
-          isActive -> lightAccent
-          else -> GlassMenuTokens.TextPrimary
-        },
+        tint = inkColor,
         modifier = Modifier.size(21.dp)
       )
       Spacer(modifier = Modifier.height(3.dp))
@@ -580,7 +659,7 @@ private fun AlbumHeroActionButton(
         fontSize = 12.5.sp,
         fontWeight = FontWeight.SemiBold,
         lineHeight = 16.sp,
-        color = Color.White,
+        color = inkColor,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis
       )
@@ -848,6 +927,7 @@ fun AlbumTrackGlassMenu(
   onRemoveFromAlbumClick: (() -> Unit)? = null
 ) {
   val fontFamily = AlbumDesignTokens.OutfitFontFamily
+  val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
   val primaryAccent = MaterialTheme.colorScheme.primary
   val lightAccent = lerp(primaryAccent, Color.White, 0.30f)
   val durationText = formatTrackDuration(track.durationSeconds)
@@ -866,8 +946,8 @@ fun AlbumTrackGlassMenu(
       modifier = Modifier
         .fillMaxWidth()
         .clip(RoundedCornerShape(16.dp))
-        .background(primaryAccent.copy(alpha = 0.12f))
-        .border(0.8.dp, lightAccent.copy(alpha = 0.26f), RoundedCornerShape(16.dp))
+        .background(primaryAccent.copy(alpha = if (isDark) 0.14f else 0.10f))
+        .border(0.8.dp, lightAccent.copy(alpha = 0.28f), RoundedCornerShape(16.dp))
         .padding(horizontal = 10.dp, vertical = 8.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -883,7 +963,7 @@ fun AlbumTrackGlassMenu(
         Icon(
           imageVector = if (isCurrentTrack && isPlaying) Icons.Rounded.GraphicEq else Icons.Rounded.MusicNote,
           contentDescription = null,
-          tint = lightAccent,
+          tint = if (isDark) lightAccent else primaryAccent,
           modifier = Modifier.size(17.dp)
         )
       }
@@ -894,7 +974,7 @@ fun AlbumTrackGlassMenu(
           fontSize = 13.5.sp,
           fontWeight = FontWeight.Bold,
           lineHeight = 17.sp,
-          color = GlassMenuTokens.TextPrimary,
+          color = if (isDark) GlassMenuTokens.TextPrimary else GlassMenuTokens.TextPrimaryLight,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis
         )
@@ -903,7 +983,7 @@ fun AlbumTrackGlassMenu(
           fontFamily = fontFamily,
           fontSize = 11.sp,
           lineHeight = 14.sp,
-          color = GlassMenuTokens.HintGray,
+          color = if (isDark) GlassMenuTokens.HintGray else GlassMenuTokens.HintGrayLight,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis
         )

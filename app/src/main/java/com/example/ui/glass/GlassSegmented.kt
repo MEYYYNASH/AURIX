@@ -212,8 +212,8 @@ fun Modifier.aurixCrystalGlass(
     Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
     hazeState != null &&
     effectiveBlurDp > 0.5f
-  val opacityScale = (liquidGlass.surfaceOpacity / 0.30f).coerceIn(0.22f, 2.35f)
-  val borderScale = opacityScale.coerceIn(0.55f, 1.35f)
+  val opacityScale = (liquidGlass.surfaceOpacity / 0.30f).coerceIn(0.14f, 2.35f)
+  val borderScale = opacityScale.coerceIn(0.45f, 1.35f)
   val bgColor = MaterialTheme.colorScheme.background
   val crystalHazeStyle = remember(darkTheme, bgColor, effectiveBlurDp) {
     aurixGlassHazeStyle(
@@ -226,9 +226,9 @@ fun Modifier.aurixCrystalGlass(
   val fillBrush = when (tone) {
     AurixCrystalTone.MILKY_PEARL -> {
       if (darkTheme) {
-        val topA = ((if (supportsBlur) 0.58f else 0.72f) * opacityScale).coerceIn(0.24f, 0.94f)
-        val midA = ((if (supportsBlur) 0.44f else 0.58f) * opacityScale).coerceIn(0.18f, 0.90f)
-        val botA = ((if (supportsBlur) 0.52f else 0.66f) * opacityScale).coerceIn(0.22f, 0.92f)
+        val topA = ((if (supportsBlur) 0.52f else 0.72f) * opacityScale).coerceIn(if (supportsBlur) 0.08f else 0.24f, 0.94f)
+        val midA = ((if (supportsBlur) 0.38f else 0.58f) * opacityScale).coerceIn(if (supportsBlur) 0.06f else 0.18f, 0.90f)
+        val botA = ((if (supportsBlur) 0.46f else 0.66f) * opacityScale).coerceIn(if (supportsBlur) 0.07f else 0.22f, 0.92f)
         Brush.verticalGradient(
           listOf(
             Color.White.copy(alpha = topA),
@@ -237,8 +237,8 @@ fun Modifier.aurixCrystalGlass(
           )
         )
       } else {
-        val topA = ((if (supportsBlur) 0.92f else 0.97f) * opacityScale).coerceIn(0.45f, 0.99f)
-        val botA = ((if (supportsBlur) 0.82f else 0.90f) * opacityScale).coerceIn(0.38f, 0.97f)
+        val topA = ((if (supportsBlur) 0.86f else 0.97f) * opacityScale).coerceIn(if (supportsBlur) 0.14f else 0.45f, 0.99f)
+        val botA = ((if (supportsBlur) 0.74f else 0.90f) * opacityScale).coerceIn(if (supportsBlur) 0.11f else 0.38f, 0.97f)
         Brush.verticalGradient(
           listOf(
             Color.White.copy(alpha = topA),
@@ -251,22 +251,22 @@ fun Modifier.aurixCrystalGlass(
       if (darkTheme) {
         val top = lerp(Color(0xFF1A2236), animatedTint, 0.46f)
         val bot = lerp(Color(0xFF111827), animatedTint, 0.34f)
-        val topA = ((if (supportsBlur) 0.30f else 0.44f) * opacityScale).coerceIn(0.12f, 0.76f)
-        val botA = ((if (supportsBlur) 0.22f else 0.36f) * opacityScale).coerceIn(0.08f, 0.68f)
+        val topA = ((if (supportsBlur) 0.28f else 0.44f) * opacityScale).coerceIn(if (supportsBlur) 0.04f else 0.12f, 0.76f)
+        val botA = ((if (supportsBlur) 0.20f else 0.36f) * opacityScale).coerceIn(if (supportsBlur) 0.03f else 0.08f, 0.68f)
         Brush.verticalGradient(listOf(top.copy(alpha = topA), bot.copy(alpha = botA)))
       } else {
         val top = lerp(Color.White, animatedTint, 0.18f)
         val bot = lerp(Color.White, animatedTint, 0.28f)
-        val topA = ((if (supportsBlur) 0.56f else 0.72f) * opacityScale).coerceIn(0.24f, 0.90f)
-        val botA = ((if (supportsBlur) 0.44f else 0.62f) * opacityScale).coerceIn(0.18f, 0.84f)
+        val topA = ((if (supportsBlur) 0.48f else 0.72f) * opacityScale).coerceIn(if (supportsBlur) 0.06f else 0.24f, 0.90f)
+        val botA = ((if (supportsBlur) 0.36f else 0.62f) * opacityScale).coerceIn(if (supportsBlur) 0.045f else 0.18f, 0.84f)
         Brush.verticalGradient(listOf(top.copy(alpha = topA), bot.copy(alpha = botA)))
       }
     }
     AurixCrystalTone.NEUTRAL -> {
       if (darkTheme) {
-        val topA = ((if (supportsBlur) 0.36f else 0.56f) * opacityScale).coerceIn(0.10f, 0.88f)
-        val midA = ((if (supportsBlur) 0.26f else 0.46f) * opacityScale).coerceIn(0.07f, 0.84f)
-        val botA = ((if (supportsBlur) 0.32f else 0.52f) * opacityScale).coerceIn(0.09f, 0.86f)
+        val topA = ((if (supportsBlur) 0.32f else 0.56f) * opacityScale).coerceIn(if (supportsBlur) 0.035f else 0.12f, 0.88f)
+        val midA = ((if (supportsBlur) 0.22f else 0.46f) * opacityScale).coerceIn(if (supportsBlur) 0.025f else 0.09f, 0.84f)
+        val botA = ((if (supportsBlur) 0.28f else 0.52f) * opacityScale).coerceIn(if (supportsBlur) 0.030f else 0.11f, 0.86f)
         Brush.verticalGradient(
           listOf(
             Color(0xFF1F283D).copy(alpha = topA),
@@ -275,8 +275,8 @@ fun Modifier.aurixCrystalGlass(
           )
         )
       } else {
-        val topA = ((if (supportsBlur) 0.72f else 0.88f) * opacityScale).coerceIn(0.28f, 0.97f)
-        val botA = ((if (supportsBlur) 0.56f else 0.76f) * opacityScale).coerceIn(0.22f, 0.94f)
+        val topA = ((if (supportsBlur) 0.62f else 0.88f) * opacityScale).coerceIn(if (supportsBlur) 0.055f else 0.26f, 0.97f)
+        val botA = ((if (supportsBlur) 0.46f else 0.76f) * opacityScale).coerceIn(if (supportsBlur) 0.040f else 0.20f, 0.94f)
         Brush.verticalGradient(
           listOf(
             Color.White.copy(alpha = topA),
@@ -290,35 +290,35 @@ fun Modifier.aurixCrystalGlass(
   val borderBrush = when {
     tone == AurixCrystalTone.TINTED -> Brush.verticalGradient(
       listOf(
-        lerp(animatedTint, Color.White, if (darkTheme) 0.28f else 0.45f).copy(alpha = (0.72f * borderScale).coerceIn(0.28f, 0.95f)),
-        animatedTint.copy(alpha = (0.34f * borderScale).coerceIn(0.14f, 0.68f))
+        lerp(animatedTint, Color.White, if (darkTheme) 0.28f else 0.45f).copy(alpha = (0.72f * borderScale).coerceIn(0.24f, 0.95f)),
+        animatedTint.copy(alpha = (0.34f * borderScale).coerceIn(0.12f, 0.68f))
       )
     )
     tone == AurixCrystalTone.MILKY_PEARL -> Brush.verticalGradient(
       listOf(
-        Color.White.copy(alpha = (0.94f * borderScale).coerceIn(0.45f, 1.0f)),
-        Color.White.copy(alpha = (0.42f * borderScale).coerceIn(0.18f, 0.72f))
+        Color.White.copy(alpha = (0.94f * borderScale).coerceIn(0.42f, 1.0f)),
+        Color.White.copy(alpha = (0.42f * borderScale).coerceIn(0.16f, 0.72f))
       )
     )
     darkTheme -> Brush.verticalGradient(
       listOf(
-        Color.White.copy(alpha = (0.34f * borderScale).coerceIn(0.12f, 0.56f)),
+        Color.White.copy(alpha = (0.36f * borderScale).coerceIn(0.12f, 0.56f)),
         Color.White.copy(alpha = (0.14f * borderScale).coerceIn(0.05f, 0.28f)),
         Color.White.copy(alpha = (0.08f * borderScale).coerceIn(0.03f, 0.18f))
       )
     )
     else -> Brush.verticalGradient(
       listOf(
-        Color.White.copy(alpha = (0.96f * borderScale).coerceIn(0.48f, 1.0f)),
-        Color(0xFF94A3B8).copy(alpha = (0.26f * borderScale).coerceIn(0.12f, 0.42f))
+        Color.White.copy(alpha = (0.94f * borderScale).coerceIn(0.42f, 1.0f)),
+        Color(0xFF94A3B8).copy(alpha = (0.26f * borderScale).coerceIn(0.10f, 0.42f))
       )
     )
   }
 
   val topSheenAlpha = when {
-    tone == AurixCrystalTone.MILKY_PEARL -> if (darkTheme) 0.34f else 0.62f
-    darkTheme -> (0.15f * borderScale).coerceIn(0.04f, 0.28f)
-    else -> (0.46f * borderScale).coerceIn(0.16f, 0.78f)
+    tone == AurixCrystalTone.MILKY_PEARL -> if (darkTheme) 0.30f else 0.56f
+    darkTheme -> (0.15f * borderScale).coerceIn(0.03f, 0.28f)
+    else -> (0.42f * borderScale).coerceIn(0.10f, 0.76f)
   }
 
   return this
@@ -951,20 +951,20 @@ fun GlassSegmented(
     liquidGlass.blurRadiusDp.coerceIn(0f, 40f)
   }
   val supportsBackdropBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && effectiveBlurDp > 0.5f
-  val opacityScale = (liquidGlass.surfaceOpacity / 0.30f).coerceIn(0.25f, 2.2f)
-  val borderScale = opacityScale.coerceIn(0.55f, 1.35f)
+  val opacityScale = (liquidGlass.surfaceOpacity / 0.30f).coerceIn(0.15f, 2.2f)
+  val borderScale = opacityScale.coerceIn(0.45f, 1.35f)
   val trackFill = if (supportsBackdropBlur) {
-    Color.White.copy(alpha = ((if (darkTheme) 0.11f else 0.44f) * opacityScale).coerceIn(0.04f, 0.80f))
+    Color.White.copy(alpha = ((if (darkTheme) 0.11f else 0.38f) * opacityScale).coerceIn(0.02f, 0.80f))
   } else {
     Color.White.copy(alpha = ((if (darkTheme) 0.15f else 0.54f) * opacityScale).coerceIn(0.06f, 0.86f))
   }
   val trackBorder = Color.White.copy(alpha = ((if (darkTheme) 0.24f else 0.72f) * borderScale).coerceIn(0.10f, 0.94f))
 
-  val thumbTopColor = Color.White.copy(alpha = ((if (darkTheme) 0.28f else 0.95f) * borderScale).coerceIn(0.14f, 0.99f))
-  val thumbBottomColor = Color.White.copy(alpha = ((if (darkTheme) 0.16f else 0.82f) * borderScale).coerceIn(0.08f, 0.94f))
+  val thumbTopColor = Color.White.copy(alpha = ((if (darkTheme) 0.28f else 0.90f) * opacityScale.coerceIn(0.32f, 1.55f)).coerceIn(0.09f, 0.99f))
+  val thumbBottomColor = Color.White.copy(alpha = ((if (darkTheme) 0.16f else 0.74f) * opacityScale.coerceIn(0.32f, 1.55f)).coerceIn(0.05f, 0.94f))
   val thumbBorderTop = Color.White.copy(alpha = ((if (darkTheme) 0.52f else 0.99f) * borderScale).coerceIn(0.24f, 1.0f))
   val thumbBorderBottom = Color.White.copy(alpha = ((if (darkTheme) 0.22f else 0.62f) * borderScale).coerceIn(0.10f, 0.84f))
-  val specularColor = Color.White.copy(alpha = ((if (darkTheme) 0.34f else 0.64f) * borderScale).coerceIn(0.14f, 0.85f))
+  val specularColor = Color.White.copy(alpha = ((if (darkTheme) 0.34f else 0.64f) * borderScale).coerceIn(0.12f, 0.85f))
 
   // Pre-remembered draw objects to guarantee 0 allocations per 120Hz frame
   val thumbGradientColors = remember(thumbTopColor, thumbBottomColor) {

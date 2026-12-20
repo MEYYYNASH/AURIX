@@ -3,6 +3,7 @@ package com.example.ui.screens
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -11,6 +12,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
@@ -108,13 +110,17 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
@@ -125,6 +131,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
@@ -370,18 +377,29 @@ fun LibraryScreen(
     0.dp
   }
 
-  Box(modifier = Modifier.fillMaxSize()) {
+  var rootTopPx by remember { mutableFloatStateOf(0f) }
+  var toolsAnchorBottomPx by remember { mutableFloatStateOf(0f) }
+  val quickReport: LibraryScanReport? = remember(localSongs, selectedTab) {
+    if (selectedTab == 0) LibraryCleanerEngine.scanLibrary(localSongs) else null
+  }
+  val cleanerIssueCount = quickReport?.let { it.missingFileTracks.size + it.duplicateTracks.size } ?: 0
+
+  Box(
+    modifier = Modifier
+      .fillMaxSize()
+      .onGloballyPositioned { rootTopPx = it.positionInRoot().y }
+  ) {
   Column(
     modifier = Modifier
       .fillMaxSize()
       .scale(backdropScale)
       .then(if (backdropCorner > 0.5.dp) Modifier.clip(RoundedCornerShape(backdropCorner)) else Modifier)
       .then(if (backdropBlur > 0.2.dp) Modifier.blur(backdropBlur) else Modifier)
-      .padding(horizontal = 20.dp)
+      .padding(horizontal = 16.dp)
       .then(if (isDesktopStage) Modifier else Modifier.windowInsetsPadding(WindowInsets.statusBars)),
   ) {
     Spacer(modifier = Modifier.height(if (isDesktopStage) 8.dp else 14.dp))
-    // Tier 1: Clean Minimal Header (Title + Subtitle on left, compact Sync + Primary CTA on right — never squeezes title)
+    // Tier 1: Clean Minimal Header (Title + Subtitle on left, compact Tools + Sync + Primary CTA on right — never squeezes title)
     Row(
       modifier = Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.SpaceBetween,
@@ -390,13 +408,13 @@ fun LibraryScreen(
       Column(
         modifier = Modifier
           .weight(1f)
-          .padding(end = 10.dp)
+          .padding(end = 8.dp)
       ) {
         Text(
           text = stringResource(id = R.string.library_title),
           style = MaterialTheme.typography.displayLarge.copy(
-            fontSize = 32.sp,
-            lineHeight = 36.sp,
+            fontSize = 30.sp,
+            lineHeight = 34.sp,
             fontWeight = FontWeight.ExtraBold
           ),
           color = MaterialTheme.colorScheme.onBackground,
@@ -407,7 +425,7 @@ fun LibraryScreen(
         Text(
           text = stringResource(id = R.string.library_subtitle),
           style = MaterialTheme.typography.bodySmall.copy(
-            fontSize = 12.5.sp,
+            fontSize = 12.sp,
             lineHeight = 16.sp
           ),
           color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -416,23 +434,18 @@ fun LibraryScreen(
         )
       }
 
-      val quickReport: LibraryScanReport? = remember(localSongs, selectedTab) {
-        if (selectedTab == 0) LibraryCleanerEngine.scanLibrary(localSongs) else null
-      }
-      val cleanerIssueCount = quickReport?.let { it.missingFileTracks.size + it.duplicateTracks.size } ?: 0
-
       Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
       ) {
-        // Orange Select / Done pill (fixed minWidth avoids layout shift when label changes)
-        if (selectedTab in 0..3) {
+        // Show compact orange Done pill only while Multi-Select Mode is active (keeps header spacious otherwise)
+        if (multiSelectMode && selectedTab in 0..3) {
           val orangeTint = Color(0xFFFFB27A)
           Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
               .minimumInteractiveComponentSize()
-              .defaultMinSize(minWidth = 74.dp)
+              .defaultMinSize(minWidth = 68.dp)
               .height(40.dp)
               .aurixCrystalGlassButton(
                 shape = CircleShape,
@@ -441,274 +454,65 @@ fun LibraryScreen(
                 tintColor = orangeTint,
                 pressedScale = 0.95f,
                 onClick = {
-                  multiSelectMode = !multiSelectMode
-                  if (!multiSelectMode) {
-                    selectedSongIds = emptySet()
-                    selectedAlbumIds = emptySet()
-                  }
+                  multiSelectMode = false
+                  selectedSongIds = emptySet()
+                  selectedAlbumIds = emptySet()
                 }
               )
               .testTag("library_multiselect_toggle_button")
           ) {
             Text(
-              text = if (multiSelectMode) {
-                stringResource(id = R.string.playlist_done_selecting)
-              } else {
-                stringResource(id = R.string.library_multiselect_short)
-              },
+              text = stringResource(id = R.string.playlist_done_selecting),
               style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
               color = if (darkTheme) orangeTint else Color(0xFFC2410C),
               maxLines = 1,
               softWrap = false,
-              modifier = Modifier.padding(horizontal = 13.dp)
+              modifier = Modifier.padding(horizontal = 12.dp)
             )
           }
         }
 
-        // Compact Tools / Filter menu button
-        Box {
-          Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-              .minimumInteractiveComponentSize()
-              .size(40.dp)
-              .aurixCrystalGlassButton(
-                shape = CircleShape,
-                darkTheme = darkTheme,
-                tone = if (cleanerIssueCount > 0 || multiSelectMode) AurixCrystalTone.TINTED else AurixCrystalTone.NEUTRAL,
-                pressedScale = 0.95f,
-                onClick = { showLibraryToolsMenu = true }
-              )
-              .testTag("library_tools_menu_button")
-          ) {
-            Icon(
-              imageVector = Icons.Rounded.Tune,
-              contentDescription = "Library tools",
-              tint = if (cleanerIssueCount > 0 || multiSelectMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-              modifier = Modifier.size(18.dp)
-            )
-            if (cleanerIssueCount > 0) {
-              Box(
-                modifier = Modifier
-                  .align(Alignment.TopEnd)
-                  .padding(top = 7.dp, end = 7.dp)
-                  .size(7.dp)
-                  .clip(CircleShape)
-                  .background(MaterialTheme.colorScheme.primary)
-              )
+        // Compact Tools / Filter menu button (opens in-screen Crystal Liquid Glass Popover)
+        Box(
+          contentAlignment = Alignment.Center,
+          modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .size(40.dp)
+            .onGloballyPositioned { coords ->
+              toolsAnchorBottomPx = coords.positionInRoot().y + coords.size.height
             }
-          }
-
-          DropdownMenu(
-            expanded = showLibraryToolsMenu,
-            onDismissRequest = { showLibraryToolsMenu = false }
-          ) {
-            DropdownMenuItem(
-              text = { Text(stringResource(id = R.string.studio_hub_title), fontWeight = FontWeight.Bold) },
-              leadingIcon = {
-                Box(
-                  contentAlignment = Alignment.Center,
-                  modifier = Modifier
-                    .size(32.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFFA47BFF).copy(alpha = 0.22f))
-                ) {
-                  Icon(
-                    imageVector = Icons.Rounded.AutoAwesome,
-                    contentDescription = null,
-                    tint = Color(0xFFA47BFF),
-                    modifier = Modifier.size(17.dp)
-                  )
-                }
+            .aurixCrystalGlassButton(
+              shape = CircleShape,
+              darkTheme = darkTheme,
+              tone = if (showLibraryToolsMenu || cleanerIssueCount > 0 || multiSelectMode) {
+                AurixCrystalTone.TINTED
+              } else {
+                AurixCrystalTone.NEUTRAL
               },
-              onClick = {
-                showLibraryToolsMenu = false
-                onOpenStudioHub()
-              },
-              modifier = Modifier.testTag("library_studio_hub_button")
+              pressedScale = 0.95f,
+              onClick = { showLibraryToolsMenu = !showLibraryToolsMenu }
             )
-            if (selectedTab in 0..3) {
-              HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 12.dp),
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
-              )
-              DropdownMenuItem(
-                text = {
-                  Text(
-                    if (multiSelectMode) stringResource(id = R.string.playlist_done_selecting)
-                    else stringResource(id = R.string.library_multiselect_short),
-                    fontWeight = FontWeight.Bold
-                  )
-                },
-                leadingIcon = {
-                  Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                      .size(32.dp)
-                      .clip(RoundedCornerShape(10.dp))
-                      .background(Color(0xFFFFB27A).copy(alpha = 0.22f))
-                  ) {
-                    Icon(
-                      imageVector = Icons.Rounded.Checklist,
-                      contentDescription = null,
-                      tint = if (darkTheme) Color(0xFFFFB27A) else Color(0xFFC2410C),
-                      modifier = Modifier.size(17.dp)
-                    )
-                  }
-                },
-                onClick = {
-                  showLibraryToolsMenu = false
-                  multiSelectMode = !multiSelectMode
-                  if (!multiSelectMode) {
-                    selectedSongIds = emptySet()
-                    selectedAlbumIds = emptySet()
-                  }
-                },
-                modifier = Modifier.testTag("library_multiselect_menu_item")
-              )
-            }
-            if (selectedTab == 0 && onOpenSpotifyOrLinkImporter != null) {
-              HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 12.dp),
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
-              )
-              DropdownMenuItem(
-                text = { Text("Spotify / Link Import", fontWeight = FontWeight.Bold) },
-                leadingIcon = {
-                  Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                      .size(32.dp)
-                      .clip(RoundedCornerShape(10.dp))
-                      .background(SpotifyBrandGreen.copy(alpha = 0.20f))
-                  ) {
-                    Icon(
-                      imageVector = Icons.Rounded.Link,
-                      contentDescription = null,
-                      tint = SpotifyBrandGreen,
-                      modifier = Modifier.size(17.dp)
-                    )
-                  }
-                },
-                onClick = {
-                  showLibraryToolsMenu = false
-                  onOpenSpotifyOrLinkImporter()
-                },
-                modifier = Modifier.testTag("library_spotify_import_button")
-              )
-            }
-            if (selectedTab == 0) {
-              HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 12.dp),
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
-              )
-              DropdownMenuItem(
-                text = {
-                  Text(
-                    if (cleanerIssueCount > 0) "${stringResource(id = R.string.library_cleaner_short)} ($cleanerIssueCount)"
-                    else stringResource(id = R.string.library_cleaner_short),
-                    fontWeight = FontWeight.Bold
-                  )
-                },
-                leadingIcon = {
-                  Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                      .size(32.dp)
-                      .clip(RoundedCornerShape(10.dp))
-                      .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
-                  ) {
-                    Icon(
-                      imageVector = Icons.Rounded.CleaningServices,
-                      contentDescription = null,
-                      tint = MaterialTheme.colorScheme.primary,
-                      modifier = Modifier.size(17.dp)
-                    )
-                  }
-                },
-                onClick = {
-                  showLibraryToolsMenu = false
-                  showLibraryCleanerSheet = true
-                },
-                modifier = Modifier.testTag("library_cleaner_button")
-              )
-              HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 12.dp),
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
-              )
-              DropdownMenuItem(
-                text = {
-                  Text(
-                    if (coverlessLocalCount > 0) {
-                      "${stringResource(id = R.string.library_find_covers_action)} ($coverlessLocalCount)"
-                    } else {
-                      stringResource(id = R.string.library_find_covers_action)
-                    },
-                    fontWeight = FontWeight.Bold
-                  )
-                },
-                leadingIcon = {
-                  Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                      .size(32.dp)
-                      .clip(RoundedCornerShape(10.dp))
-                      .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
-                  ) {
-                    if (isFindingLocalCovers) {
-                      CircularProgressIndicator(
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp)
-                      )
-                    } else {
-                      Icon(
-                        imageVector = Icons.Rounded.AutoAwesome,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(17.dp)
-                      )
-                    }
-                  }
-                },
-                enabled = !isFindingLocalCovers,
-                onClick = {
-                  showLibraryToolsMenu = false
-                  onFindMissingLocalCovers()
-                },
-                modifier = Modifier.testTag("library_find_covers_menu_item")
-              )
-            }
-            if (selectedTab == 2 && recentlyPlayed.isNotEmpty()) {
-              HorizontalDivider(
-                modifier = Modifier.padding(horizontal = 12.dp),
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
-              )
-              DropdownMenuItem(
-                text = { Text(stringResource(id = R.string.insights_pill_title), fontWeight = FontWeight.Bold) },
-                leadingIcon = {
-                  Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                      .size(32.dp)
-                      .clip(RoundedCornerShape(10.dp))
-                      .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
-                  ) {
-                    Icon(
-                      imageVector = Icons.Rounded.GraphicEq,
-                      contentDescription = null,
-                      tint = MaterialTheme.colorScheme.primary,
-                      modifier = Modifier.size(17.dp)
-                    )
-                  }
-                },
-                onClick = {
-                  showLibraryToolsMenu = false
-                  onOpenInsights()
-                },
-                modifier = Modifier.testTag("library_open_insights_button")
-              )
-            }
+            .testTag("library_tools_menu_button")
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.Tune,
+            contentDescription = "Library tools",
+            tint = if (showLibraryToolsMenu || cleanerIssueCount > 0 || multiSelectMode) {
+              MaterialTheme.colorScheme.primary
+            } else {
+              MaterialTheme.colorScheme.onSurface
+            },
+            modifier = Modifier.size(18.dp)
+          )
+          if (cleanerIssueCount > 0) {
+            Box(
+              modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 7.dp, end = 7.dp)
+                .size(7.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary)
+            )
           }
         }
 
@@ -1301,7 +1105,9 @@ fun LibraryScreen(
       val progressPair = localCoverSearchProgress
       val doneCount = progressPair?.first ?: 0
       val totalCount = (progressPair?.second ?: 1).coerceAtLeast(1)
-      Box(
+      val fraction = (doneCount.toFloat() / totalCount.toFloat()).coerceIn(0f, 1f)
+      val primaryAccent = MaterialTheme.colorScheme.primary
+      Column(
         modifier = Modifier
           .fillMaxWidth()
           .padding(bottom = 8.dp)
@@ -1312,23 +1118,70 @@ fun LibraryScreen(
             cornerRadiusHint = 18.dp
           )
           .padding(horizontal = 14.dp, vertical = 10.dp)
-          .testTag("library_finding_covers_banner")
+          .testTag("library_finding_covers_banner"),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
       ) {
         Row(
+          modifier = Modifier.fillMaxWidth(),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
           CircularProgressIndicator(
             strokeWidth = 2.dp,
-            color = MaterialTheme.colorScheme.primary,
+            color = primaryAccent,
             modifier = Modifier.size(16.dp)
           )
           Text(
-            text = stringResource(id = R.string.library_find_covers_searching, doneCount, totalCount),
+            text = stringResource(id = R.string.library_find_covers_action),
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+          )
+          Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+              .clip(CircleShape)
+              .background(primaryAccent.copy(alpha = if (darkTheme) 0.22f else 0.14f))
+              .border(0.8.dp, primaryAccent.copy(alpha = 0.36f), CircleShape)
+              .padding(horizontal = 9.dp, vertical = 3.dp)
+          ) {
+            Text(
+              text = "$doneCount/$totalCount",
+              style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.5.sp
+              ),
+              color = if (darkTheme) Color.White else primaryAccent,
+              maxLines = 1,
+              softWrap = false
+            )
+          }
+        }
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(3.dp)
+            .clip(CircleShape)
+            .background(
+              if (darkTheme) Color.White.copy(alpha = 0.10f)
+              else Color(0xFF0F172A).copy(alpha = 0.08f)
+            )
+        ) {
+          Box(
+            modifier = Modifier
+              .fillMaxWidth(fraction.coerceAtLeast(0.03f))
+              .fillMaxHeight()
+              .clip(CircleShape)
+              .background(
+                Brush.horizontalGradient(
+                  listOf(
+                    primaryAccent,
+                    androidx.compose.ui.graphics.lerp(primaryAccent, Color.White, 0.32f)
+                  )
+                )
+              )
           )
         }
       }
@@ -2314,6 +2167,34 @@ fun LibraryScreen(
       }
     )
   }
+
+  // Layer 4: In-Screen Real-Blur Crystal Liquid Glass Tools Popover Menu
+  LibraryToolsCrystalGlassPopover(
+    visible = showLibraryToolsMenu,
+    anchorTopOffsetPx = (toolsAnchorBottomPx - rootTopPx).toInt(),
+    darkTheme = darkTheme,
+    reducedMotion = effectiveReducedMotion,
+    selectedTab = selectedTab,
+    multiSelectMode = multiSelectMode,
+    cleanerIssueCount = cleanerIssueCount,
+    coverlessLocalCount = coverlessLocalCount,
+    isFindingLocalCovers = isFindingLocalCovers,
+    hasRecentlyPlayed = recentlyPlayed.isNotEmpty(),
+    canOpenSpotifyImporter = onOpenSpotifyOrLinkImporter != null,
+    onDismiss = { showLibraryToolsMenu = false },
+    onOpenStudioHub = onOpenStudioHub,
+    onToggleMultiSelect = {
+      multiSelectMode = !multiSelectMode
+      if (!multiSelectMode) {
+        selectedSongIds = emptySet()
+        selectedAlbumIds = emptySet()
+      }
+    },
+    onOpenSpotifyOrLinkImporter = { onOpenSpotifyOrLinkImporter?.invoke() },
+    onOpenLibraryCleaner = { showLibraryCleanerSheet = true },
+    onFindMissingLocalCovers = onFindMissingLocalCovers,
+    onOpenInsights = onOpenInsights
+  )
   } // End root Box
 
   songPendingDelete?.let { target ->
@@ -3242,6 +3123,405 @@ private fun LibraryGenreCategoryHeader(
             color = if (darkTheme) Color(0xFFF4F2FB) else primaryAccent
           )
         }
+      }
+    }
+  }
+}
+
+@Composable
+private fun LibraryToolsCrystalGlassPopover(
+  visible: Boolean,
+  anchorTopOffsetPx: Int,
+  darkTheme: Boolean,
+  reducedMotion: Boolean,
+  selectedTab: Int,
+  multiSelectMode: Boolean,
+  cleanerIssueCount: Int,
+  coverlessLocalCount: Int,
+  isFindingLocalCovers: Boolean,
+  hasRecentlyPlayed: Boolean,
+  canOpenSpotifyImporter: Boolean,
+  onDismiss: () -> Unit,
+  onOpenStudioHub: () -> Unit,
+  onToggleMultiSelect: () -> Unit,
+  onOpenSpotifyOrLinkImporter: () -> Unit,
+  onOpenLibraryCleaner: () -> Unit,
+  onFindMissingLocalCovers: () -> Unit,
+  onOpenInsights: () -> Unit
+) {
+  BackHandler(enabled = visible) {
+    onDismiss()
+  }
+
+  val density = LocalDensity.current
+  val marginTopPx = with(density) { 8.dp.roundToPx() }
+  val minTopPx = with(density) { 74.dp.roundToPx() }
+  val topOffsetPx = (anchorTopOffsetPx + marginTopPx).coerceAtLeast(minTopPx)
+
+  val progressAnim = remember { Animatable(if (visible) 1f else 0f) }
+  var renderPopover by remember { mutableStateOf(visible) }
+
+  LaunchedEffect(visible, reducedMotion) {
+    if (visible) {
+      renderPopover = true
+      if (reducedMotion) {
+        progressAnim.snapTo(1f)
+      } else {
+        progressAnim.animateTo(
+          targetValue = 1f,
+          animationSpec = tween(
+            durationMillis = 220,
+            easing = com.example.ui.theme.SafeCubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+          )
+        )
+      }
+    } else if (renderPopover) {
+      if (reducedMotion) {
+        progressAnim.snapTo(0f)
+      } else {
+        progressAnim.animateTo(
+          targetValue = 0f,
+          animationSpec = tween(durationMillis = 150, easing = LinearOutSlowInEasing)
+        )
+      }
+      renderPopover = false
+    }
+  }
+
+  if (!renderPopover) return
+
+  val p = progressAnim.value
+  val primaryAccent = MaterialTheme.colorScheme.primary
+  val studioViolet = Color(0xFFA47BFF)
+  val selectOrange = if (darkTheme) Color(0xFFFFB27A) else Color(0xFFC2410C)
+  val dismissInteraction = remember { MutableInteractionSource() }
+  val cardInteraction = remember { MutableInteractionSource() }
+  val cardShape = RoundedCornerShape(26.dp)
+
+  val liquidGlass = LocalAurixLiquidGlass.current
+  val glassFraction = ((liquidGlass.surfaceOpacity - 0.05f) / 0.75f).coerceIn(0f, 1f)
+  val veilAlpha = if (darkTheme) {
+    androidx.compose.ui.util.lerp(0.24f, 0.70f, glassFraction)
+  } else {
+    androidx.compose.ui.util.lerp(0.32f, 0.84f, glassFraction)
+  }
+
+  Box(
+    modifier = Modifier
+      .fillMaxSize()
+      .background(
+        Color.Black.copy(alpha = (if (darkTheme) 0.28f else 0.14f) * p)
+      )
+      .clickable(
+        interactionSource = dismissInteraction,
+        indication = null,
+        onClick = onDismiss
+      )
+  ) {
+    Box(
+      modifier = Modifier
+        .align(Alignment.TopEnd)
+        .offset { IntOffset(x = 0, y = topOffsetPx) }
+        .padding(end = 16.dp)
+        .widthIn(min = 248.dp, max = 284.dp)
+        .graphicsLayer {
+          val scale = lerp(0.90f, 1f, p)
+          scaleX = scale
+          scaleY = scale
+          alpha = p
+          transformOrigin = TransformOrigin(0.88f, 0f)
+        }
+        .drawBehind {
+          val cornerPx = 26.dp.toPx()
+          drawRoundRect(
+            color = if (darkTheme) Color(0xFF02040A).copy(alpha = 0.36f)
+            else Color(0xFF0F172A).copy(alpha = 0.12f),
+            topLeft = Offset(0f, 8.dp.toPx()),
+            size = size,
+            cornerRadius = CornerRadius(cornerPx, cornerPx)
+          )
+        }
+        .aurixCrystalGlass(
+          shape = cardShape,
+          darkTheme = darkTheme,
+          tone = AurixCrystalTone.NEUTRAL,
+          cornerRadiusHint = 26.dp
+        )
+        .drawBehind {
+          // Adaptive frosted readability veil synced live with Settings > Liquid Glass & Blur
+          drawRect(
+            color = if (darkTheme) Color(0xFF101524).copy(alpha = veilAlpha)
+            else Color.White.copy(alpha = veilAlpha)
+          )
+          // 135-degree frosted crystal specular gloss & crisp top catch-light rim
+          drawRect(
+            brush = Brush.linearGradient(
+              colors = listOf(
+                Color.White.copy(alpha = if (darkTheme) 0.18f else 0.54f),
+                Color.White.copy(alpha = if (darkTheme) 0.03f else 0.12f),
+                Color.White.copy(alpha = if (darkTheme) 0.11f else 0.30f)
+              ),
+              start = Offset.Zero,
+              end = Offset(size.width, size.height)
+            )
+          )
+          val lineInset = size.width * 0.14f
+          drawLine(
+            brush = Brush.horizontalGradient(
+              colors = listOf(
+                Color.Transparent,
+                Color.White.copy(alpha = if (darkTheme) 0.68f else 0.96f),
+                Color.Transparent
+              ),
+              startX = lineInset,
+              endX = size.width - lineInset
+            ),
+            start = Offset(lineInset, 1.dp.toPx()),
+            end = Offset(size.width - lineInset, 1.dp.toPx()),
+            strokeWidth = 1.4.dp.toPx()
+          )
+        }
+        .clickable(
+          interactionSource = cardInteraction,
+          indication = null,
+          onClick = {}
+        )
+        .testTag("library_tools_glass_menu")
+    ) {
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+      ) {
+        LibraryGlassToolMenuRow(
+          icon = Icons.Rounded.AutoAwesome,
+          label = stringResource(id = R.string.studio_hub_title),
+          tileColor = studioViolet,
+          darkTheme = darkTheme,
+          onClick = {
+            onDismiss()
+            onOpenStudioHub()
+          },
+          modifier = Modifier.testTag("library_studio_hub_button")
+        )
+
+        if (selectedTab in 0..3) {
+          LibraryGlassMenuDivider(darkTheme = darkTheme)
+          LibraryGlassToolMenuRow(
+            icon = Icons.Rounded.Checklist,
+            label = if (multiSelectMode) {
+              stringResource(id = R.string.playlist_done_selecting)
+            } else {
+              stringResource(id = R.string.library_multiselect_short)
+            },
+            tileColor = selectOrange,
+            darkTheme = darkTheme,
+            onClick = {
+              onDismiss()
+              onToggleMultiSelect()
+            },
+            modifier = Modifier.testTag("library_multiselect_menu_item")
+          )
+        }
+
+        if (selectedTab == 0 && canOpenSpotifyImporter) {
+          LibraryGlassMenuDivider(darkTheme = darkTheme)
+          LibraryGlassToolMenuRow(
+            icon = Icons.Rounded.Link,
+            label = "Spotify / Link Import",
+            tileColor = SpotifyBrandGreen,
+            darkTheme = darkTheme,
+            onClick = {
+              onDismiss()
+              onOpenSpotifyOrLinkImporter()
+            },
+            modifier = Modifier.testTag("library_spotify_import_button")
+          )
+        }
+
+        if (selectedTab == 0) {
+          LibraryGlassMenuDivider(darkTheme = darkTheme)
+          LibraryGlassToolMenuRow(
+            icon = Icons.Rounded.CleaningServices,
+            label = stringResource(id = R.string.library_cleaner_short),
+            countBadge = cleanerIssueCount.takeIf { it > 0 },
+            tileColor = primaryAccent,
+            darkTheme = darkTheme,
+            onClick = {
+              onDismiss()
+              onOpenLibraryCleaner()
+            },
+            modifier = Modifier.testTag("library_cleaner_button")
+          )
+
+          LibraryGlassMenuDivider(darkTheme = darkTheme)
+          LibraryGlassToolMenuRow(
+            icon = Icons.Rounded.AutoAwesome,
+            label = stringResource(id = R.string.library_find_covers_action),
+            countBadge = coverlessLocalCount.takeIf { it > 0 },
+            isLoading = isFindingLocalCovers,
+            enabled = !isFindingLocalCovers,
+            tileColor = primaryAccent,
+            darkTheme = darkTheme,
+            onClick = {
+              onDismiss()
+              onFindMissingLocalCovers()
+            },
+            modifier = Modifier.testTag("library_find_covers_menu_item")
+          )
+        }
+
+        if (selectedTab == 2 && hasRecentlyPlayed) {
+          LibraryGlassMenuDivider(darkTheme = darkTheme)
+          LibraryGlassToolMenuRow(
+            icon = Icons.Rounded.GraphicEq,
+            label = stringResource(id = R.string.insights_pill_title),
+            tileColor = primaryAccent,
+            darkTheme = darkTheme,
+            onClick = {
+              onDismiss()
+              onOpenInsights()
+            },
+            modifier = Modifier.testTag("library_open_insights_button")
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun LibraryGlassMenuDivider(darkTheme: Boolean) {
+  val lineColor = if (darkTheme) Color.White.copy(alpha = 0.12f) else Color(0xFF64748B).copy(alpha = 0.16f)
+  Box(
+    modifier = Modifier
+      .fillMaxWidth()
+      .padding(horizontal = 8.dp, vertical = 1.dp)
+      .height(1.dp)
+      .background(
+        Brush.horizontalGradient(
+          listOf(Color.Transparent, lineColor, lineColor, Color.Transparent)
+        )
+      )
+  )
+}
+
+@Composable
+private fun LibraryGlassToolMenuRow(
+  icon: ImageVector,
+  label: String,
+  tileColor: Color,
+  darkTheme: Boolean,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+  countBadge: Int? = null,
+  isLoading: Boolean = false,
+  enabled: Boolean = true
+) {
+  val liquidGlass = LocalAurixLiquidGlass.current
+  val glassFraction = ((liquidGlass.surfaceOpacity - 0.05f) / 0.75f).coerceIn(0f, 1f)
+  val interactionSource = remember { MutableInteractionSource() }
+  val isPressed by interactionSource.collectIsPressedAsState()
+  val idleDarkAlpha = androidx.compose.ui.util.lerp(0.035f, 0.11f, glassFraction)
+  val idleLightAlpha = androidx.compose.ui.util.lerp(0.28f, 0.68f, glassFraction)
+  val rowBg by animateColorAsState(
+    targetValue = when {
+      !enabled -> Color.Transparent
+      isPressed && darkTheme -> Color.White.copy(alpha = 0.16f)
+      isPressed -> Color(0xFF64748B).copy(alpha = 0.14f)
+      darkTheme -> Color.White.copy(alpha = idleDarkAlpha)
+      else -> Color.White.copy(alpha = idleLightAlpha)
+    },
+    animationSpec = tween(durationMillis = 120),
+    label = "library_glass_tool_row_bg"
+  )
+  val rowShape = RoundedCornerShape(17.dp)
+  val tileShape = RoundedCornerShape(11.dp)
+  val borderColor = if (darkTheme) Color.White.copy(alpha = 0.11f) else Color.White.copy(alpha = 0.84f)
+  val inkColor = if (darkTheme) Color(0xFFF4F2FB) else Color(0xFF0F172A)
+
+  Row(
+    modifier = modifier
+      .fillMaxWidth()
+      .heightIn(min = 48.dp)
+      .clip(rowShape)
+      .background(rowBg)
+      .border(0.8.dp, borderColor, rowShape)
+      .clickable(
+        enabled = enabled,
+        interactionSource = interactionSource,
+        indication = ripple(color = tileColor.copy(alpha = 0.28f)),
+        role = Role.Button,
+        onClick = onClick
+      )
+      .padding(horizontal = 10.dp, vertical = 7.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(11.dp)
+  ) {
+    Box(
+      contentAlignment = Alignment.Center,
+      modifier = Modifier
+        .size(34.dp)
+        .clip(tileShape)
+        .background(
+          Brush.linearGradient(
+            listOf(
+              tileColor.copy(alpha = if (enabled) 0.28f else 0.12f),
+              tileColor.copy(alpha = if (enabled) 0.12f else 0.05f)
+            )
+          )
+        )
+        .border(0.9.dp, tileColor.copy(alpha = if (enabled) 0.44f else 0.18f), tileShape)
+    ) {
+      if (isLoading) {
+        CircularProgressIndicator(
+          strokeWidth = 2.dp,
+          color = tileColor,
+          modifier = Modifier.size(16.dp)
+        )
+      } else {
+        Icon(
+          imageVector = icon,
+          contentDescription = null,
+          tint = if (darkTheme) androidx.compose.ui.graphics.lerp(tileColor, Color.White, 0.18f)
+          else tileColor,
+          modifier = Modifier.size(17.dp)
+        )
+      }
+    }
+
+    Text(
+      text = label,
+      style = MaterialTheme.typography.bodyMedium.copy(
+        fontSize = 14.sp,
+        fontWeight = FontWeight.SemiBold
+      ),
+      color = inkColor.copy(alpha = if (enabled) 1f else 0.45f),
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+      modifier = Modifier.weight(1f)
+    )
+
+    if (countBadge != null) {
+      Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+          .clip(CircleShape)
+          .background(tileColor.copy(alpha = if (darkTheme) 0.22f else 0.14f))
+          .border(0.8.dp, tileColor.copy(alpha = 0.36f), CircleShape)
+          .padding(horizontal = 8.dp, vertical = 2.dp)
+      ) {
+        Text(
+          text = countBadge.toString(),
+          style = MaterialTheme.typography.labelSmall.copy(
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold
+          ),
+          color = if (darkTheme) Color.White else tileColor,
+          maxLines = 1,
+          softWrap = false
+        )
       }
     }
   }

@@ -41,7 +41,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.model.Song
+import com.example.ui.glass.AurixCrystalTone
 import com.example.ui.glass.LocalAurixLiquidGlass
+import com.example.ui.glass.aurixCrystalGlass
 import kotlinx.coroutines.launch
 
 data class LibraryArtistGroup(
@@ -615,8 +617,9 @@ fun LibraryMultiSelectActionBar(
     modifier = modifier
   ) {
     val shape = RoundedCornerShape(28.dp)
+    val glassFraction = ((liquidGlass.surfaceOpacity - 0.05f) / 0.75f).coerceIn(0f, 1f)
     val glassGradient = if (darkTheme) {
-      val baseAlpha = (0.82f + liquidGlass.surfaceOpacity * 0.14f).coerceIn(0.80f, 0.96f)
+      val baseAlpha = androidx.compose.ui.util.lerp(0.42f, 0.90f, glassFraction)
       Brush.linearGradient(
         colors = listOf(
           Color(0xFF281D46).copy(alpha = baseAlpha),
@@ -625,26 +628,27 @@ fun LibraryMultiSelectActionBar(
         )
       )
     } else {
+      val baseAlpha = androidx.compose.ui.util.lerp(0.58f, 0.96f, glassFraction)
       Brush.linearGradient(
         colors = listOf(
-          Color.White.copy(alpha = 0.96f),
-          Color(0xFFF3F5FF).copy(alpha = 0.94f)
+          Color.White.copy(alpha = baseAlpha),
+          Color(0xFFF3F5FF).copy(alpha = (baseAlpha - 0.04f).coerceAtLeast(0.48f))
         )
       )
     }
     val highlightBorder = if (darkTheme) {
       Brush.linearGradient(
         colors = listOf(
-          Color.White.copy(alpha = 0.28f),
-          Color.White.copy(alpha = 0.06f),
-          Color.White.copy(alpha = 0.14f)
+          Color.White.copy(alpha = 0.36f),
+          Color.White.copy(alpha = 0.08f),
+          Color.White.copy(alpha = 0.18f)
         )
       )
     } else {
       Brush.linearGradient(
         colors = listOf(
           Color.White,
-          Color.Black.copy(alpha = 0.08f)
+          Color.Black.copy(alpha = 0.10f)
         )
       )
     }
@@ -658,7 +662,12 @@ fun LibraryMultiSelectActionBar(
     Column(
       modifier = Modifier
         .fillMaxWidth()
-        .clip(shape)
+        .aurixCrystalGlass(
+          shape = shape,
+          darkTheme = darkTheme,
+          tone = AurixCrystalTone.NEUTRAL,
+          cornerRadiusHint = 28.dp
+        )
         .background(glassGradient)
         .border(1.dp, highlightBorder, shape)
         .padding(horizontal = 14.dp, vertical = 12.dp)
@@ -863,33 +872,34 @@ fun LibraryAlphabetFastScroller(
       exit = fadeOut(),
       modifier = Modifier.padding(end = 34.dp)
     ) {
-      Surface(
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.92f),
-        shadowElevation = 8.dp,
-        modifier = Modifier.size(46.dp)
-      ) {
-        Box(contentAlignment = Alignment.Center) {
-          Text(
-            text = activeLetter.orEmpty(),
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-            color = Color.White
+      Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+          .size(46.dp)
+          .aurixCrystalGlass(
+            shape = CircleShape,
+            darkTheme = darkTheme,
+            tone = AurixCrystalTone.TINTED,
+            cornerRadiusHint = 23.dp
           )
-        }
+      ) {
+        Text(
+          text = activeLetter.orEmpty(),
+          style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+          color = if (darkTheme) Color.White else MaterialTheme.colorScheme.onSurface
+        )
       }
     }
 
     Column(
       modifier = Modifier
         .width(24.dp)
-        .clip(CircleShape)
-        .background(
-          if (darkTheme) Color.Black.copy(alpha = 0.36f) else Color.White.copy(alpha = 0.72f)
-        )
-        .border(
-          0.75.dp,
-          if (darkTheme) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f),
-          CircleShape
+        .aurixCrystalGlass(
+          shape = CircleShape,
+          darkTheme = darkTheme,
+          tone = AurixCrystalTone.NEUTRAL,
+          cornerRadiusHint = 12.dp,
+          enableShimmer = false
         )
         .padding(vertical = 6.dp)
         .onSizeChanged { railHeightPx = it.height.coerceAtLeast(1) }

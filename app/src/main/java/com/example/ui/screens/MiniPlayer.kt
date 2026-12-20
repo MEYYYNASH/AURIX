@@ -136,9 +136,9 @@ fun MiniPlayer(
   // Unified iOS 26 Liquid Glass material matching AurixCleanDock (live blur + dynamic surface opacity)
   val baseGlassColor = if (darkTheme) Color(0xFF0E0D18) else Color(0xFFFFFFFF)
   val hazeTintColor = if (darkTheme) {
-    baseGlassColor.copy(alpha = (clampedOpacity * 0.66f).coerceIn(0.03f, 0.78f))
+    baseGlassColor.copy(alpha = (clampedOpacity * 0.58f).coerceIn(0.02f, 0.76f))
   } else {
-    Color.White.copy(alpha = (0.18f + clampedOpacity * 0.80f).coerceIn(0.20f, 0.90f))
+    Color.White.copy(alpha = (clampedOpacity * 0.92f).coerceIn(0.04f, 0.86f))
   }
   val fallbackSurfaceColor = if (darkTheme) {
     baseGlassColor.copy(alpha = (0.30f + clampedOpacity * 0.84f).coerceIn(0.26f, 0.94f))
@@ -209,9 +209,9 @@ fun MiniPlayer(
     label = "mini_player_expand_lift"
   )
 
-  val hazeStyle = remember(baseGlassColor, hazeTintColor, effectiveBlurDp) {
+  val hazeStyle = remember(baseGlassColor, hazeTintColor, effectiveBlurDp, clampedOpacity) {
     HazeStyle(
-      backgroundColor = baseGlassColor.copy(alpha = 0.18f),
+      backgroundColor = baseGlassColor.copy(alpha = (clampedOpacity * 0.35f).coerceIn(0.015f, 0.34f)),
       tint = HazeTint(hazeTintColor),
       blurRadius = effectiveBlurDp,
       noiseFactor = 0f
@@ -219,21 +219,21 @@ fun MiniPlayer(
   }
 
   val liquidGlassSheenBrush = remember(darkTheme, clampedOpacity) {
-    val opacityScale = (clampedOpacity / 0.30f).coerceIn(0.25f, 2.2f)
+    val opacityScale = (clampedOpacity / 0.30f).coerceIn(0.16f, 2.2f)
     if (darkTheme) {
       Brush.verticalGradient(
         colorStops = arrayOf(
-          0.0f to Color.White.copy(alpha = (0.18f * opacityScale).coerceIn(0.04f, 0.38f)),
-          0.44f to Color.White.copy(alpha = (0.08f * opacityScale).coerceIn(0.02f, 0.22f)),
-          1.0f to Color.White.copy(alpha = (0.05f * opacityScale).coerceIn(0.01f, 0.16f))
+          0.0f to Color.White.copy(alpha = (0.18f * opacityScale).coerceIn(0.028f, 0.38f)),
+          0.44f to Color.White.copy(alpha = (0.08f * opacityScale).coerceIn(0.012f, 0.22f)),
+          1.0f to Color.White.copy(alpha = (0.05f * opacityScale).coerceIn(0.008f, 0.16f))
         )
       )
     } else {
       Brush.verticalGradient(
         colorStops = arrayOf(
-          0.0f to Color.White.copy(alpha = (0.44f + clampedOpacity * 0.62f).coerceIn(0.36f, 0.94f)),
-          0.52f to Color.White.copy(alpha = (0.26f + clampedOpacity * 0.56f).coerceIn(0.24f, 0.86f)),
-          1.0f to Color.White.copy(alpha = (0.20f + clampedOpacity * 0.50f).coerceIn(0.20f, 0.82f))
+          0.0f to Color.White.copy(alpha = (0.60f * opacityScale).coerceIn(0.06f, 0.92f)),
+          0.52f to Color.White.copy(alpha = (0.36f * opacityScale).coerceIn(0.03f, 0.84f)),
+          1.0f to Color.White.copy(alpha = (0.28f * opacityScale).coerceIn(0.025f, 0.80f))
         )
       )
     }

@@ -38,6 +38,7 @@ import com.example.recommendation.SmartPlaylist
 import com.example.recommendation.SmartPlaylistCategory
 import com.example.ui.glass.GlassSegmented
 import com.example.ui.glass.LocalAurixHazeState
+import com.example.ui.glass.LocalAurixLiquidGlass
 import com.example.ui.glass.SegOption
 import com.example.ui.glass.aurixGlassHazeStyle
 import dev.chrisbanes.haze.hazeChild
@@ -67,11 +68,16 @@ fun SmartPlaylistsSection(
   }
 
   val hazeState = LocalAurixHazeState.current
+  val liquidGlass = LocalAurixLiquidGlass.current
   val backdropBgColor = MaterialTheme.colorScheme.background
   val segBackdrop = if (hazeState != null) {
     Modifier.hazeChild(
       state = hazeState,
-      style = aurixGlassHazeStyle(darkTheme = darkTheme, backgroundColor = backdropBgColor)
+      style = aurixGlassHazeStyle(
+        darkTheme = darkTheme,
+        backgroundColor = backdropBgColor,
+        blurRadiusDp = liquidGlass.blurRadiusDp
+      )
     )
   } else {
     Modifier

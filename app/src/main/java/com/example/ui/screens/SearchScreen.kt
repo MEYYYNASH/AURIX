@@ -101,6 +101,7 @@ import androidx.compose.material.icons.rounded.Tune
 import com.example.ui.glass.AurixCrystalTone
 import com.example.ui.glass.GlassSegmented
 import com.example.ui.glass.LocalAurixHazeState
+import com.example.ui.glass.LocalAurixLiquidGlass
 import com.example.ui.glass.SegOption
 import com.example.ui.glass.aurixCrystalGlass
 import com.example.ui.glass.aurixCrystalGlassButton
@@ -489,9 +490,11 @@ fun SearchScreen(
 
       // Liquid Glass 2-Mode Switcher (Smart Search | Link & Batch)
       val hazeState = LocalAurixHazeState.current
+      val liquidGlass = LocalAurixLiquidGlass.current
       val glassHazeStyle = aurixGlassHazeStyle(
         darkTheme = darkTheme,
-        backgroundColor = MaterialTheme.colorScheme.background
+        backgroundColor = MaterialTheme.colorScheme.background,
+        blurRadiusDp = liquidGlass.blurRadiusDp
       )
       GlassSegmented(
         options = listOf(

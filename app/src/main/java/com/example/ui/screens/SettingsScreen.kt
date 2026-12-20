@@ -81,6 +81,7 @@ import com.example.ui.glass.AurixCrystalTone
 import com.example.ui.glass.GlassSegmented
 import com.example.ui.glass.LocalAurixCrystalShimmerPhase
 import com.example.ui.glass.LocalAurixHazeState
+import com.example.ui.glass.LocalAurixLiquidGlass
 import com.example.ui.glass.SegOption
 import com.example.ui.glass.aurixCrystalGlass
 import com.example.ui.glass.aurixCrystalGlassButton
@@ -663,7 +664,8 @@ fun SettingsScreen(
             )
             val glassHazeStyle = aurixGlassHazeStyle(
               darkTheme = darkTheme,
-              backgroundColor = MaterialTheme.colorScheme.background
+              backgroundColor = MaterialTheme.colorScheme.background,
+              blurRadiusDp = LocalAurixLiquidGlass.current.blurRadiusDp
             )
             GlassSegmented(
               options = themeOptions,
@@ -977,12 +979,12 @@ fun SettingsScreen(
       val previewBaseGlass = if (darkTheme) Color(0xFF0E0D18) else Color.White
       val previewHazeStyle = remember(previewBaseGlass, effectivePreviewBlur, clampedOpacity, darkTheme) {
         HazeStyle(
-          backgroundColor = previewBaseGlass.copy(alpha = 0.16f),
+          backgroundColor = previewBaseGlass.copy(alpha = (clampedOpacity * 0.35f).coerceIn(0.015f, 0.34f)),
           tint = HazeTint(
             if (darkTheme) {
-              previewBaseGlass.copy(alpha = (clampedOpacity * 0.62f).coerceIn(0.03f, 0.78f))
+              previewBaseGlass.copy(alpha = (clampedOpacity * 0.56f).coerceIn(0.02f, 0.76f))
             } else {
-              Color.White.copy(alpha = (0.16f + clampedOpacity * 0.80f).coerceIn(0.18f, 0.90f))
+              Color.White.copy(alpha = (clampedOpacity * 0.92f).coerceIn(0.04f, 0.86f))
             }
           ),
           blurRadius = effectivePreviewBlur.dp,
