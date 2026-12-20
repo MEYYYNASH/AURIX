@@ -130,6 +130,13 @@ class PlaybackService : MediaSessionService() {
         }
       }
       .build()
+      .apply {
+        trackSelectionParameters = trackSelectionParameters
+          .buildUpon()
+          .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, true)
+          .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+          .build()
+      }
   }
 
   /**

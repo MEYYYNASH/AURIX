@@ -1883,19 +1883,27 @@ private fun AurixMainShell(
             playerSkinId == AurixPlayerSkin.LIQUID_GLASS.id ||
             playerSkinId == AurixPlayerSkin.CASSETTE.id ||
             playerSkinId == AurixPlayerSkin.SWISS_EDITORIAL.id
-          val nowPlayingPosition = if (isStudioFourSkin) {
+          val isSelfClockedSkin = isStudioFourSkin ||
+            playerSkinId == AurixPlayerSkin.CINEMATIC_BLUE.id ||
+            playerSkinId == AurixPlayerSkin.THEATER_CINEMA.id ||
+            playerSkinId == AurixPlayerSkin.REELS_VERTICAL.id ||
+            playerSkinId == AurixPlayerSkin.EDITORIAL.id ||
+            playerSkinId == AurixPlayerSkin.RADIAL.id
+          val needsSpectrumBars = playerSkinId == AurixPlayerSkin.CLASSIC.id ||
+            playerSkinId == AurixPlayerSkin.CINEMATIC_BLUE.id
+          val nowPlayingPosition = if (isSelfClockedSkin) {
             0L
           } else {
             val pos by viewModel.currentPosition.collectAsStateWithLifecycle()
             pos
           }
-          val nowPlayingSpectrum = if (isStudioFourSkin) {
+          val nowPlayingSpectrum = if (!needsSpectrumBars) {
             FloatArray(0)
           } else {
             val spec by viewModel.spectrumBars.collectAsStateWithLifecycle()
             spec
           }
-          val nowPlayingBeatEnergy = if (isStudioFourSkin) {
+          val nowPlayingBeatEnergy = if (!needsSpectrumBars) {
             0f
           } else {
             remember(nowPlayingSpectrum, isPlaying, reducedMotion) {

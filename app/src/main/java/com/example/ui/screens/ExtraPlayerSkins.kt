@@ -50,6 +50,7 @@ import coil.request.ImageRequest
 import com.example.model.LyricsResult
 import com.example.model.Song
 import com.example.ui.theme.HeartRed
+import kotlinx.coroutines.delay
 import kotlin.math.min
 
 /**
@@ -445,7 +446,6 @@ fun EditorialMinimalPlayerStage(
   val mutedSlate = Color(0xFF9BA1AE)
   val hairline = Color.White.copy(alpha = 0.14f)
   val safeDuration = durationMs.coerceAtLeast(1L)
-  val progress = (currentPositionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
 
   Box(
     modifier = Modifier
@@ -489,11 +489,13 @@ fun EditorialMinimalPlayerStage(
 
       if (showLyrics) {
         Spacer(Modifier.height(16.dp))
-        GlowingSyncedLyricsPane(
+        EditorialLiveLyricsPane(
+          songId = song.id,
+          isPlaying = isPlaying,
+          initialPositionMs = currentPositionMs,
+          positionProvider = positionProvider,
           lyricsResult = lyricsResult,
-          currentPositionMs = currentPositionMs,
           lyricOffsetMs = lyricOffsetMs,
-          skin = AurixPlayerSkin.EDITORIAL,
           glowColor = c1,
           reducedMotion = reducedMotion,
           onLineClick = onLineClick,
@@ -509,7 +511,7 @@ fun EditorialMinimalPlayerStage(
       } else {
         Spacer(Modifier.weight(0.45f))
 
-        // Gallery Hairline-Framed Artwork or Synced MP4 Video Stage
+        // Gallery Hairline-Framed Artwork or Synced MP4 Video Stage (isolated from position recompositions)
         Box(
           modifier = Modifier
             .fillMaxWidth()
@@ -523,7 +525,6 @@ fun EditorialMinimalPlayerStage(
               videoUri = effectiveVideoUri,
               isTrackVideo = isTrackVideo,
               isPlaying = isPlaying,
-              currentPositionMs = currentPositionMs,
               positionProvider = positionProvider,
               playbackSpeed = playbackSpeed,
               cropToFill = cropToFill,
@@ -610,12 +611,12 @@ fun EditorialMinimalPlayerStage(
             ),
             color = mutedSlate
           )
-          Text(
-            text = "${formatExtraSkinTimeMs(currentPositionMs)} / ${formatExtraSkinTimeMs(durationMs)}",
-            style = MaterialTheme.typography.labelSmall.copy(
-              fontWeight = FontWeight.Medium,
-              letterSpacing = 0.8.sp
-            ),
+          EditorialLiveTimeText(
+            songId = song.id,
+            isPlaying = isPlaying,
+            initialPositionMs = currentPositionMs,
+            positionProvider = positionProvider,
+            durationMs = durationMs,
             color = mutedSlate
           )
         }
@@ -665,52 +666,16 @@ fun EditorialMinimalPlayerStage(
 
       Spacer(Modifier.height(18.dp))
 
-      // Hairline Custom Precision Scrubber (48dp touch zone, 3dp razor track)
-      Box(
-        modifier = Modifier
-          .fillMaxWidth()
-          .height(36.dp)
-          .pointerInput(safeDuration) {
-            detectTapGestures { offset ->
-              val frac = (offset.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
-              onSeek((frac * safeDuration).toLong())
-            }
-          }
-          .pointerInput(safeDuration) {
-            detectHorizontalDragGestures { change, _ ->
-              change.consume()
-              val frac = (change.position.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
-              onSeek((frac * safeDuration).toLong())
-            }
-          }
-          .testTag("np_editorial_scrubber"),
-        contentAlignment = Alignment.Center
-      ) {
-        Canvas(modifier = Modifier.fillMaxWidth().height(12.dp)) {
-          val trackY = size.height / 2f
-          val trackHeight = 2.5.dp.toPx()
-          drawRoundRect(
-            color = Color.White.copy(alpha = 0.16f),
-            topLeft = Offset(0f, trackY - trackHeight / 2f),
-            size = Size(size.width, trackHeight),
-            cornerRadius = CornerRadius(trackHeight, trackHeight)
-          )
-          val fillW = (size.width * progress).coerceIn(0f, size.width)
-          drawRoundRect(
-            color = crispWhite,
-            topLeft = Offset(0f, trackY - trackHeight / 2f),
-            size = Size(fillW, trackHeight),
-            cornerRadius = CornerRadius(trackHeight, trackHeight)
-          )
-          // Crisp rectangular editorial playhead tick
-          drawRoundRect(
-            color = crispWhite,
-            topLeft = Offset((fillW - 2.dp.toPx()).coerceIn(0f, size.width - 4.dp.toPx()), 0f),
-            size = Size(4.dp.toPx(), size.height),
-            cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
-          )
-        }
-      }
+      // Hairline Custom Precision Scrubber (leaf-isolated 36dp touch zone, 3dp razor track)
+      EditorialLiveHairlineScrubber(
+        songId = song.id,
+        isPlaying = isPlaying,
+        initialPositionMs = currentPositionMs,
+        positionProvider = positionProvider,
+        safeDurationMs = safeDuration,
+        crispWhite = crispWhite,
+        onSeek = onSeek
+      )
 
       Spacer(Modifier.height(14.dp))
 
@@ -885,6 +850,160 @@ private fun ExtraSkinBottomUtilityBar(
       Icon(Icons.Rounded.Info, contentDescription = null, tint = tintColor, modifier = Modifier.size(18.dp))
       Spacer(Modifier.width(6.dp))
       Text("Details", style = MaterialTheme.typography.labelMedium, color = tintColor)
+    }
+  }
+}
+
+@Composable
+private fun rememberEditorialLeafPositionMs(
+  songId: String,
+  isPlaying: Boolean,
+  initialPositionMs: Long,
+  positionProvider: () -> Long,
+  intervalMs: Long
+): Long {
+  val latestProvider by rememberUpdatedState(positionProvider)
+  var posMs by remember(songId) { mutableLongStateOf(initialPositionMs.coerceAtLeast(0L)) }
+  LaunchedEffect(songId, isPlaying) {
+    while (true) {
+      val current = latestProvider().coerceAtLeast(0L)
+      if (current != posMs) {
+        posMs = current
+      }
+      delay(if (isPlaying) intervalMs else 220L)
+    }
+  }
+  return posMs
+}
+
+@Composable
+private fun EditorialLiveLyricsPane(
+  songId: String,
+  isPlaying: Boolean,
+  initialPositionMs: Long,
+  positionProvider: () -> Long,
+  lyricsResult: LyricsResult?,
+  lyricOffsetMs: Long,
+  glowColor: Color,
+  reducedMotion: Boolean,
+  onLineClick: (Long) -> Unit,
+  onRetryLyrics: () -> Unit,
+  lyricsAnimationStyle: com.example.lyrics.LyricsAnimationStyle,
+  khmerTranslationState: com.example.viewmodel.LyricsKhmerTranslationState,
+  onToggleKhmerTranslation: () -> Unit,
+  onRetryKhmerTranslation: () -> Unit,
+  modifier: Modifier = Modifier
+) {
+  val livePosMs = rememberEditorialLeafPositionMs(
+    songId = songId,
+    isPlaying = isPlaying,
+    initialPositionMs = initialPositionMs,
+    positionProvider = positionProvider,
+    intervalMs = if (reducedMotion) 180L else 60L
+  )
+  GlowingSyncedLyricsPane(
+    lyricsResult = lyricsResult,
+    currentPositionMs = livePosMs,
+    lyricOffsetMs = lyricOffsetMs,
+    skin = AurixPlayerSkin.EDITORIAL,
+    glowColor = glowColor,
+    reducedMotion = reducedMotion,
+    onLineClick = onLineClick,
+    onRetryLyrics = onRetryLyrics,
+    lyricsAnimationStyle = lyricsAnimationStyle,
+    khmerTranslationState = khmerTranslationState,
+    onToggleKhmerTranslation = onToggleKhmerTranslation,
+    onRetryKhmerTranslation = onRetryKhmerTranslation,
+    modifier = modifier
+  )
+}
+
+@Composable
+private fun EditorialLiveTimeText(
+  songId: String,
+  isPlaying: Boolean,
+  initialPositionMs: Long,
+  positionProvider: () -> Long,
+  durationMs: Long,
+  color: Color
+) {
+  val livePosMs = rememberEditorialLeafPositionMs(
+    songId = songId,
+    isPlaying = isPlaying,
+    initialPositionMs = initialPositionMs,
+    positionProvider = positionProvider,
+    intervalMs = 250L
+  )
+  Text(
+    text = "${formatExtraSkinTimeMs(livePosMs)} / ${formatExtraSkinTimeMs(durationMs)}",
+    style = MaterialTheme.typography.labelSmall.copy(
+      fontWeight = FontWeight.Medium,
+      letterSpacing = 0.8.sp
+    ),
+    color = color
+  )
+}
+
+@Composable
+private fun EditorialLiveHairlineScrubber(
+  songId: String,
+  isPlaying: Boolean,
+  initialPositionMs: Long,
+  positionProvider: () -> Long,
+  safeDurationMs: Long,
+  crispWhite: Color,
+  onSeek: (Long) -> Unit
+) {
+  val livePosMs = rememberEditorialLeafPositionMs(
+    songId = songId,
+    isPlaying = isPlaying,
+    initialPositionMs = initialPositionMs,
+    positionProvider = positionProvider,
+    intervalMs = 60L
+  )
+  val progress = (livePosMs.toFloat() / safeDurationMs.toFloat()).coerceIn(0f, 1f)
+  Box(
+    modifier = Modifier
+      .fillMaxWidth()
+      .height(36.dp)
+      .pointerInput(safeDurationMs) {
+        detectTapGestures { offset ->
+          val frac = (offset.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+          onSeek((frac * safeDurationMs).toLong())
+        }
+      }
+      .pointerInput(safeDurationMs) {
+        detectHorizontalDragGestures { change, _ ->
+          change.consume()
+          val frac = (change.position.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+          onSeek((frac * safeDurationMs).toLong())
+        }
+      }
+      .testTag("np_editorial_scrubber"),
+    contentAlignment = Alignment.Center
+  ) {
+    Canvas(modifier = Modifier.fillMaxWidth().height(12.dp)) {
+      val trackY = size.height / 2f
+      val trackHeight = 2.5.dp.toPx()
+      drawRoundRect(
+        color = Color.White.copy(alpha = 0.16f),
+        topLeft = Offset(0f, trackY - trackHeight / 2f),
+        size = Size(size.width, trackHeight),
+        cornerRadius = CornerRadius(trackHeight, trackHeight)
+      )
+      val fillW = (size.width * progress).coerceIn(0f, size.width)
+      drawRoundRect(
+        color = crispWhite,
+        topLeft = Offset(0f, trackY - trackHeight / 2f),
+        size = Size(fillW, trackHeight),
+        cornerRadius = CornerRadius(trackHeight, trackHeight)
+      )
+      drawRoundRect(
+        color = crispWhite,
+        topLeft = Offset((fillW - 2.dp.toPx()).coerceIn(0f, size.width - 4.dp.toPx()), 0f),
+        size = Size(4.dp.toPx(), size.height),
+        cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+      )
     }
   }
 }

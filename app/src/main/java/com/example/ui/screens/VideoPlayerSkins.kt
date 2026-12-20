@@ -3,16 +3,19 @@ package com.example.ui.screens
 import android.content.Context
 import android.graphics.Matrix
 import android.net.Uri
+import android.os.SystemClock
 import android.view.TextureView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -23,7 +26,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -54,7 +56,6 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.VideoLibrary
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -74,42 +75,48 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
+import androidx.media3.datasource.cache.SimpleCache
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import coil.compose.AsyncImage
-import com.example.R
 import com.example.data.StreamHeaderRegistry
 import com.example.data.YoutubeExtractor
 import com.example.lyrics.LyricsAnimationStyle
@@ -120,6 +127,7 @@ import com.example.ui.image.rememberCrispArtworkRequest
 import com.example.ui.theme.HeartRed
 import com.example.ui.theme.KhmerLyricsFont
 import com.example.ui.theme.rememberKhmerLyricsText
+import java.io.File
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.roundToLong
@@ -147,10 +155,91 @@ fun resolveSongVideoUri(song: Song, customVideoUri: Uri?): Pair<Uri?, Boolean> {
   return null to false
 }
 
+@OptIn(UnstableApi::class)
+private object AurixVideoMediaCache {
+  @Volatile
+  private var cache: SimpleCache? = null
+
+  fun get(context: Context): SimpleCache {
+    return cache ?: synchronized(this) {
+      cache ?: run {
+        val appCtx = context.applicationContext
+        val dir = File(appCtx.cacheDir, "aurix_video_stream_cache").apply {
+          if (!exists()) mkdirs()
+        }
+        val evictor = LeastRecentlyUsedCacheEvictor(150L * 1024L * 1024L)
+        val dbProvider = StandaloneDatabaseProvider(appCtx)
+        SimpleCache(dir, evictor, dbProvider).also { cache = it }
+      }
+    }
+  }
+}
+
+private class AurixAspectTextureView(context: Context) : TextureView(context) {
+  var attachedPlayer: ExoPlayer? = null
+  private var lastVideoW = 0
+  private var lastVideoH = 0
+  private var lastViewW = 0
+  private var lastViewH = 0
+  private var lastCrop = false
+
+  fun applyTransformIfNeeded(videoW: Int, videoH: Int, cropToFill: Boolean) {
+    val viewW = width
+    val viewH = height
+    if (viewW <= 0 || viewH <= 0 || videoW <= 0 || videoH <= 0) return
+    if (
+      videoW == lastVideoW &&
+      videoH == lastVideoH &&
+      viewW == lastViewW &&
+      viewH == lastViewH &&
+      cropToFill == lastCrop
+    ) {
+      return
+    }
+    lastVideoW = videoW
+    lastVideoH = videoH
+    lastViewW = viewW
+    lastViewH = viewH
+    lastCrop = cropToFill
+
+    val videoAspect = videoW.toFloat() / videoH.toFloat()
+    val viewAspect = viewW.toFloat() / viewH.toFloat()
+    val scaleX: Float
+    val scaleY: Float
+
+    if (cropToFill) {
+      if (videoAspect > viewAspect) {
+        scaleX = videoAspect / viewAspect
+        scaleY = 1f
+      } else {
+        scaleX = 1f
+        scaleY = viewAspect / videoAspect
+      }
+    } else {
+      if (videoAspect > viewAspect) {
+        scaleX = 1f
+        scaleY = viewAspect / videoAspect
+      } else {
+        scaleX = videoAspect / viewAspect
+        scaleY = 1f
+      }
+    }
+
+    val matrix = Matrix().apply {
+      setScale(scaleX, scaleY, viewW * 0.5f, viewH * 0.5f)
+    }
+    setTransform(matrix)
+  }
+}
+
 /**
  * Muted ExoPlayer video surface strictly synchronized to PlaybackService's audio clock.
- * Handles both local downloaded `.mp4` files and remote TikTok MP4 CDN URLs with header resolution,
- * preserves video aspect ratio (Crop or Fit) via TextureView transform matrix, and obeys playbackSpeed.
+ * Features:
+ * - Shared 150 MB disk SimpleCache for remote TikTok/CDN MP4s (instant re-buffering & looping)
+ * - Fast-start LoadControl (<350ms playback start) with hardware decoder fallback
+ * - Disabled audio & subtitle tracks so PlaybackService keeps exclusive audio decoder resources
+ * - Two-stage AV sync (gentle +/-4..8% cadence nudge for small drift, cooldown-guarded seek for jumps)
+ * - Zero-thrash TextureView transform caching so parent recompositions never invalidate the GPU surface
  */
 @OptIn(UnstableApi::class)
 @Composable
@@ -158,7 +247,7 @@ fun AurixSyncedVideoPlayerSurface(
   videoUri: Uri,
   isTrackVideo: Boolean,
   isPlaying: Boolean,
-  currentPositionMs: Long,
+  currentPositionMs: Long = 0L,
   positionProvider: () -> Long,
   playbackSpeed: Float = 1f,
   cropToFill: Boolean = true,
@@ -166,17 +255,43 @@ fun AurixSyncedVideoPlayerSurface(
   onFirstFrameRendered: () -> Unit = {}
 ) {
   val context = LocalContext.current
+  val lifecycleOwner = LocalLifecycleOwner.current
+
+  val latestIsPlaying by rememberUpdatedState(isPlaying)
+  val latestBaseSpeed by rememberUpdatedState(playbackSpeed.coerceIn(0.5f, 2.0f))
+  val latestIsTrackVideo by rememberUpdatedState(isTrackVideo)
+  val latestPositionProvider by rememberUpdatedState(positionProvider)
+  val latestOnFirstFrame by rememberUpdatedState(onFirstFrameRendered)
+
+  var isLifecycleStarted by remember {
+    mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+  }
+  DisposableEffect(lifecycleOwner) {
+    val observer = LifecycleEventObserver { _, event ->
+      when (event) {
+        Lifecycle.Event.ON_START -> isLifecycleStarted = true
+        Lifecycle.Event.ON_STOP -> isLifecycleStarted = false
+        else -> Unit
+      }
+    }
+    isLifecycleStarted = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose {
+      lifecycleOwner.lifecycle.removeObserver(observer)
+    }
+  }
+
   var videoWidth by remember(videoUri) { mutableIntStateOf(0) }
   var videoHeight by remember(videoUri) { mutableIntStateOf(0) }
-  var textureRef by remember { mutableStateOf<TextureView?>(null) }
+  var firstFrameReady by remember(videoUri) { mutableStateOf(false) }
+  var textureRef by remember { mutableStateOf<AurixAspectTextureView?>(null) }
 
   val exoPlayer = remember(context, videoUri) {
     val httpFactory = DefaultHttpDataSource.Factory()
       .setAllowCrossProtocolRedirects(true)
-      .setConnectTimeoutMs(15_000)
-      .setReadTimeoutMs(25_000)
-    val upstreamFactory = DefaultDataSource.Factory(context, httpFactory)
-    val resolvingFactory = ResolvingDataSource.Factory(upstreamFactory) { dataSpec ->
+      .setConnectTimeoutMs(12_000)
+      .setReadTimeoutMs(20_000)
+    val resolvingHttpFactory = ResolvingDataSource.Factory(httpFactory) { dataSpec ->
       runCatching {
         val url = dataSpec.uri.toString()
         val ua = StreamHeaderRegistry.resolveUserAgent(url)
@@ -194,12 +309,38 @@ fun AurixSyncedVideoPlayerSurface(
         }
       }.getOrDefault(dataSpec)
     }
+    val cachedHttpFactory = CacheDataSource.Factory()
+      .setCache(AurixVideoMediaCache.get(context))
+      .setUpstreamDataSourceFactory(resolvingHttpFactory)
+      .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+    val dataSourceFactory = DefaultDataSource.Factory(context, cachedHttpFactory)
 
-    ExoPlayer.Builder(context)
-      .setMediaSourceFactory(DefaultMediaSourceFactory(resolvingFactory))
+    val renderersFactory = DefaultRenderersFactory(context)
+      .setEnableDecoderFallback(true)
+    val loadControl = DefaultLoadControl.Builder()
+      .setBufferDurationsMs(
+        /* minBufferMs = */ 12_000,
+        /* maxBufferMs = */ 45_000,
+        /* bufferForPlaybackMs = */ 350,
+        /* bufferForPlaybackAfterRebufferMs = */ 800
+      )
+      .setPrioritizeTimeOverSizeThresholds(true)
+      .build()
+
+    ExoPlayer.Builder(context, renderersFactory)
+      .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
+      .setLoadControl(loadControl)
       .build()
       .apply {
         volume = 0f
+        videoScalingMode = C.VIDEO_SCALING_MODE_SCALE_TO_FIT
+        videoChangeFrameRateStrategy = C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
+        trackSelectionParameters = trackSelectionParameters
+          .buildUpon()
+          .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
+          .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+          .build()
+        setSeekParameters(SeekParameters.CLOSEST_SYNC)
         setMediaItem(MediaItem.fromUri(videoUri))
         prepare()
       }
@@ -209,40 +350,95 @@ fun AurixSyncedVideoPlayerSurface(
     exoPlayer.repeatMode = if (isTrackVideo) Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ALL
   }
 
-  LaunchedEffect(exoPlayer, isPlaying) {
-    exoPlayer.playWhenReady = isPlaying
+  LaunchedEffect(exoPlayer, isPlaying, isLifecycleStarted) {
+    exoPlayer.playWhenReady = isPlaying && isLifecycleStarted
   }
 
   LaunchedEffect(exoPlayer, playbackSpeed) {
     exoPlayer.playbackParameters = PlaybackParameters(playbackSpeed.coerceIn(0.5f, 2.0f))
   }
 
-  // Sync to PlaybackService audio clock
-  LaunchedEffect(exoPlayer, videoUri, isTrackVideo, isPlaying) {
-    if (isTrackVideo) {
-      val initialTarget = positionProvider().coerceAtLeast(0L)
-      if (abs(exoPlayer.currentPosition - initialTarget) > 250L) {
-        exoPlayer.seekTo(initialTarget)
-      }
-    }
+  // Broadcast-grade two-stage audio-clock synchronization without MediaCodec seek stutter
+  LaunchedEffect(exoPlayer, videoUri) {
+    var lastHardSeekElapsedMs = 0L
+    var activeDriftRate = 1.0f
+    var didInitialSync = false
+    var prevTargetPos = -1L
+    var lastPausedSeekTarget = Long.MIN_VALUE
+
     while (true) {
-      if (isTrackVideo) {
-        val targetPos = positionProvider().coerceAtLeast(0L)
-        val drift = abs(exoPlayer.currentPosition - targetPos)
-        if (drift > 300L) {
-          exoPlayer.seekTo(targetPos)
+      val trackVideo = latestIsTrackVideo
+      val playing = latestIsPlaying && isLifecycleStarted
+      val baseSpeed = latestBaseSpeed
+      val ready = exoPlayer.playbackState == Player.STATE_READY && !exoPlayer.isLoading
+
+      if (trackVideo) {
+        val rawTarget = latestPositionProvider().coerceAtLeast(0L)
+        val videoDur = exoPlayer.duration
+        val clampedTarget = if (videoDur > 0L) rawTarget.coerceIn(0L, videoDur) else rawTarget
+        val userJumped = prevTargetPos >= 0L && abs(clampedTarget - prevTargetPos) > 1200L
+        prevTargetPos = clampedTarget
+
+        if (!didInitialSync && exoPlayer.playbackState != Player.STATE_IDLE) {
+          didInitialSync = true
+          if (abs(exoPlayer.currentPosition - clampedTarget) > 220L) {
+            exoPlayer.setSeekParameters(SeekParameters.CLOSEST_SYNC)
+            exoPlayer.seekTo(clampedTarget)
+            lastHardSeekElapsedMs = SystemClock.elapsedRealtime()
+          }
+        } else if (playing && ready) {
+          if (videoDur > 0L && rawTarget > videoDur + 350L) {
+            if (exoPlayer.playWhenReady) {
+              exoPlayer.playWhenReady = false
+            }
+          } else {
+            if (!exoPlayer.playWhenReady) {
+              exoPlayer.playWhenReady = true
+            }
+            val signedDrift = clampedTarget - exoPlayer.currentPosition
+            val absDrift = abs(signedDrift)
+            val nowMs = SystemClock.elapsedRealtime()
+
+            if (absDrift > 1350L && (userJumped || (nowMs - lastHardSeekElapsedMs) > 1600L)) {
+              exoPlayer.setSeekParameters(SeekParameters.CLOSEST_SYNC)
+              exoPlayer.seekTo(clampedTarget)
+              lastHardSeekElapsedMs = nowMs
+              activeDriftRate = 1.0f
+            } else if (signedDrift > 140L) {
+              // Video slightly behind audio -> gently speed up without flushing hardware decoder
+              activeDriftRate = if (signedDrift > 480L) 1.08f else 1.04f
+            } else if (signedDrift < -140L) {
+              // Video slightly ahead of audio -> gently slow down without flushing hardware decoder
+              activeDriftRate = if (signedDrift < -480L) 0.92f else 0.96f
+            } else if (absDrift <= 65L) {
+              activeDriftRate = 1.0f
+            }
+
+            val desiredRate = (baseSpeed * activeDriftRate).coerceIn(0.5f, 2.0f)
+            if (abs(exoPlayer.playbackParameters.speed - desiredRate) > 0.005f) {
+              exoPlayer.playbackParameters = PlaybackParameters(desiredRate)
+            }
+          }
+        } else if (!playing && ready) {
+          activeDriftRate = 1.0f
+          if (abs(exoPlayer.playbackParameters.speed - baseSpeed) > 0.005f) {
+            exoPlayer.playbackParameters = PlaybackParameters(baseSpeed)
+          }
+          if (abs(exoPlayer.currentPosition - clampedTarget) > 180L &&
+            abs(clampedTarget - lastPausedSeekTarget) > 80L
+          ) {
+            exoPlayer.setSeekParameters(SeekParameters.CLOSEST_SYNC)
+            exoPlayer.seekTo(clampedTarget)
+            lastPausedSeekTarget = clampedTarget
+          }
+        }
+      } else {
+        if (abs(exoPlayer.playbackParameters.speed - baseSpeed) > 0.005f) {
+          exoPlayer.playbackParameters = PlaybackParameters(baseSpeed)
         }
       }
-      delay(if (isPlaying) 240L else 500L)
-    }
-  }
 
-  // Immediate scrub preview while paused
-  LaunchedEffect(exoPlayer, currentPositionMs, isPlaying, isTrackVideo) {
-    if (isTrackVideo && !isPlaying) {
-      if (abs(exoPlayer.currentPosition - currentPositionMs) > 200L) {
-        exoPlayer.seekTo(currentPositionMs.coerceAtLeast(0L))
-      }
+      delay(if (playing) 320L else 110L)
     }
   }
 
@@ -251,85 +447,68 @@ fun AurixSyncedVideoPlayerSurface(
       override fun onVideoSizeChanged(videoSize: VideoSize) {
         videoWidth = videoSize.width
         videoHeight = videoSize.height
-        textureRef?.let { tv ->
-          applyVideoAspectTransform(tv, videoSize.width, videoSize.height, cropToFill)
-        }
+        textureRef?.applyTransformIfNeeded(videoSize.width, videoSize.height, cropToFill)
       }
 
       override fun onRenderedFirstFrame() {
-        onFirstFrameRendered()
+        firstFrameReady = true
+        latestOnFirstFrame()
       }
     }
     exoPlayer.addListener(listener)
     onDispose {
       exoPlayer.removeListener(listener)
+      textureRef?.let { tv ->
+        if (tv.attachedPlayer === exoPlayer) {
+          exoPlayer.clearVideoTextureView(tv)
+          tv.attachedPlayer = null
+        }
+      }
       exoPlayer.release()
     }
   }
 
   LaunchedEffect(textureRef, videoWidth, videoHeight, cropToFill) {
-    textureRef?.let { tv ->
-      applyVideoAspectTransform(tv, videoWidth, videoHeight, cropToFill)
-    }
+    textureRef?.applyTransformIfNeeded(videoWidth, videoHeight, cropToFill)
   }
+
+  val videoAlpha by animateFloatAsState(
+    targetValue = if (firstFrameReady) 1f else 0f,
+    animationSpec = if (firstFrameReady) tween(durationMillis = 180) else snap(),
+    label = "aurix_video_first_frame_alpha"
+  )
 
   AndroidView(
     factory = { ctx ->
-      TextureView(ctx).apply {
+      AurixAspectTextureView(ctx).apply {
         isOpaque = false
+        attachedPlayer = exoPlayer
         textureRef = this
         exoPlayer.setVideoTextureView(this)
         addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-          applyVideoAspectTransform(this, videoWidth, videoHeight, cropToFill)
+          applyTransformIfNeeded(videoWidth, videoHeight, cropToFill)
         }
       }
     },
     update = { tv ->
       textureRef = tv
-      exoPlayer.setVideoTextureView(tv)
-      applyVideoAspectTransform(tv, videoWidth, videoHeight, cropToFill)
+      if (tv.attachedPlayer !== exoPlayer) {
+        tv.attachedPlayer = exoPlayer
+        exoPlayer.setVideoTextureView(tv)
+      }
+      tv.applyTransformIfNeeded(videoWidth, videoHeight, cropToFill)
     },
-    modifier = modifier
+    onRelease = { tv ->
+      if (tv.attachedPlayer === exoPlayer) {
+        exoPlayer.clearVideoTextureView(tv)
+        tv.attachedPlayer = null
+      }
+      if (textureRef === tv) {
+        textureRef = null
+      }
+    },
+    modifier = modifier.graphicsLayer { alpha = videoAlpha }
   )
-}
-
-private fun applyVideoAspectTransform(
-  view: TextureView,
-  videoW: Int,
-  videoH: Int,
-  cropToFill: Boolean
-) {
-  val viewW = view.width.toFloat()
-  val viewH = view.height.toFloat()
-  if (viewW <= 0f || viewH <= 0f || videoW <= 0 || videoH <= 0) return
-
-  val videoAspect = videoW.toFloat() / videoH.toFloat()
-  val viewAspect = viewW / viewH
-  val scaleX: Float
-  val scaleY: Float
-
-  if (cropToFill) {
-    if (videoAspect > viewAspect) {
-      scaleX = videoAspect / viewAspect
-      scaleY = 1f
-    } else {
-      scaleX = 1f
-      scaleY = viewAspect / videoAspect
-    }
-  } else {
-    if (videoAspect > viewAspect) {
-      scaleX = 1f
-      scaleY = viewAspect / videoAspect
-    } else {
-      scaleX = videoAspect / viewAspect
-      scaleY = 1f
-    }
-  }
-
-  val matrix = Matrix().apply {
-    setScale(scaleX, scaleY, viewW * 0.5f, viewH * 0.5f)
-  }
-  view.setTransform(matrix)
 }
 
 /**
@@ -401,30 +580,8 @@ fun TheaterCinemaPlayerStage(
     resolveSongVideoUri(song, pickedVideoUri)
   }
 
-  var livePosMs by remember(song.id) { mutableLongStateOf(currentPositionMs) }
-  LaunchedEffect(song.id, currentPositionMs) { livePosMs = currentPositionMs }
-  LaunchedEffect(isPlaying, song.id, reducedMotion) {
-    if (!isPlaying || reducedMotion) return@LaunchedEffect
-    while (true) {
-      withFrameNanos { livePosMs = positionProvider().coerceAtLeast(0L) }
-    }
-  }
-
   val safeDuration = durationMs.coerceAtLeast(1L)
-  val progress = (livePosMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
   val cinemaBlue = Color(0xFF60A5FA)
-  val syncedLines = lyricsResult?.synced
-  val activeLyricIndex = remember(syncedLines, livePosMs, lyricOffsetMs) {
-    if (syncedLines.isNullOrEmpty()) -1
-    else {
-      val pos = (livePosMs + lyricOffsetMs).coerceAtLeast(0L)
-      var idx = -1
-      for (i in syncedLines.indices) {
-        if (syncedLines[i].timestampMs <= pos) idx = i else break
-      }
-      idx
-    }
-  }
 
   Box(
     modifier = Modifier
@@ -516,11 +673,13 @@ fun TheaterCinemaPlayerStage(
       }
 
       if (showLyrics) {
-        GlowingSyncedLyricsPane(
+        TheaterCinemaLiveLyricsPane(
+          songId = song.id,
+          isPlaying = isPlaying,
+          initialPositionMs = currentPositionMs,
+          positionProvider = positionProvider,
           lyricsResult = lyricsResult,
-          currentPositionMs = livePosMs,
           lyricOffsetMs = lyricOffsetMs,
-          skin = AurixPlayerSkin.THEATER_CINEMA,
           glowColor = cinemaBlue,
           reducedMotion = reducedMotion,
           onLineClick = onLineClick,
@@ -556,7 +715,6 @@ fun TheaterCinemaPlayerStage(
                 videoUri = effectiveVideoUri,
                 isTrackVideo = isTrackVideo,
                 isPlaying = isPlaying,
-                currentPositionMs = currentPositionMs,
                 positionProvider = positionProvider,
                 playbackSpeed = playbackSpeed,
                 cropToFill = cropToFill,
@@ -660,79 +818,19 @@ fun TheaterCinemaPlayerStage(
 
           Spacer(Modifier.height(16.dp))
 
-          // Subtitle-Style Live Lyric Strip beneath cinema screen
-          Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = Color.White.copy(alpha = 0.06f),
-            border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.14f)),
-            modifier = Modifier
-              .fillMaxWidth()
-              .clickable { onToggleLyrics(true) }
-          ) {
-            Column(
-              modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-              horizontalAlignment = Alignment.CenterHorizontally,
-              verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-              val activeLine = syncedLines?.getOrNull(activeLyricIndex)
-              val nextLine = syncedLines?.getOrNull(activeLyricIndex + 1)
-              val khmerLine = if (activeLyricIndex >= 0) {
-                khmerTranslationState.translationsByLineIndex[activeLyricIndex]
-              } else null
-              if (activeLine != null) {
-                Text(
-                  text = rememberKhmerLyricsText(
-                    text = activeLine.text,
-                    khmerLyricsFont = khmerLyricsFont,
-                    baseFontSize = 16.sp,
-                    isBold = true
-                  ),
-                  style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp
-                  ),
-                  color = Color.White,
-                  textAlign = TextAlign.Center,
-                  maxLines = 2,
-                  overflow = TextOverflow.Ellipsis
-                )
-                if (khmerTranslationState.enabled && !khmerLine.isNullOrBlank()) {
-                  Text(
-                    text = rememberKhmerLyricsText(
-                      text = khmerLine,
-                      khmerLyricsFont = khmerLyricsFont,
-                      baseFontSize = 13.sp,
-                      isBold = true
-                    ),
-                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = cinemaBlue,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                  )
-                } else if (nextLine != null) {
-                  Text(
-                    text = nextLine.text,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.48f),
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                  )
-                }
-              } else {
-                Text(
-                  text = lyricsResult?.plain?.lineSequence()?.firstOrNull { it.isNotBlank() }
-                    ?: "Tap to open synced lyrics",
-                  style = MaterialTheme.typography.bodyMedium,
-                  color = Color.White.copy(alpha = 0.62f),
-                  textAlign = TextAlign.Center,
-                  maxLines = 2,
-                  overflow = TextOverflow.Ellipsis
-                )
-              }
-            }
-          }
+          // Subtitle-Style Live Lyric Strip beneath cinema screen (leaf-isolated position ticker)
+          TheaterCinemaLiveSubtitleStrip(
+            songId = song.id,
+            isPlaying = isPlaying,
+            initialPositionMs = currentPositionMs,
+            positionProvider = positionProvider,
+            lyricsResult = lyricsResult,
+            lyricOffsetMs = lyricOffsetMs,
+            accentColor = cinemaBlue,
+            khmerLyricsFont = khmerLyricsFont,
+            khmerTranslationState = khmerTranslationState,
+            onOpenLyrics = { onToggleLyrics(true) }
+          )
         }
       }
 
@@ -767,33 +865,17 @@ fun TheaterCinemaPlayerStage(
         }
       }
 
-      // Timecode Scrubber
-      Column(modifier = Modifier.fillMaxWidth()) {
-        Slider(
-          value = progress,
-          onValueChange = { frac -> onSeek((frac * safeDuration).roundToLong()) },
-          colors = SliderDefaults.colors(
-            thumbColor = cinemaBlue,
-            activeTrackColor = cinemaBlue,
-            inactiveTrackColor = Color.White.copy(alpha = 0.18f)
-          )
-        )
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-          Text(
-            text = formatCinemaTimeMs(livePosMs),
-            style = MaterialTheme.typography.labelSmall,
-            color = Color.White.copy(alpha = 0.65f)
-          )
-          Text(
-            text = formatCinemaTimeMs(durationMs),
-            style = MaterialTheme.typography.labelSmall,
-            color = Color.White.copy(alpha = 0.65f)
-          )
-        }
-      }
+      // Timecode Scrubber (leaf-isolated so video stage never recomposes on progress ticks)
+      TheaterCinemaLiveScrubber(
+        songId = song.id,
+        isPlaying = isPlaying,
+        initialPositionMs = currentPositionMs,
+        positionProvider = positionProvider,
+        durationMs = durationMs,
+        safeDurationMs = safeDuration,
+        accentColor = cinemaBlue,
+        onSeek = onSeek
+      )
 
       // Transport Controls
       Row(
@@ -950,30 +1032,8 @@ fun ReelsVerticalPlayerStage(
     resolveSongVideoUri(song, pickedVideoUri)
   }
 
-  var livePosMs by remember(song.id) { mutableLongStateOf(currentPositionMs) }
-  LaunchedEffect(song.id, currentPositionMs) { livePosMs = currentPositionMs }
-  LaunchedEffect(isPlaying, song.id, reducedMotion) {
-    if (!isPlaying || reducedMotion) return@LaunchedEffect
-    while (true) {
-      withFrameNanos { livePosMs = positionProvider().coerceAtLeast(0L) }
-    }
-  }
-
   val safeDuration = durationMs.coerceAtLeast(1L)
-  val progress = (livePosMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
   val reelsRose = Color(0xFFFF4D6D)
-  val syncedLines = lyricsResult?.synced
-  val activeLyricIndex = remember(syncedLines, livePosMs, lyricOffsetMs) {
-    if (syncedLines.isNullOrEmpty()) -1
-    else {
-      val pos = (livePosMs + lyricOffsetMs).coerceAtLeast(0L)
-      var idx = -1
-      for (i in syncedLines.indices) {
-        if (syncedLines[i].timestampMs <= pos) idx = i else break
-      }
-      idx
-    }
-  }
 
   Box(
     modifier = Modifier
@@ -995,13 +1055,12 @@ fun ReelsVerticalPlayerStage(
       }
       .testTag("np_skin_reels_vertical_root")
   ) {
-    // Edge-to-edge full-screen video or artwork stage
+    // Edge-to-edge full-screen video or artwork stage (isolated from live position recompositions)
     if (effectiveVideoUri != null) {
       AurixSyncedVideoPlayerSurface(
         videoUri = effectiveVideoUri,
         isTrackVideo = isTrackVideo,
         isPlaying = isPlaying,
-        currentPositionMs = currentPositionMs,
         positionProvider = positionProvider,
         playbackSpeed = playbackSpeed,
         cropToFill = true,
@@ -1124,11 +1183,13 @@ fun ReelsVerticalPlayerStage(
       }
 
       if (showFullLyrics) {
-        GlowingSyncedLyricsPane(
+        ReelsLiveLyricsPane(
+          songId = song.id,
+          isPlaying = isPlaying,
+          initialPositionMs = currentPositionMs,
+          positionProvider = positionProvider,
           lyricsResult = lyricsResult,
-          currentPositionMs = livePosMs,
           lyricOffsetMs = lyricOffsetMs,
-          skin = AurixPlayerSkin.REELS_VERTICAL,
           glowColor = reelsRose,
           reducedMotion = reducedMotion,
           onLineClick = onLineClick,
@@ -1159,48 +1220,17 @@ fun ReelsVerticalPlayerStage(
               .padding(end = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
           ) {
-            val activeLine = syncedLines?.getOrNull(activeLyricIndex)
-            val khmerLine = if (activeLyricIndex >= 0) {
-              khmerTranslationState.translationsByLineIndex[activeLyricIndex]
-            } else null
-            if (activeLine != null) {
-              Surface(
-                onClick = { showFullLyrics = true },
-                shape = RoundedCornerShape(14.dp),
-                color = Color.Black.copy(alpha = 0.44f),
-                border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.18f))
-              ) {
-                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
-                  Text(
-                    text = rememberKhmerLyricsText(
-                      text = activeLine.text,
-                      khmerLyricsFont = khmerLyricsFont,
-                      baseFontSize = 14.sp,
-                      isBold = true
-                    ),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                    color = Color.White,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                  )
-                  if (khmerTranslationState.enabled && !khmerLine.isNullOrBlank()) {
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                      text = rememberKhmerLyricsText(
-                        text = khmerLine,
-                        khmerLyricsFont = khmerLyricsFont,
-                        baseFontSize = 12.sp,
-                        isBold = true
-                      ),
-                      style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                      color = Color(0xFFFFB3C1),
-                      maxLines = 2,
-                      overflow = TextOverflow.Ellipsis
-                    )
-                  }
-                }
-              }
-            }
+            ReelsLiveSubtitleCard(
+              songId = song.id,
+              isPlaying = isPlaying,
+              initialPositionMs = currentPositionMs,
+              positionProvider = positionProvider,
+              lyricsResult = lyricsResult,
+              lyricOffsetMs = lyricOffsetMs,
+              khmerLyricsFont = khmerLyricsFont,
+              khmerTranslationState = khmerTranslationState,
+              onOpenLyrics = { showFullLyrics = true }
+            )
 
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
               Text(
@@ -1265,30 +1295,31 @@ fun ReelsVerticalPlayerStage(
         }
       }
 
-      // Slim Reels Transport & Scrubber Capsule
+      // Slim Reels Transport & Scrubber Capsule (leaf-isolated position polling)
       Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(4.dp)
       ) {
-        Slider(
-          value = progress,
-          onValueChange = { frac -> onSeek((frac * safeDuration).roundToLong()) },
-          colors = SliderDefaults.colors(
-            thumbColor = reelsRose,
-            activeTrackColor = reelsRose,
-            inactiveTrackColor = Color.White.copy(alpha = 0.25f)
-          ),
-          modifier = Modifier.fillMaxWidth()
+        ReelsLiveSlider(
+          songId = song.id,
+          isPlaying = isPlaying,
+          initialPositionMs = currentPositionMs,
+          positionProvider = positionProvider,
+          safeDurationMs = safeDuration,
+          accentColor = reelsRose,
+          onSeek = onSeek
         )
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically
         ) {
-          Text(
-            text = "${formatCinemaTimeMs(livePosMs)} / ${formatCinemaTimeMs(durationMs)}",
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-            color = Color.White.copy(alpha = 0.78f)
+          ReelsLiveTimeLabel(
+            songId = song.id,
+            isPlaying = isPlaying,
+            initialPositionMs = currentPositionMs,
+            positionProvider = positionProvider,
+            durationMs = durationMs
           )
           Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -1375,6 +1406,422 @@ private fun ReelsSideActionButton(
       color = Color.White.copy(alpha = 0.90f)
     )
   }
+}
+
+@Composable
+private fun rememberLeafPlaybackPositionMs(
+  songId: String,
+  isPlaying: Boolean,
+  initialPositionMs: Long,
+  positionProvider: () -> Long,
+  intervalMs: Long = 100L
+): Long {
+  val latestProvider by rememberUpdatedState(positionProvider)
+  var posMs by remember(songId) { mutableLongStateOf(initialPositionMs.coerceAtLeast(0L)) }
+  LaunchedEffect(songId, isPlaying) {
+    while (true) {
+      val current = latestProvider().coerceAtLeast(0L)
+      if (current != posMs) {
+        posMs = current
+      }
+      delay(if (isPlaying) intervalMs else 220L)
+    }
+  }
+  return posMs
+}
+
+@Composable
+private fun TheaterCinemaLiveLyricsPane(
+  songId: String,
+  isPlaying: Boolean,
+  initialPositionMs: Long,
+  positionProvider: () -> Long,
+  lyricsResult: LyricsResult?,
+  lyricOffsetMs: Long,
+  glowColor: Color,
+  reducedMotion: Boolean,
+  onLineClick: (Long) -> Unit,
+  onRetryLyrics: () -> Unit,
+  lyricsAnimationStyle: LyricsAnimationStyle,
+  khmerTranslationState: com.example.viewmodel.LyricsKhmerTranslationState,
+  onToggleKhmerTranslation: () -> Unit,
+  onRetryKhmerTranslation: () -> Unit,
+  modifier: Modifier = Modifier
+) {
+  val livePosMs = rememberLeafPlaybackPositionMs(
+    songId = songId,
+    isPlaying = isPlaying,
+    initialPositionMs = initialPositionMs,
+    positionProvider = positionProvider,
+    intervalMs = if (reducedMotion) 180L else 60L
+  )
+  GlowingSyncedLyricsPane(
+    lyricsResult = lyricsResult,
+    currentPositionMs = livePosMs,
+    lyricOffsetMs = lyricOffsetMs,
+    skin = AurixPlayerSkin.THEATER_CINEMA,
+    glowColor = glowColor,
+    reducedMotion = reducedMotion,
+    onLineClick = onLineClick,
+    onRetryLyrics = onRetryLyrics,
+    lyricsAnimationStyle = lyricsAnimationStyle,
+    khmerTranslationState = khmerTranslationState,
+    onToggleKhmerTranslation = onToggleKhmerTranslation,
+    onRetryKhmerTranslation = onRetryKhmerTranslation,
+    modifier = modifier
+  )
+}
+
+@Composable
+private fun TheaterCinemaLiveSubtitleStrip(
+  songId: String,
+  isPlaying: Boolean,
+  initialPositionMs: Long,
+  positionProvider: () -> Long,
+  lyricsResult: LyricsResult?,
+  lyricOffsetMs: Long,
+  accentColor: Color,
+  khmerLyricsFont: KhmerLyricsFont,
+  khmerTranslationState: com.example.viewmodel.LyricsKhmerTranslationState,
+  onOpenLyrics: () -> Unit
+) {
+  val livePosMs = rememberLeafPlaybackPositionMs(
+    songId = songId,
+    isPlaying = isPlaying,
+    initialPositionMs = initialPositionMs,
+    positionProvider = positionProvider,
+    intervalMs = 110L
+  )
+  val syncedLines = lyricsResult?.synced
+  val activeLyricIndex = remember(syncedLines, livePosMs, lyricOffsetMs) {
+    if (syncedLines.isNullOrEmpty()) -1
+    else {
+      val pos = (livePosMs + lyricOffsetMs).coerceAtLeast(0L)
+      var idx = -1
+      for (i in syncedLines.indices) {
+        if (syncedLines[i].timestampMs <= pos) idx = i else break
+      }
+      idx
+    }
+  }
+  Surface(
+    shape = RoundedCornerShape(16.dp),
+    color = Color.White.copy(alpha = 0.06f),
+    border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.14f)),
+    modifier = Modifier
+      .fillMaxWidth()
+      .clickable { onOpenLyrics() }
+  ) {
+    Column(
+      modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+      val activeLine = syncedLines?.getOrNull(activeLyricIndex)
+      val nextLine = syncedLines?.getOrNull(activeLyricIndex + 1)
+      val khmerLine = if (activeLyricIndex >= 0) {
+        khmerTranslationState.translationsByLineIndex[activeLyricIndex]
+      } else null
+      if (activeLine != null) {
+        Text(
+          text = rememberKhmerLyricsText(
+            text = activeLine.text,
+            khmerLyricsFont = khmerLyricsFont,
+            baseFontSize = 16.sp,
+            isBold = true
+          ),
+          style = MaterialTheme.typography.titleMedium.copy(
+            fontWeight = FontWeight.Bold,
+            fontSize = 16.sp
+          ),
+          color = Color.White,
+          textAlign = TextAlign.Center,
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis
+        )
+        if (khmerTranslationState.enabled && !khmerLine.isNullOrBlank()) {
+          Text(
+            text = rememberKhmerLyricsText(
+              text = khmerLine,
+              khmerLyricsFont = khmerLyricsFont,
+              baseFontSize = 13.sp,
+              isBold = true
+            ),
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+            color = accentColor,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+          )
+        } else if (nextLine != null) {
+          Text(
+            text = nextLine.text,
+            style = MaterialTheme.typography.bodySmall,
+            color = Color.White.copy(alpha = 0.48f),
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+          )
+        }
+      } else {
+        Text(
+          text = lyricsResult?.plain?.lineSequence()?.firstOrNull { it.isNotBlank() }
+            ?: "Tap to open synced lyrics",
+          style = MaterialTheme.typography.bodyMedium,
+          color = Color.White.copy(alpha = 0.62f),
+          textAlign = TextAlign.Center,
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun TheaterCinemaLiveScrubber(
+  songId: String,
+  isPlaying: Boolean,
+  initialPositionMs: Long,
+  positionProvider: () -> Long,
+  durationMs: Long,
+  safeDurationMs: Long,
+  accentColor: Color,
+  onSeek: (Long) -> Unit
+) {
+  val livePosMs = rememberLeafPlaybackPositionMs(
+    songId = songId,
+    isPlaying = isPlaying,
+    initialPositionMs = initialPositionMs,
+    positionProvider = positionProvider,
+    intervalMs = 85L
+  )
+  var isDragging by remember { mutableStateOf(false) }
+  var dragFraction by remember { mutableFloatStateOf(0f) }
+  val progress = if (isDragging) {
+    dragFraction
+  } else {
+    (livePosMs.toFloat() / safeDurationMs.toFloat()).coerceIn(0f, 1f)
+  }
+  val displayMs = if (isDragging) (dragFraction * safeDurationMs).roundToLong() else livePosMs
+
+  Column(modifier = Modifier.fillMaxWidth()) {
+    Slider(
+      value = progress,
+      onValueChange = { frac ->
+        isDragging = true
+        dragFraction = frac.coerceIn(0f, 1f)
+      },
+      onValueChangeFinished = {
+        val target = (dragFraction * safeDurationMs).roundToLong()
+        isDragging = false
+        onSeek(target)
+      },
+      colors = SliderDefaults.colors(
+        thumbColor = accentColor,
+        activeTrackColor = accentColor,
+        inactiveTrackColor = Color.White.copy(alpha = 0.18f)
+      )
+    )
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+      Text(
+        text = formatCinemaTimeMs(displayMs),
+        style = MaterialTheme.typography.labelSmall,
+        color = Color.White.copy(alpha = 0.65f)
+      )
+      Text(
+        text = formatCinemaTimeMs(durationMs),
+        style = MaterialTheme.typography.labelSmall,
+        color = Color.White.copy(alpha = 0.65f)
+      )
+    }
+  }
+}
+
+@Composable
+private fun ReelsLiveLyricsPane(
+  songId: String,
+  isPlaying: Boolean,
+  initialPositionMs: Long,
+  positionProvider: () -> Long,
+  lyricsResult: LyricsResult?,
+  lyricOffsetMs: Long,
+  glowColor: Color,
+  reducedMotion: Boolean,
+  onLineClick: (Long) -> Unit,
+  onRetryLyrics: () -> Unit,
+  lyricsAnimationStyle: LyricsAnimationStyle,
+  khmerTranslationState: com.example.viewmodel.LyricsKhmerTranslationState,
+  onToggleKhmerTranslation: () -> Unit,
+  onRetryKhmerTranslation: () -> Unit,
+  modifier: Modifier = Modifier
+) {
+  val livePosMs = rememberLeafPlaybackPositionMs(
+    songId = songId,
+    isPlaying = isPlaying,
+    initialPositionMs = initialPositionMs,
+    positionProvider = positionProvider,
+    intervalMs = if (reducedMotion) 180L else 60L
+  )
+  GlowingSyncedLyricsPane(
+    lyricsResult = lyricsResult,
+    currentPositionMs = livePosMs,
+    lyricOffsetMs = lyricOffsetMs,
+    skin = AurixPlayerSkin.REELS_VERTICAL,
+    glowColor = glowColor,
+    reducedMotion = reducedMotion,
+    onLineClick = onLineClick,
+    onRetryLyrics = onRetryLyrics,
+    lyricsAnimationStyle = lyricsAnimationStyle,
+    khmerTranslationState = khmerTranslationState,
+    onToggleKhmerTranslation = onToggleKhmerTranslation,
+    onRetryKhmerTranslation = onRetryKhmerTranslation,
+    modifier = modifier
+  )
+}
+
+@Composable
+private fun ReelsLiveSubtitleCard(
+  songId: String,
+  isPlaying: Boolean,
+  initialPositionMs: Long,
+  positionProvider: () -> Long,
+  lyricsResult: LyricsResult?,
+  lyricOffsetMs: Long,
+  khmerLyricsFont: KhmerLyricsFont,
+  khmerTranslationState: com.example.viewmodel.LyricsKhmerTranslationState,
+  onOpenLyrics: () -> Unit
+) {
+  val livePosMs = rememberLeafPlaybackPositionMs(
+    songId = songId,
+    isPlaying = isPlaying,
+    initialPositionMs = initialPositionMs,
+    positionProvider = positionProvider,
+    intervalMs = 110L
+  )
+  val syncedLines = lyricsResult?.synced
+  val activeLyricIndex = remember(syncedLines, livePosMs, lyricOffsetMs) {
+    if (syncedLines.isNullOrEmpty()) -1
+    else {
+      val pos = (livePosMs + lyricOffsetMs).coerceAtLeast(0L)
+      var idx = -1
+      for (i in syncedLines.indices) {
+        if (syncedLines[i].timestampMs <= pos) idx = i else break
+      }
+      idx
+    }
+  }
+  val activeLine = syncedLines?.getOrNull(activeLyricIndex)
+  val khmerLine = if (activeLyricIndex >= 0) {
+    khmerTranslationState.translationsByLineIndex[activeLyricIndex]
+  } else null
+  if (activeLine != null) {
+    Surface(
+      onClick = onOpenLyrics,
+      shape = RoundedCornerShape(14.dp),
+      color = Color.Black.copy(alpha = 0.44f),
+      border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.18f))
+    ) {
+      Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
+        Text(
+          text = rememberKhmerLyricsText(
+            text = activeLine.text,
+            khmerLyricsFont = khmerLyricsFont,
+            baseFontSize = 14.sp,
+            isBold = true
+          ),
+          style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+          color = Color.White,
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis
+        )
+        if (khmerTranslationState.enabled && !khmerLine.isNullOrBlank()) {
+          Spacer(Modifier.height(2.dp))
+          Text(
+            text = rememberKhmerLyricsText(
+              text = khmerLine,
+              khmerLyricsFont = khmerLyricsFont,
+              baseFontSize = 12.sp,
+              isBold = true
+            ),
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = Color(0xFFFFB3C1),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun ReelsLiveSlider(
+  songId: String,
+  isPlaying: Boolean,
+  initialPositionMs: Long,
+  positionProvider: () -> Long,
+  safeDurationMs: Long,
+  accentColor: Color,
+  onSeek: (Long) -> Unit
+) {
+  val livePosMs = rememberLeafPlaybackPositionMs(
+    songId = songId,
+    isPlaying = isPlaying,
+    initialPositionMs = initialPositionMs,
+    positionProvider = positionProvider,
+    intervalMs = 85L
+  )
+  var isDragging by remember { mutableStateOf(false) }
+  var dragFraction by remember { mutableFloatStateOf(0f) }
+  val progress = if (isDragging) {
+    dragFraction
+  } else {
+    (livePosMs.toFloat() / safeDurationMs.toFloat()).coerceIn(0f, 1f)
+  }
+  Slider(
+    value = progress,
+    onValueChange = { frac ->
+      isDragging = true
+      dragFraction = frac.coerceIn(0f, 1f)
+    },
+    onValueChangeFinished = {
+      val target = (dragFraction * safeDurationMs).roundToLong()
+      isDragging = false
+      onSeek(target)
+    },
+    colors = SliderDefaults.colors(
+      thumbColor = accentColor,
+      activeTrackColor = accentColor,
+      inactiveTrackColor = Color.White.copy(alpha = 0.25f)
+    ),
+    modifier = Modifier.fillMaxWidth()
+  )
+}
+
+@Composable
+private fun ReelsLiveTimeLabel(
+  songId: String,
+  isPlaying: Boolean,
+  initialPositionMs: Long,
+  positionProvider: () -> Long,
+  durationMs: Long
+) {
+  val livePosMs = rememberLeafPlaybackPositionMs(
+    songId = songId,
+    isPlaying = isPlaying,
+    initialPositionMs = initialPositionMs,
+    positionProvider = positionProvider,
+    intervalMs = 250L
+  )
+  Text(
+    text = "${formatCinemaTimeMs(livePosMs)} / ${formatCinemaTimeMs(durationMs)}",
+    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+    color = Color.White.copy(alpha = 0.78f)
+  )
 }
 
 private fun formatCinemaTimeMs(ms: Long): String {

@@ -103,6 +103,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -571,30 +572,8 @@ fun CinematicBluePlayerStage(
     }
   }
 
-  // Smooth 60fps position loop for fluid scrolling ticks & word-by-word karaoke fill
-  var livePositionMs by remember(song.id) { mutableLongStateOf(currentPositionMs) }
-  LaunchedEffect(song.id, currentPositionMs) {
-    livePositionMs = currentPositionMs
-  }
-  LaunchedEffect(isPlaying, song.id, reducedMotion) {
-    if (!isPlaying || reducedMotion) return@LaunchedEffect
-    while (true) {
-      withFrameNanos {
-        livePositionMs = positionProvider().coerceAtLeast(0L)
-      }
-    }
-  }
-
   val safeDuration = durationMs.coerceAtLeast(1L)
-  val playbackFraction = (livePositionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
-  var isScrubbing by remember { mutableStateOf(false) }
-  var scrubFraction by remember { mutableFloatStateOf(playbackFraction) }
-  val displayedFraction = if (isScrubbing) scrubFraction else playbackFraction
-  val displayedPositionMs = if (isScrubbing) {
-    (scrubFraction * safeDuration).roundToLong()
-  } else {
-    livePositionMs
-  }
+  val scrubState = remember(song.id) { CinematicScrubState() }
 
   val hazeState = remember { HazeState() }
 
@@ -985,14 +964,15 @@ fun CinematicBluePlayerStage(
         )
       }
 
-      // 2. CURVED INNER PROGRESS ARC + ROTATED TIME + ORDERED BEAT-REACTIVE RADIAL TICK DIAL
-      CinematicCurvedDialLayer(
+      // 2. CURVED INNER PROGRESS ARC + ROTATED TIME + ORDERED BEAT-REACTIVE RADIAL TICK DIAL (leaf-isolated 60fps clock)
+      CinematicLiveCurvedDial(
+        songId = song.id,
+        initialPositionMs = currentPositionMs,
+        positionProvider = positionProvider,
+        scrubState = scrubState,
         arcGeo = arcGeo,
-        progress = displayedFraction,
-        displayedPositionMs = displayedPositionMs,
         durationMs = safeDuration,
         isPlaying = isPlaying,
-        isScrubbing = isScrubbing,
         reducedMotion = reducedMotion,
         beatEnergy = liveBeat,
         spectrumBars = spectrumBars,
@@ -1011,17 +991,7 @@ fun CinematicBluePlayerStage(
           haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
           onPrevious()
         },
-        onScrubStart = { frac ->
-          isScrubbing = true
-          scrubFraction = frac
-        },
-        onScrubMove = { frac ->
-          scrubFraction = frac
-        },
-        onScrubCommit = { frac ->
-          isScrubbing = false
-          onSeek((frac * safeDuration).roundToLong())
-        },
+        onSeek = onSeek,
         modifier = Modifier.fillMaxSize()
       )
     }
@@ -1073,10 +1043,15 @@ fun CinematicBluePlayerStage(
         .padding(start = 22.dp, end = 22.dp, bottom = 18.dp),
       verticalArrangement = Arrangement.Bottom
     ) {
-      // Full-width Karaoke Lyrics Block (uncompressed horizontal breathing room for EN + KH)
-      CinematicKaraokeLyricsBlock(
+      // Full-width Karaoke Lyrics Block (leaf-isolated position ticker so video stage never recomposes)
+      CinematicLiveKaraokeLyrics(
+        songId = song.id,
+        initialPositionMs = currentPositionMs,
+        positionProvider = positionProvider,
+        scrubState = scrubState,
+        safeDurationMs = safeDuration,
+        isPlaying = isPlaying,
         lyricsResult = lyricsResult,
-        positionMs = displayedPositionMs,
         lyricOffsetMs = lyricOffsetMs,
         currentFontSize = currentLyricSp,
         nextFontSize = nextLyricSp,
@@ -1366,7 +1341,6 @@ private fun CinematicBlueMediaStage(
         videoUri = videoUri,
         isTrackVideo = isTrackVideo,
         isPlaying = isPlaying,
-        currentPositionMs = currentPositionMs,
         positionProvider = positionProvider,
         playbackSpeed = playbackSpeed,
         cropToFill = true,
@@ -1453,6 +1427,154 @@ private fun CinematicBlueMediaStage(
       }
     }
   }
+}
+
+@Stable
+private class CinematicScrubState {
+  var isScrubbing by mutableStateOf(false)
+  var scrubFraction by mutableFloatStateOf(0f)
+}
+
+@Composable
+private fun rememberCinematicLeafPositionMs(
+  songId: String,
+  isPlaying: Boolean,
+  initialPositionMs: Long,
+  positionProvider: () -> Long,
+  reducedMotion: Boolean
+): Long {
+  val latestProvider by rememberUpdatedState(positionProvider)
+  var livePositionMs by remember(songId) { mutableLongStateOf(initialPositionMs.coerceAtLeast(0L)) }
+  LaunchedEffect(songId, isPlaying, reducedMotion) {
+    if (!isPlaying || reducedMotion) {
+      while (true) {
+        val current = latestProvider().coerceAtLeast(0L)
+        if (current != livePositionMs) {
+          livePositionMs = current
+        }
+        delay(200L)
+      }
+    } else {
+      while (true) {
+        withFrameNanos {
+          livePositionMs = latestProvider().coerceAtLeast(0L)
+        }
+      }
+    }
+  }
+  return livePositionMs
+}
+
+@Composable
+private fun CinematicLiveCurvedDial(
+  songId: String,
+  initialPositionMs: Long,
+  positionProvider: () -> Long,
+  scrubState: CinematicScrubState,
+  arcGeo: ArcCircleGeometry,
+  durationMs: Long,
+  isPlaying: Boolean,
+  reducedMotion: Boolean,
+  beatEnergy: Float,
+  spectrumBars: FloatArray,
+  bpm: Int,
+  glowColor: Color,
+  onCoverTap: () -> Unit,
+  onCoverSwipeNext: () -> Unit,
+  onCoverSwipePrevious: () -> Unit,
+  onSeek: (Long) -> Unit,
+  modifier: Modifier = Modifier
+) {
+  val livePositionMs = rememberCinematicLeafPositionMs(
+    songId = songId,
+    isPlaying = isPlaying,
+    initialPositionMs = initialPositionMs,
+    positionProvider = positionProvider,
+    reducedMotion = reducedMotion
+  )
+  val playbackFraction = (livePositionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+  val displayedFraction = if (scrubState.isScrubbing) scrubState.scrubFraction else playbackFraction
+  val displayedPositionMs = if (scrubState.isScrubbing) {
+    (scrubState.scrubFraction * durationMs).roundToLong()
+  } else {
+    livePositionMs
+  }
+  CinematicCurvedDialLayer(
+    arcGeo = arcGeo,
+    progress = displayedFraction,
+    displayedPositionMs = displayedPositionMs,
+    durationMs = durationMs,
+    isPlaying = isPlaying,
+    isScrubbing = scrubState.isScrubbing,
+    reducedMotion = reducedMotion,
+    beatEnergy = beatEnergy,
+    spectrumBars = spectrumBars,
+    bpm = bpm,
+    glowColor = glowColor,
+    onCoverTap = onCoverTap,
+    onCoverSwipeNext = onCoverSwipeNext,
+    onCoverSwipePrevious = onCoverSwipePrevious,
+    onScrubStart = { frac ->
+      scrubState.isScrubbing = true
+      scrubState.scrubFraction = frac
+    },
+    onScrubMove = { frac ->
+      scrubState.scrubFraction = frac
+    },
+    onScrubCommit = { frac ->
+      scrubState.isScrubbing = false
+      onSeek((frac * durationMs).roundToLong())
+    },
+    modifier = modifier
+  )
+}
+
+@Composable
+private fun CinematicLiveKaraokeLyrics(
+  songId: String,
+  initialPositionMs: Long,
+  positionProvider: () -> Long,
+  scrubState: CinematicScrubState,
+  safeDurationMs: Long,
+  isPlaying: Boolean,
+  lyricsResult: LyricsResult?,
+  lyricOffsetMs: Long,
+  currentFontSize: TextUnit,
+  nextFontSize: TextUnit,
+  glowColor: Color,
+  reducedMotion: Boolean,
+  khmerTranslationState: com.example.viewmodel.LyricsKhmerTranslationState,
+  khmerLyricsFont: KhmerLyricsFont,
+  onSeekToLine: (Long) -> Unit,
+  onRetryLyrics: () -> Unit,
+  modifier: Modifier = Modifier
+) {
+  val livePositionMs = rememberCinematicLeafPositionMs(
+    songId = songId,
+    isPlaying = isPlaying,
+    initialPositionMs = initialPositionMs,
+    positionProvider = positionProvider,
+    reducedMotion = reducedMotion
+  )
+  val displayedPositionMs = if (scrubState.isScrubbing) {
+    (scrubState.scrubFraction * safeDurationMs).roundToLong()
+  } else {
+    livePositionMs
+  }
+  CinematicKaraokeLyricsBlock(
+    lyricsResult = lyricsResult,
+    positionMs = displayedPositionMs,
+    lyricOffsetMs = lyricOffsetMs,
+    currentFontSize = currentFontSize,
+    nextFontSize = nextFontSize,
+    glowColor = glowColor,
+    reducedMotion = reducedMotion,
+    khmerTranslationState = khmerTranslationState,
+    khmerLyricsFont = khmerLyricsFont,
+    onSeekToLine = onSeekToLine,
+    onRetryLyrics = onRetryLyrics,
+    modifier = modifier
+  )
 }
 
 @Composable

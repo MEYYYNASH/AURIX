@@ -287,13 +287,20 @@ fun RadialArcLyricsPlayerStage(
   // Live 60fps clock for smooth scrubber, sound bars & lyric shimmer
   var livePositionMs by remember(song.id) { mutableLongStateOf(currentPositionMs) }
   LaunchedEffect(song.id, currentPositionMs) {
-    livePositionMs = currentPositionMs
+    if (currentPositionMs > 0L) livePositionMs = currentPositionMs
   }
   LaunchedEffect(isPlaying, song.id, reducedMotion) {
-    if (!isPlaying || reducedMotion) return@LaunchedEffect
-    while (true) {
-      withFrameNanos {
-        livePositionMs = positionProvider().coerceAtLeast(0L)
+    if (!isPlaying || reducedMotion) {
+      while (true) {
+        val pos = positionProvider().coerceAtLeast(0L)
+        if (pos != livePositionMs) livePositionMs = pos
+        delay(220L)
+      }
+    } else {
+      while (true) {
+        withFrameNanos {
+          livePositionMs = positionProvider().coerceAtLeast(0L)
+        }
       }
     }
   }
