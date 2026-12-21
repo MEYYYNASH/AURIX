@@ -3,6 +3,7 @@ package com.example
 import com.example.data.DeezerAlbum
 import com.example.data.DeezerTrack
 import com.example.data.OfficialArtworkCandidate
+import com.example.data.OfficialCoverQuality
 import com.example.data.OfficialLocalCoverMatcher
 import com.example.model.APP_ICON_ARTWORK
 import com.example.model.Song
@@ -144,5 +145,77 @@ class OfficialLocalCoverMatcherTest {
     )
 
     assertNull(picked)
+  }
+
+  @Test
+  fun `upgradeItunesArtworkUrl supports 600px HD 1200px and Ultra 3000px with fallback chain`() {
+    val raw = "http://is1-ssl.mzstatic.com/image/thumb/Music126/v4/ab/cd/100x100bb.jpg"
+    assertEquals(
+      "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/ab/cd/1200x1200bb.jpg",
+      OfficialLocalCoverMatcher.upgradeItunesArtworkUrl(raw, OfficialCoverQuality.HD_1200)
+    )
+    assertEquals(
+      "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/ab/cd/3000x3000bb.jpg",
+      OfficialLocalCoverMatcher.upgradeItunesArtworkUrl(raw, OfficialCoverQuality.ULTRA_3000)
+    )
+
+    val candidate = OfficialArtworkCandidate(
+      title = "Blinding Lights",
+      artist = "The Weeknd",
+      album = "After Hours",
+      artworkUrl = "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/ab/cd/3000x3000bb.jpg",
+      durationSeconds = 200L,
+      provider = "iTunes",
+      rawArtworkUrl = raw
+    )
+    val fallbacks = OfficialLocalCoverMatcher.resolveCandidateArtworkUrls(candidate, OfficialCoverQuality.ULTRA_3000)
+    assertEquals(4, fallbacks.size)
+    assertTrue(fallbacks[0].contains("3000x3000bb"))
+    assertTrue(fallbacks[1].contains("1400x1400bb"))
+    assertTrue(fallbacks[2].contains("1200x1200bb"))
+    assertTrue(fallbacks[3].contains("600x600bb"))
+  }
+
+  @Test
+  fun `rankCandidates returns multiple official cover options even for songs with existing covers`() {
+    val songWithExistingCover = Song(
+      id = "local_has_cover",
+      title = "Starboy",
+      artist = "The Weeknd",
+      artworkUrl = "file:///data/user/0/com.aurix.music/files/covers/old_lowres.jpg",
+      durationSeconds = 230L,
+      streamUrl = "content://audio/99",
+      source = "Local"
+    )
+    val itunesAlbum = OfficialArtworkCandidate(
+      title = "Starboy",
+      artist = "The Weeknd",
+      album = "Starboy",
+      artworkUrl = "https://is1-ssl.mzstatic.com/image/thumb/Music/3000x3000bb.jpg",
+      durationSeconds = 230L,
+      provider = "iTunes",
+      resolutionPx = 3000
+    )
+    val deezerAlbum = OfficialArtworkCandidate(
+      title = "Starboy",
+      artist = "The Weeknd",
+      album = "Starboy (Deluxe)",
+      artworkUrl = "https://cdn-images.dzcdn.net/images/cover/abc/1000x1000-000000-80-0-0.jpg",
+      durationSeconds = 230L,
+      provider = "Deezer",
+      resolutionPx = 1000
+    )
+
+    val ranked = OfficialLocalCoverMatcher.rankCandidates(
+      originalSong = songWithExistingCover,
+      verifiedTitle = "Starboy",
+      verifiedArtist = "The Weeknd",
+      candidates = listOf(deezerAlbum, itunesAlbum),
+      relaxedManualMode = true
+    )
+
+    assertEquals(2, ranked.size)
+    assertEquals("iTunes", ranked[0].candidate.provider)
+    assertEquals("Deezer", ranked[1].candidate.provider)
   }
 }

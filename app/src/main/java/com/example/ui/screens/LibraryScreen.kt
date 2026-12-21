@@ -254,6 +254,7 @@ fun LibraryScreen(
   isFindingLocalCovers: Boolean = false,
   localCoverSearchProgress: Pair<Int, Int>? = null,
   onFindMissingLocalCovers: () -> Unit = {},
+  onOpenOfficialCoverFinder: ((preSelectedIds: Set<String>) -> Unit)? = null,
   onPlaySongWithQueue: ((Song, List<Song>) -> Unit)? = null,
   onPlayNextBatch: (List<Song>) -> Unit = {},
   onFavoriteBatch: (List<Song>) -> Unit = {},
@@ -2369,7 +2370,14 @@ fun LibraryScreen(
     },
     onOpenSpotifyOrLinkImporter = { onOpenSpotifyOrLinkImporter?.invoke() },
     onOpenLibraryCleaner = { showLibraryCleanerSheet = true },
-    onFindMissingLocalCovers = onFindMissingLocalCovers,
+    onFindMissingLocalCovers = {
+      val openStudio = onOpenOfficialCoverFinder
+      if (openStudio != null) {
+        openStudio(selectedSongIds)
+      } else {
+        onFindMissingLocalCovers()
+      }
+    },
     onOpenInsights = onOpenInsights
   )
   } // End root Box
@@ -3698,14 +3706,16 @@ private fun LibraryToolsCrystalGlassPopover(
             },
             modifier = Modifier.testTag("library_cleaner_button")
           )
+        }
 
+        if (selectedTab in 0..2) {
           LibraryGlassMenuDivider(darkTheme = darkTheme)
           LibraryGlassToolMenuRow(
             icon = Icons.Rounded.AutoAwesome,
             label = stringResource(id = R.string.library_find_covers_action),
             countBadge = coverlessLocalCount.takeIf { it > 0 },
             isLoading = isFindingLocalCovers,
-            enabled = !isFindingLocalCovers,
+            enabled = true,
             tileColor = primaryAccent,
             darkTheme = darkTheme,
             reducedMotion = reducedMotion,

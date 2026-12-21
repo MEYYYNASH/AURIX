@@ -501,6 +501,9 @@ private fun AurixMainShell(
   var showShareLyricsFromStudio by remember { mutableStateOf(false) }
   var pcDesktopModeOverride by remember { mutableStateOf<Boolean?>(null) }
   var editingTrackInfoSong by remember { mutableStateOf<com.example.model.Song?>(null) }
+  var showOfficialCoverFinderSheet by remember { mutableStateOf(false) }
+  var officialCoverFinderSingleSong by remember { mutableStateOf<com.example.model.Song?>(null) }
+  var officialCoverFinderPreselectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
   val performanceMode by viewModel.performanceMode.collectAsStateWithLifecycle()
   val abLoopState by viewModel.abLoopState.collectAsStateWithLifecycle()
   val monthlyRecap by viewModel.monthlyRecap.collectAsStateWithLifecycle()
@@ -1474,6 +1477,11 @@ private fun AurixMainShell(
               isFindingLocalCovers = isFindingLocalCovers,
               localCoverSearchProgress = localCoverSearchProgress,
               onFindMissingLocalCovers = { viewModel.findMissingLocalSongCovers() },
+              onOpenOfficialCoverFinder = { preSelected ->
+                officialCoverFinderSingleSong = null
+                officialCoverFinderPreselectedIds = preSelected
+                showOfficialCoverFinderSheet = true
+              },
               onPlaySongWithQueue = { picked, customQueue ->
                 viewModel.playSong(picked, customQueue.ifEmpty { listOf(picked) })
               },
@@ -2385,7 +2393,59 @@ private fun AurixMainShell(
           onFindOfficialCover = { editedTitle, editedArtist ->
             viewModel.findOfficialCoverForTrackPreview(editedTitle, editedArtist, editTarget)
           },
+          onBrowseOfficialCovers = { editedTitle, editedArtist ->
+            officialCoverFinderSingleSong = editTarget.copy(
+              title = editedTitle.trim().ifBlank { editTarget.title },
+              artist = editedArtist.trim().ifBlank { editTarget.artist }
+            )
+            officialCoverFinderPreselectedIds = emptySet()
+            editingTrackInfoSong = null
+            showOfficialCoverFinderSheet = true
+          },
           onDismiss = { editingTrackInfoSong = null }
+        )
+      }
+
+      if (showOfficialCoverFinderSheet) {
+        val finderSongs = remember(localSongs, favorites, recentlyPlayed) {
+          (localSongs + favorites + recentlyPlayed).distinctBy { it.id }
+        }
+        OfficialCoverFinderSheet(
+          songs = finderSongs,
+          initialSingleSong = officialCoverFinderSingleSong,
+          initialSelectedIds = officialCoverFinderPreselectedIds,
+          isBatchFinding = isFindingLocalCovers,
+          batchProgress = localCoverSearchProgress,
+          onBatchFindCovers = { targetSongs, includeExisting, quality ->
+            viewModel.findLocalSongCovers(
+              songs = targetSongs,
+              includeSongsWithExistingCovers = includeExisting,
+              quality = quality,
+              allowCatalogFallback = true,
+              notifyWhenNoneFound = true
+            )
+          },
+          onSearchCandidates = { target, customTitle, customArtist, quality ->
+            viewModel.searchOfficialCoverCandidatesForSong(
+              song = target,
+              customTitle = customTitle,
+              customArtist = customArtist,
+              quality = quality
+            )
+          },
+          onApplyCandidate = { target, candidate, quality, lyrics ->
+            viewModel.applySelectedOfficialCoverCandidate(
+              song = target,
+              candidate = candidate,
+              quality = quality,
+              verifiedLyrics = lyrics
+            )
+          },
+          onDismiss = {
+            showOfficialCoverFinderSheet = false
+            officialCoverFinderSingleSong = null
+            officialCoverFinderPreselectedIds = emptySet()
+          }
         )
       }
 

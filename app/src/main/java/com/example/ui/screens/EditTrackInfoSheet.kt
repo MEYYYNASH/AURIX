@@ -57,6 +57,7 @@ fun EditTrackInfoSheet(
   onSave: (TrackMetadataOverride) -> Unit,
   onReset: () -> Unit,
   onFindOfficialCover: (suspend (title: String, artist: String) -> OfficialCoverLookupOutcome)? = null,
+  onBrowseOfficialCovers: ((title: String, artist: String) -> Unit)? = null,
   onDismiss: () -> Unit
 ) {
   val context = LocalContext.current
@@ -359,6 +360,23 @@ fun EditTrackInfoSheet(
                 )
               }
             }
+          }
+        }
+
+        if (onBrowseOfficialCovers != null) {
+          OutlinedButton(
+            onClick = { onBrowseOfficialCovers(title, artist) },
+            enabled = !isFindingOfficialCover && !isImportingCover,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier
+              .fillMaxWidth()
+              .defaultMinSize(minHeight = 48.dp)
+              .testTag("edit_track_browse_official_covers_button")
+          ) {
+            Text(
+              text = stringResource(id = R.string.cover_finder_browse_hd_button),
+              style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+            )
           }
         }
 

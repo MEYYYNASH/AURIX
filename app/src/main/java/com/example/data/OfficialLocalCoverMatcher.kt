@@ -13,13 +13,32 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.abs
 
+enum class OfficialCoverQuality(
+  val id: String,
+  val sizePx: Int,
+  val itunesToken: String,
+  val labelShort: String
+) {
+  STANDARD_600(id = "600", sizePx = 600, itunesToken = "600x600bb", labelShort = "600px"),
+  HD_1200(id = "1200", sizePx = 1200, itunesToken = "1200x1200bb", labelShort = "HD 1200px"),
+  ULTRA_3000(id = "3000", sizePx = 3000, itunesToken = "3000x3000bb", labelShort = "Ultra 3000px");
+
+  companion object {
+    fun fromId(id: String?): OfficialCoverQuality {
+      return entries.firstOrNull { it.id == id } ?: HD_1200
+    }
+  }
+}
+
 data class OfficialArtworkCandidate(
   val title: String,
   val artist: String,
   val album: String,
   val artworkUrl: String,
   val durationSeconds: Long,
-  val provider: String
+  val provider: String,
+  val rawArtworkUrl: String = artworkUrl,
+  val resolutionPx: Int = if (provider.equals("Deezer", ignoreCase = true)) 1000 else 600
 )
 
 data class ScoredOfficialArtworkCandidate(
@@ -28,6 +47,14 @@ data class ScoredOfficialArtworkCandidate(
   val artistSimilarity: Double,
   val durationScore: Double,
   val totalScore: Double
+)
+
+data class OfficialCoverSearchResult(
+  val candidates: List<ScoredOfficialArtworkCandidate>,
+  val verifiedLyrics: LyricsResult?,
+  val queryUsed: String,
+  val resolvedTitle: String,
+  val resolvedArtist: String
 )
 
 sealed interface OfficialCoverLookupOutcome {
@@ -47,14 +74,15 @@ sealed interface OfficialCoverLookupOutcome {
 }
 
 /**
- * Finds and downloads official cover art for imported local songs that lack embedded artwork:
+ * Finds, previews, and downloads official high-resolution cover art from iTunes & Deezer:
  * 1. Cleans noisy filenames / tags (including "Artist - Title" filenames).
- * 2. Verifies the song against official/local lyrics via [LyricsMatcher] to confirm the true
- *    official title and artist (preventing random artwork mismatches).
- * 3. Queries iTunes & Deezer official catalogs using the lyrics-verified title & artist,
- *    scores candidates by title/artist/duration closeness, and filters out unofficial covers.
- * 4. Downloads the verified official high-resolution cover to internal app storage
- *    (`context.filesDir/covers`) with zero broad storage permissions required.
+ * 2. Optionally verifies track title/artist/lyrics via [LyricsMatcher] (and supports catalog fallback
+ *    for instrumentals, Khmer/indie releases, or manual user searches).
+ * 3. Queries iTunes & Deezer official catalogs in parallel, supports multiple resolution tiers
+ *    (600px, HD 1200px, Ultra 3000px with graceful CDN fallback), and returns ranked candidates
+ *    so users can browse/pick covers or batch-apply even when a song already has cover art.
+ * 4. Downloads the chosen official cover into internal app storage (`context.filesDir/covers`)
+ *    with zero broad storage permissions required.
  */
 object OfficialLocalCoverMatcher {
   private val FILENAME_NOISE_REGEX = Regex(
@@ -65,6 +93,8 @@ object OfficialLocalCoverMatcher {
     """\b(?:karaoke|instrumental\s+version|ringtone|lullaby|originally\s+performed\s+by|made\s+famous\s+by|tribute\s+to|cover\s+version|8d\s+audio|music\s+box\s+version|piano\s+cover)\b""",
     RegexOption.IGNORE_CASE
   )
+  private val ITUNES_SIZE_TOKEN_REGEX = Regex("""/\d+x\d+(?:bb)?(?=[./?]|$)""")
+  private val DEEZER_SIZE_TOKEN_REGEX = Regex("""/\d+x\d+-""")
   private val MULTI_SPACE_REGEX = Regex("""\s+""")
 
   fun needsOfficialArtwork(artworkUrl: String?): Boolean {
@@ -72,7 +102,10 @@ object OfficialLocalCoverMatcher {
     return trimmed.isBlank() || trimmed == APP_ICON_ARTWORK
   }
 
-  fun upgradeItunesArtworkUrl(rawUrl: String?): String {
+  fun upgradeItunesArtworkUrl(
+    rawUrl: String?,
+    quality: OfficialCoverQuality = OfficialCoverQuality.STANDARD_600
+  ): String {
     val trimmed = rawUrl?.trim().orEmpty()
     if (trimmed.isBlank()) return ""
     val httpsUrl = if (trimmed.startsWith("http://")) {
@@ -80,19 +113,109 @@ object OfficialLocalCoverMatcher {
     } else {
       trimmed
     }
+    if (ITUNES_SIZE_TOKEN_REGEX.containsMatchIn(httpsUrl)) {
+      return ITUNES_SIZE_TOKEN_REGEX.replace(httpsUrl, "/${quality.itunesToken}")
+    }
+    val tokenNoBb = "${quality.sizePx}x${quality.sizePx}"
     return httpsUrl
-      .replace("100x100bb", "600x600bb")
-      .replace("60x60bb", "600x600bb")
-      .replace("100x100", "600x600")
+      .replace("100x100bb", quality.itunesToken)
+      .replace("60x60bb", quality.itunesToken)
+      .replace("600x600bb", quality.itunesToken)
+      .replace("1200x1200bb", quality.itunesToken)
+      .replace("3000x3000bb", quality.itunesToken)
+      .replace("100x100", tokenNoBb)
   }
 
-  fun extractDeezerArtworkUrl(track: DeezerTrack): String {
-    val raw = track.album?.coverXl?.takeIf { it.isNotBlank() }
-      ?: track.album?.coverBig?.takeIf { it.isNotBlank() }
-      ?: track.album?.coverMedium?.takeIf { it.isNotBlank() }
-      ?: ""
+  fun resolveItunesFallbackUrls(
+    rawOrUpgradedUrl: String?,
+    preferredQuality: OfficialCoverQuality
+  ): List<String> {
+    val trimmed = rawOrUpgradedUrl?.trim().orEmpty()
+    if (trimmed.isBlank()) return emptyList()
+    val tiers = when (preferredQuality) {
+      OfficialCoverQuality.ULTRA_3000 -> listOf("3000x3000bb", "1400x1400bb", "1200x1200bb", "600x600bb")
+      OfficialCoverQuality.HD_1200 -> listOf("1200x1200bb", "1000x1000bb", "600x600bb")
+      OfficialCoverQuality.STANDARD_600 -> listOf("600x600bb")
+    }
+    val httpsUrl = if (trimmed.startsWith("http://")) {
+      "https://${trimmed.removePrefix("http://")}"
+    } else {
+      trimmed
+    }
+    return tiers.map { token ->
+      if (ITUNES_SIZE_TOKEN_REGEX.containsMatchIn(httpsUrl)) {
+        ITUNES_SIZE_TOKEN_REGEX.replace(httpsUrl, "/$token")
+      } else {
+        httpsUrl
+          .replace("100x100bb", token)
+          .replace("60x60bb", token)
+          .replace("600x600bb", token)
+          .replace("1200x1200bb", token)
+          .replace("1400x1400bb", token)
+          .replace("3000x3000bb", token)
+      }
+    }.distinct()
+  }
+
+  fun extractDeezerArtworkUrl(
+    track: DeezerTrack,
+    quality: OfficialCoverQuality = OfficialCoverQuality.HD_1200
+  ): String {
+    val raw = when (quality) {
+      OfficialCoverQuality.STANDARD_600 ->
+        track.album?.coverBig?.takeIf { it.isNotBlank() }
+          ?: track.album?.coverXl?.takeIf { it.isNotBlank() }
+          ?: track.album?.coverMedium?.takeIf { it.isNotBlank() }
+      OfficialCoverQuality.HD_1200,
+      OfficialCoverQuality.ULTRA_3000 ->
+        track.album?.coverXl?.takeIf { it.isNotBlank() }
+          ?: track.album?.coverBig?.takeIf { it.isNotBlank() }
+          ?: track.album?.coverMedium?.takeIf { it.isNotBlank() }
+    }.orEmpty()
     if (raw.isBlank()) return ""
-    return if (raw.startsWith("http://")) "https://${raw.removePrefix("http://")}" else raw
+    val httpsUrl = if (raw.startsWith("http://")) "https://${raw.removePrefix("http://")}" else raw
+    return if (quality != OfficialCoverQuality.STANDARD_600 && DEEZER_SIZE_TOKEN_REGEX.containsMatchIn(httpsUrl)) {
+      DEEZER_SIZE_TOKEN_REGEX.replace(httpsUrl, "/1000x1000-")
+    } else {
+      httpsUrl
+    }
+  }
+
+  fun resolveCandidateArtworkUrls(
+    candidate: OfficialArtworkCandidate,
+    quality: OfficialCoverQuality
+  ): List<String> {
+    val sourceUrl = candidate.rawArtworkUrl.ifBlank { candidate.artworkUrl }
+    if (sourceUrl.isBlank()) return emptyList()
+    return if (candidate.provider.equals("iTunes", ignoreCase = true)) {
+      resolveItunesFallbackUrls(sourceUrl, quality)
+    } else {
+      val upgraded = if (quality != OfficialCoverQuality.STANDARD_600 &&
+        DEEZER_SIZE_TOKEN_REGEX.containsMatchIn(sourceUrl)
+      ) {
+        DEEZER_SIZE_TOKEN_REGEX.replace(sourceUrl, "/1000x1000-")
+      } else {
+        sourceUrl
+      }
+      listOf(upgraded, candidate.artworkUrl, candidate.rawArtworkUrl)
+        .filter { it.isNotBlank() }
+        .distinct()
+    }
+  }
+
+  fun resolveCandidateDisplayResolution(
+    candidate: OfficialArtworkCandidate,
+    quality: OfficialCoverQuality
+  ): Int {
+    return if (candidate.provider.equals("iTunes", ignoreCase = true)) {
+      quality.sizePx
+    } else {
+      when {
+        candidate.artworkUrl.contains("1000x1000") -> 1000
+        candidate.artworkUrl.contains("500x500") -> 500
+        else -> candidate.resolutionPx.coerceAtLeast(500)
+      }
+    }
   }
 
   fun cleanLocalFilenameOrTitle(raw: String?): String {
@@ -175,7 +298,8 @@ object OfficialLocalCoverMatcher {
     originalSong: Song,
     verifiedTitle: String,
     verifiedArtist: String,
-    candidate: OfficialArtworkCandidate
+    candidate: OfficialArtworkCandidate,
+    relaxedManualMode: Boolean = false
   ): ScoredOfficialArtworkCandidate? {
     if (candidate.artworkUrl.isBlank()) return null
 
@@ -194,14 +318,23 @@ object OfficialLocalCoverMatcher {
 
     val titleSims = buildList {
       add(LyricsMatcher.similarity(targetTitlePrimary, candidate.title))
-      add(LyricsMatcher.similarity(LyricsMatcher.cleanRelaxedTitleForSearch(targetTitlePrimary), LyricsMatcher.cleanRelaxedTitleForSearch(candidate.title)))
+      add(
+        LyricsMatcher.similarity(
+          LyricsMatcher.cleanRelaxedTitleForSearch(targetTitlePrimary),
+          LyricsMatcher.cleanRelaxedTitleForSearch(candidate.title)
+        )
+      )
       add(LyricsMatcher.similarity(targetTitleFallback, candidate.title))
+      if (relaxedManualMode) {
+        add(LyricsMatcher.similarity(targetTitlePrimary, "${candidate.title} ${candidate.album}"))
+      }
       dashPairs.forEach { (pTitle, _) ->
         add(LyricsMatcher.similarity(pTitle, candidate.title))
       }
     }
     val bestTitleSim = titleSims.maxOrNull() ?: 0.0
-    if (bestTitleSim < 0.72) return null
+    val minTitleThreshold = if (relaxedManualMode) 0.28 else 0.72
+    if (bestTitleSim < minTitleThreshold) return null
 
     val hasVerifiedArtist = !LyricsMatcher.isGenericArtistName(verifiedArtist)
     val cleanedVerifiedArtist = LyricsMatcher.cleanArtistNameForSearch(verifiedArtist)
@@ -235,15 +368,16 @@ object OfficialLocalCoverMatcher {
       null
     }
 
-    if (durationDiff != null && durationDiff > 25L) return null
+    if (!relaxedManualMode && durationDiff != null && durationDiff > 25L) return null
 
     val durationScore = if (durationDiff != null) {
-      (1.0 - (durationDiff.toDouble() / 25.0)).coerceIn(0.0, 1.0)
+      (1.0 - (durationDiff.toDouble() / 35.0)).coerceIn(0.0, 1.0)
     } else {
       0.55
     }
 
     val effectiveArtistSim = when {
+      relaxedManualMode -> bestArtistSim.coerceAtLeast(if (!hasVerifiedArtist && !hasOriginalArtist) 0.55 else 0.20)
       bestArtistSim >= 0.50 -> bestArtistSim
       !hasVerifiedArtist && !hasOriginalArtist && bestTitleSim >= 0.90 && (durationDiff == null || durationDiff <= 12L) -> 0.65
       else -> return null
@@ -251,7 +385,8 @@ object OfficialLocalCoverMatcher {
 
     val providerBonus = if (candidate.provider == "iTunes") 0.02 else 0.0
     val totalScore = (bestTitleSim * 0.50) + (effectiveArtistSim * 0.34) + (durationScore * 0.16) + providerBonus
-    if (totalScore < 0.72) return null
+    val minTotalThreshold = if (relaxedManualMode) 0.28 else 0.72
+    if (totalScore < minTotalThreshold) return null
 
     return ScoredOfficialArtworkCandidate(
       candidate = candidate,
@@ -262,27 +397,302 @@ object OfficialLocalCoverMatcher {
     )
   }
 
+  fun rankCandidates(
+    originalSong: Song,
+    verifiedTitle: String,
+    verifiedArtist: String,
+    candidates: List<OfficialArtworkCandidate>,
+    relaxedManualMode: Boolean = false
+  ): List<ScoredOfficialArtworkCandidate> {
+    val deduped = LinkedHashMap<String, ScoredOfficialArtworkCandidate>()
+    candidates
+      .mapNotNull { scoreCandidate(originalSong, verifiedTitle, verifiedArtist, it, relaxedManualMode = relaxedManualMode) }
+      .sortedWith(
+        compareByDescending<ScoredOfficialArtworkCandidate> { it.totalScore }
+          .thenByDescending { it.titleSimilarity }
+          .thenByDescending { it.artistSimilarity }
+      )
+      .forEach { scored ->
+        val artKey = scored.candidate.artworkUrl.substringBefore('?').lowercase(Locale.ROOT)
+        val metaKey = "${scored.candidate.provider}:${scored.candidate.album.lowercase(Locale.ROOT)}:${scored.candidate.artist.lowercase(Locale.ROOT)}"
+        val key = if (artKey.isNotBlank()) artKey else metaKey
+        if (!deduped.containsKey(key)) {
+          deduped[key] = scored
+        }
+      }
+    return deduped.values.toList()
+  }
+
   fun selectBestCandidate(
     originalSong: Song,
     verifiedTitle: String,
     verifiedArtist: String,
     candidates: List<OfficialArtworkCandidate>
   ): OfficialArtworkCandidate? {
-    return candidates
-      .mapNotNull { scoreCandidate(originalSong, verifiedTitle, verifiedArtist, it) }
-      .sortedWith(
-        compareByDescending<ScoredOfficialArtworkCandidate> { it.totalScore }
-          .thenByDescending { it.titleSimilarity }
-          .thenByDescending { it.artistSimilarity }
+    return rankCandidates(
+      originalSong = originalSong,
+      verifiedTitle = verifiedTitle,
+      verifiedArtist = verifiedArtist,
+      candidates = candidates,
+      relaxedManualMode = false
+    ).firstOrNull()?.candidate
+  }
+
+  suspend fun searchOfficialCoverCandidates(
+    context: Context?,
+    song: Song,
+    customTitle: String? = null,
+    customArtist: String? = null,
+    quality: OfficialCoverQuality = OfficialCoverQuality.ULTRA_3000,
+    verifyLyricsFirst: Boolean = true,
+    allowCatalogFallbackWhenNoLyrics: Boolean = true,
+    relaxedManualMode: Boolean = true,
+    cachedLyrics: LyricsResult? = null,
+    lrcLibApi: LrcLibApiService = NetworkClient.lrcLibApi,
+    itunesApi: ItunesApiService = NetworkClient.itunesApi,
+    deezerApi: DeezerApiService = NetworkClient.deezerApi
+  ): OfficialCoverSearchResult = withContext(Dispatchers.IO) {
+    val effectiveSong = song.copy(
+      title = customTitle?.trim()?.takeIf { it.isNotBlank() } ?: song.title,
+      artist = customArtist?.trim()?.takeIf { it.isNotBlank() } ?: song.artist
+    )
+    if (effectiveSong.title.isBlank()) {
+      return@withContext OfficialCoverSearchResult(
+        candidates = emptyList(),
+        verifiedLyrics = null,
+        queryUsed = "",
+        resolvedTitle = "",
+        resolvedArtist = ""
       )
-      .firstOrNull()
-      ?.candidate
+    }
+
+    val probeSong = buildVerificationProbeSong(effectiveSong)
+    var verifiedLyrics: LyricsResult? = null
+
+    val hasManualOverrideQuery = !customTitle.isNullOrBlank() || !customArtist.isNullOrBlank()
+    if (verifyLyricsFirst && !hasManualOverrideQuery) {
+      verifiedLyrics = when {
+        cachedLyrics != null &&
+          (!cachedLyrics.rawLrc.isNullOrBlank() || !cachedLyrics.plain.isNullOrBlank() || !cachedLyrics.synced.isNullOrEmpty()) -> {
+          if (LyricsMatcher.isGenericArtistName(cachedLyrics.matchedArtist)) {
+            when (val netOutcome = LyricsMatcher.matchWithOutcome(probeSong, context = null, api = lrcLibApi)) {
+              is LyricsMatchOutcome.Verified -> netOutcome.lyricsResult
+              else -> cachedLyrics
+            }
+          } else {
+            cachedLyrics
+          }
+        }
+        else -> {
+          val localOrRemote = LyricsMatcher.matchWithOutcome(probeSong, context = context, api = lrcLibApi)
+          when (localOrRemote) {
+            is LyricsMatchOutcome.Verified -> {
+              if (localOrRemote.isLocal && LyricsMatcher.isGenericArtistName(localOrRemote.lyricsResult.matchedArtist)) {
+                when (val onlineOutcome = LyricsMatcher.matchWithOutcome(probeSong, context = null, api = lrcLibApi)) {
+                  is LyricsMatchOutcome.Verified -> onlineOutcome.lyricsResult
+                  else -> localOrRemote.lyricsResult
+                }
+              } else {
+                localOrRemote.lyricsResult
+              }
+            }
+            LyricsMatchOutcome.NoLyrics,
+            LyricsMatchOutcome.NetworkError -> {
+              val retryOutcome = if (probeSong != effectiveSong) {
+                LyricsMatcher.matchWithOutcome(effectiveSong, context = context, api = lrcLibApi)
+              } else {
+                LyricsMatchOutcome.NoLyrics
+              }
+              (retryOutcome as? LyricsMatchOutcome.Verified)?.lyricsResult
+            }
+          }
+        }
+      }
+    }
+
+    if (verifiedLyrics == null && !allowCatalogFallbackWhenNoLyrics) {
+      return@withContext OfficialCoverSearchResult(
+        candidates = emptyList(),
+        verifiedLyrics = null,
+        queryUsed = "",
+        resolvedTitle = probeSong.title,
+        resolvedArtist = probeSong.artist
+      )
+    }
+
+    val resolvedTitle = verifiedLyrics?.matchedTitle
+      ?.takeIf { it.isNotBlank() }
+      ?: probeSong.title
+    val resolvedArtist = verifiedLyrics?.matchedArtist
+      ?.takeIf { it.isNotBlank() && !LyricsMatcher.isGenericArtistName(it) }
+      ?: probeSong.artist
+
+    val queries = buildOfficialCatalogQueries(
+      originalSong = effectiveSong,
+      verifiedTitle = resolvedTitle,
+      verifiedArtist = resolvedArtist
+    )
+    if (queries.isEmpty()) {
+      return@withContext OfficialCoverSearchResult(
+        candidates = emptyList(),
+        verifiedLyrics = verifiedLyrics,
+        queryUsed = "",
+        resolvedTitle = resolvedTitle,
+        resolvedArtist = resolvedArtist
+      )
+    }
+
+    val rawCandidates = mutableListOf<OfficialArtworkCandidate>()
+    for (query in queries.take(3)) {
+      coroutineScope {
+        val itunesDeferred = async {
+          runCatching { itunesApi.searchTracks(term = query, limit = 15) }
+            .getOrNull()
+            ?.results
+            .orEmpty()
+            .mapNotNull { track ->
+              val rawArt = track.artworkUrl100?.trim().orEmpty()
+              val upgradedArt = upgradeItunesArtworkUrl(rawArt, quality)
+              if (upgradedArt.isBlank()) null
+              else OfficialArtworkCandidate(
+                title = track.trackName.orEmpty(),
+                artist = track.artistName.orEmpty(),
+                album = track.collectionName.orEmpty(),
+                artworkUrl = upgradedArt,
+                durationSeconds = ((track.trackTimeMillis ?: 0L) / 1000L).coerceAtLeast(0L),
+                provider = "iTunes",
+                rawArtworkUrl = rawArt,
+                resolutionPx = quality.sizePx
+              )
+            }
+        }
+        val deezerDeferred = async {
+          runCatching { deezerApi.searchTracks(query = query, limit = 15) }
+            .getOrNull()
+            ?.data
+            .orEmpty()
+            .mapNotNull { track ->
+              val rawArt = track.album?.coverXl?.takeIf { it.isNotBlank() }
+                ?: track.album?.coverBig?.takeIf { it.isNotBlank() }
+                ?: track.album?.coverMedium?.takeIf { it.isNotBlank() }
+                ?: ""
+              val art = extractDeezerArtworkUrl(track, quality)
+              if (art.isBlank()) null
+              else OfficialArtworkCandidate(
+                title = track.title.orEmpty(),
+                artist = track.artist?.name.orEmpty(),
+                album = track.album?.title.orEmpty(),
+                artworkUrl = art,
+                durationSeconds = track.duration.coerceAtLeast(0L),
+                provider = "Deezer",
+                rawArtworkUrl = rawArt,
+                resolutionPx = if (art.contains("1000x1000")) 1000 else 500
+              )
+            }
+        }
+        rawCandidates.addAll(itunesDeferred.await())
+        rawCandidates.addAll(deezerDeferred.await())
+      }
+
+      val earlyStrict = rankCandidates(
+        originalSong = effectiveSong,
+        verifiedTitle = resolvedTitle,
+        verifiedArtist = resolvedArtist,
+        candidates = rawCandidates,
+        relaxedManualMode = false
+      )
+      if (!relaxedManualMode && earlyStrict.isNotEmpty()) {
+        break
+      }
+      if (relaxedManualMode && rawCandidates.size >= 12) {
+        break
+      }
+    }
+
+    val strictRanked = rankCandidates(
+      originalSong = effectiveSong,
+      verifiedTitle = resolvedTitle,
+      verifiedArtist = resolvedArtist,
+      candidates = rawCandidates,
+      relaxedManualMode = false
+    )
+    val finalRanked = if (relaxedManualMode) {
+      val relaxed = rankCandidates(
+        originalSong = effectiveSong,
+        verifiedTitle = resolvedTitle,
+        verifiedArtist = resolvedArtist,
+        candidates = rawCandidates,
+        relaxedManualMode = true
+      )
+      (strictRanked + relaxed).distinctBy {
+        it.candidate.artworkUrl.substringBefore('?').lowercase(Locale.ROOT)
+      }
+    } else {
+      strictRanked
+    }.take(18)
+
+    OfficialCoverSearchResult(
+      candidates = finalRanked,
+      verifiedLyrics = verifiedLyrics,
+      queryUsed = queries.first(),
+      resolvedTitle = resolvedTitle,
+      resolvedArtist = resolvedArtist
+    )
+  }
+
+  suspend fun downloadAndApplyOfficialCandidate(
+    context: Context,
+    song: Song,
+    candidate: OfficialArtworkCandidate,
+    quality: OfficialCoverQuality = OfficialCoverQuality.ULTRA_3000,
+    verifiedLyrics: LyricsResult? = null
+  ): OfficialCoverLookupOutcome = withContext(Dispatchers.IO) {
+    val urlsToTry = resolveCandidateArtworkUrls(candidate, quality)
+    var localCoverUri: String? = null
+    var usedRemoteUrl = candidate.artworkUrl
+    for (url in urlsToTry) {
+      val downloaded = SongDownloader.cacheRemoteArtwork(
+        context = context,
+        songId = song.id,
+        imageUrl = url
+      )
+      if (!downloaded.isNullOrBlank()) {
+        localCoverUri = downloaded
+        usedRemoteUrl = url
+        break
+      }
+    }
+    if (localCoverUri.isNullOrBlank()) {
+      return@withContext OfficialCoverLookupOutcome.NoOfficialArtworkFound
+    }
+
+    val officialTitle = candidate.title.ifBlank { song.title }
+    val officialArtist = candidate.artist.ifBlank { song.artist }
+    val resolvedLyrics = verifiedLyrics ?: LyricsResult(
+      synced = null,
+      plain = null,
+      matchedTitle = officialTitle,
+      matchedArtist = officialArtist,
+      rawLrc = null
+    )
+
+    OfficialCoverLookupOutcome.Found(
+      localArtworkUri = localCoverUri,
+      remoteArtworkUrl = usedRemoteUrl,
+      officialTitle = officialTitle,
+      officialArtist = officialArtist,
+      officialAlbum = candidate.album,
+      lyricsResult = resolvedLyrics,
+      provider = candidate.provider
+    )
   }
 
   suspend fun findAndDownloadOfficialCover(
     context: Context,
     song: Song,
     forceWhenArtworkExists: Boolean = false,
+    quality: OfficialCoverQuality = OfficialCoverQuality.HD_1200,
+    allowCatalogFallback: Boolean = false,
     cachedLyrics: LyricsResult? = null,
     lrcLibApi: LrcLibApiService = NetworkClient.lrcLibApi,
     itunesApi: ItunesApiService = NetworkClient.itunesApi,
@@ -295,141 +705,32 @@ object OfficialLocalCoverMatcher {
       return@withContext OfficialCoverLookupOutcome.NoLyricsVerified
     }
 
-    // Step 1: Verify against lyrics (cached, embedded/.lrc, or LRCLIB) so we confirm the
-    // real official title & artist before fetching cover artwork.
-    val probeSong = buildVerificationProbeSong(song)
-    val verifiedLyrics: LyricsResult = when {
-      cachedLyrics != null &&
-        (!cachedLyrics.rawLrc.isNullOrBlank() || !cachedLyrics.plain.isNullOrBlank() || !cachedLyrics.synced.isNullOrEmpty()) -> {
-        // If local cache had generic artist, try LRCLIB to see if we get canonical official artist
-        if (LyricsMatcher.isGenericArtistName(cachedLyrics.matchedArtist)) {
-          when (val netOutcome = LyricsMatcher.matchWithOutcome(probeSong, context = null, api = lrcLibApi)) {
-            is LyricsMatchOutcome.Verified -> netOutcome.lyricsResult
-            else -> cachedLyrics
-          }
-        } else {
-          cachedLyrics
-        }
-      }
-      else -> {
-        val localOrRemote = LyricsMatcher.matchWithOutcome(probeSong, context = context, api = lrcLibApi)
-        when (localOrRemote) {
-          is LyricsMatchOutcome.Verified -> {
-            // If matched from an embedded/sibling file that lacked artist tags, enrich via LRCLIB
-            if (localOrRemote.isLocal && LyricsMatcher.isGenericArtistName(localOrRemote.lyricsResult.matchedArtist)) {
-              when (val onlineOutcome = LyricsMatcher.matchWithOutcome(probeSong, context = null, api = lrcLibApi)) {
-                is LyricsMatchOutcome.Verified -> onlineOutcome.lyricsResult
-                else -> localOrRemote.lyricsResult
-              }
-            } else {
-              localOrRemote.lyricsResult
-            }
-          }
-          LyricsMatchOutcome.NoLyrics,
-          LyricsMatchOutcome.NetworkError -> {
-            // Also try original un-split song if probe altered title significantly
-            val retryOutcome = if (probeSong != song) {
-              LyricsMatcher.matchWithOutcome(song, context = context, api = lrcLibApi)
-            } else {
-              LyricsMatchOutcome.NoLyrics
-            }
-            when (retryOutcome) {
-              is LyricsMatchOutcome.Verified -> retryOutcome.lyricsResult
-              else -> return@withContext OfficialCoverLookupOutcome.NoLyricsVerified
-            }
-          }
-        }
-      }
-    }
-
-    val verifiedTitle = verifiedLyrics.matchedTitle
-      ?.takeIf { it.isNotBlank() }
-      ?: probeSong.title
-    val verifiedArtist = verifiedLyrics.matchedArtist
-      ?.takeIf { it.isNotBlank() && !LyricsMatcher.isGenericArtistName(it) }
-      ?: probeSong.artist
-
-    // Step 2: Query iTunes & Deezer official catalogs using the lyrics-verified title & artist.
-    val queries = buildOfficialCatalogQueries(
-      originalSong = song,
-      verifiedTitle = verifiedTitle,
-      verifiedArtist = verifiedArtist
-    )
-    if (queries.isEmpty()) {
-      return@withContext OfficialCoverLookupOutcome.NoOfficialArtworkFound
-    }
-
-    val candidates = mutableListOf<OfficialArtworkCandidate>()
-    var winner: OfficialArtworkCandidate? = null
-
-    for (query in queries.take(3)) {
-      coroutineScope {
-        val itunesDeferred = async {
-          runCatching { itunesApi.searchTracks(term = query, limit = 15) }
-            .getOrNull()
-            ?.results
-            .orEmpty()
-            .mapNotNull { track ->
-              val art = upgradeItunesArtworkUrl(track.artworkUrl100)
-              if (art.isBlank()) null
-              else OfficialArtworkCandidate(
-                title = track.trackName.orEmpty(),
-                artist = track.artistName.orEmpty(),
-                album = track.collectionName.orEmpty(),
-                artworkUrl = art,
-                durationSeconds = ((track.trackTimeMillis ?: 0L) / 1000L).coerceAtLeast(0L),
-                provider = "iTunes"
-              )
-            }
-        }
-        val deezerDeferred = async {
-          runCatching { deezerApi.searchTracks(query = query, limit = 15) }
-            .getOrNull()
-            ?.data
-            .orEmpty()
-            .mapNotNull { track ->
-              val art = extractDeezerArtworkUrl(track)
-              if (art.isBlank()) null
-              else OfficialArtworkCandidate(
-                title = track.title.orEmpty(),
-                artist = track.artist?.name.orEmpty(),
-                album = track.album?.title.orEmpty(),
-                artworkUrl = art,
-                durationSeconds = track.duration.coerceAtLeast(0L),
-                provider = "Deezer"
-              )
-            }
-        }
-        candidates.addAll(itunesDeferred.await())
-        candidates.addAll(deezerDeferred.await())
-      }
-
-      winner = selectBestCandidate(
-        originalSong = song,
-        verifiedTitle = verifiedTitle,
-        verifiedArtist = verifiedArtist,
-        candidates = candidates
-      )
-      if (winner != null) break
-    }
-
-    val selected = winner ?: return@withContext OfficialCoverLookupOutcome.NoOfficialArtworkFound
-
-    // Step 3: Download the official cover photo cleanly into app internal storage.
-    val localCoverUri = SongDownloader.cacheRemoteArtwork(
+    val searchResult = searchOfficialCoverCandidates(
       context = context,
-      songId = song.id,
-      imageUrl = selected.artworkUrl
-    ) ?: return@withContext OfficialCoverLookupOutcome.NoOfficialArtworkFound
+      song = song,
+      quality = quality,
+      verifyLyricsFirst = true,
+      allowCatalogFallbackWhenNoLyrics = allowCatalogFallback,
+      relaxedManualMode = false,
+      cachedLyrics = cachedLyrics,
+      lrcLibApi = lrcLibApi,
+      itunesApi = itunesApi,
+      deezerApi = deezerApi
+    )
 
-    OfficialCoverLookupOutcome.Found(
-      localArtworkUri = localCoverUri,
-      remoteArtworkUrl = selected.artworkUrl,
-      officialTitle = selected.title.ifBlank { verifiedTitle },
-      officialArtist = selected.artist.ifBlank { verifiedArtist },
-      officialAlbum = selected.album,
-      lyricsResult = verifiedLyrics,
-      provider = selected.provider
+    if (searchResult.verifiedLyrics == null && !allowCatalogFallback) {
+      return@withContext OfficialCoverLookupOutcome.NoLyricsVerified
+    }
+
+    val winner = searchResult.candidates.firstOrNull()?.candidate
+      ?: return@withContext OfficialCoverLookupOutcome.NoOfficialArtworkFound
+
+    downloadAndApplyOfficialCandidate(
+      context = context,
+      song = song,
+      candidate = winner,
+      quality = quality,
+      verifiedLyrics = searchResult.verifiedLyrics
     )
   }
 }

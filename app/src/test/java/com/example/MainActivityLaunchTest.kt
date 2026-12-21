@@ -117,7 +117,7 @@ class MainActivityLaunchTest {
     val prefs = PreferencesManager(app)
     prefs.setOnboardingCompleted(true)
     prefs.setLanguage("en")
-    prefs.setLastSeenVersionCode(20910L)
+    prefs.setLastSeenVersionCode(21000L)
 
     composeTestRule.activityRule.scenario.onActivity { activity ->
       activity.recreate()
@@ -170,6 +170,28 @@ class MainActivityLaunchTest {
       composeTestRule.mainClock.advanceTimeBy(400)
       composeTestRule.waitForIdle()
     }
+
+    // 3b) Open Filter -> Find Official Covers -> mounts OfficialCoverFinderSheet
+    composeTestRule.onNode(androidx.compose.ui.test.hasTestTag("library_tools_menu_button")).performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.mainClock.advanceTimeBy(450)
+    composeTestRule.waitForIdle()
+    composeTestRule.onNode(androidx.compose.ui.test.hasTestTag("library_find_covers_menu_item")).performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.mainClock.advanceTimeBy(500)
+    composeTestRule.waitForIdle()
+    assertTrue(
+      "Official Cover Finder sheet should be displayed",
+      composeTestRule.onAllNodes(androidx.compose.ui.test.hasTestTag("official_cover_finder_sheet")).fetchSemanticsNodes().isNotEmpty()
+    )
+    composeTestRule.onNode(androidx.compose.ui.test.hasTestTag("cover_finder_quality_3000")).performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNode(androidx.compose.ui.test.hasTestTag("cover_finder_include_existing_toggle")).performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNode(androidx.compose.ui.test.hasTestTag("cover_finder_close_button")).performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.mainClock.advanceTimeBy(450)
+    composeTestRule.waitForIdle()
 
     // 4) Click Sync button
     composeTestRule.onNode(androidx.compose.ui.test.hasTestTag("library_sync_button")).performClick()
