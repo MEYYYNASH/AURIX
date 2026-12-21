@@ -13,9 +13,9 @@ class CrashFixStabilityTest {
 
   @Test
   fun release248_metadataAndVersionCodeAreConsistent() {
-    assertEquals("2.4.8", BuildConfig.VERSION_NAME)
-    assertEquals(20408, BuildConfig.VERSION_CODE)
-    assertTrue("Release 2.4.8 versionCode must exceed 2.4.7 (20407)", BuildConfig.VERSION_CODE > 20407)
+    assertEquals("2.9.10", BuildConfig.VERSION_NAME)
+    assertEquals(20910, BuildConfig.VERSION_CODE)
+    assertTrue("Release 2.9.10 versionCode must exceed 2.9.9 (20909)", BuildConfig.VERSION_CODE > 20909)
     assertTrue("BuildConfig.BUILD_TIMESTAMP_MS must be non-zero so same-version installs are recognized as up-to-date", BuildConfig.BUILD_TIMESTAMP_MS >= 1795858800000L)
     assertEquals(4, com.example.ui.screens.ONBOARDING_SLIDE_COUNT)
     assertTrue(com.example.ui.screens.MINI_PLAYER_HIGH_REFRESH_OPTIMIZED)
@@ -484,7 +484,8 @@ class CrashFixStabilityTest {
   fun orbiCompanionStandbyAndCoverStudio_v210LogicIsDeterministic() {
     // Preference keys
     assertEquals("orbi_companion_theme", com.example.data.PreferencesManager.ORBI_COMPANION_THEME.name)
-    assertEquals("standby_vinyl_style", com.example.data.PreferencesManager.STANDBY_VINYL_STYLE.name)
+    assertEquals("glass_style", com.example.data.PreferencesManager.GLASS_STYLE.name)
+    assertEquals("glass_tint", com.example.data.PreferencesManager.GLASS_TINT.name)
     assertEquals(6, com.example.ui.screens.OrbiCompanionTheme.entries.size)
     assertEquals(com.example.ui.screens.OrbiCompanionTheme.AURORA, com.example.ui.screens.OrbiCompanionTheme.fromId("unknown"))
 
@@ -1038,7 +1039,7 @@ class CrashFixStabilityTest {
 
   @Test
   fun remoteJsonUpdateChecker_granularVersioningAndTimestamps_workEndToEnd() {
-    assertEquals(20408, BuildConfig.VERSION_CODE)
+    assertEquals(20910, BuildConfig.VERSION_CODE)
     assertEquals(20301L, com.example.data.GitHubUpdater.deriveVersionCodeFromTag("v2.3.1"))
     assertEquals(20301L, com.example.data.GitHubUpdater.deriveVersionCodeFromTag("v2.3.1+20301"))
     assertEquals(20312L, com.example.data.GitHubUpdater.deriveVersionCodeFromTag("v2.3.1.2"))
@@ -1100,7 +1101,7 @@ class CrashFixStabilityTest {
       )
 
       val cmp = com.example.data.UpdateManager.compareVersions(
-        installedVersionCode = BuildConfig.VERSION_CODE.toLong(),
+        installedVersionCode = 20407L,
         remote = remote,
         installedBuildTimestampMs = 1_764_080_000_000L
       )
@@ -1586,11 +1587,12 @@ class CrashFixStabilityTest {
     assertTrue(prefsSrc.contains("isOnboardingCompletedSync"))
     assertTrue(prefsSrc.contains("setOnboardingCompletedSync"))
     val vmSrc = java.io.File(javaRoot, "com/example/viewmodel/AurixViewModel.kt").readText()
+    assertTrue(vmSrc.contains("_onboardingCompleted.value = prefsManager.isOnboardingCompletedSync()"))
     assertTrue(vmSrc.contains("_onboardingCompleted.value = resolvedOnboardingCompleted"))
     assertTrue(vmSrc.contains("fun setFavorite("))
     assertTrue(
       "onboardingCompleted must resolve before _isAppInitialized = true",
-      vmSrc.indexOf("_onboardingCompleted.value = resolvedOnboardingCompleted") < vmSrc.indexOf("_isAppInitialized.value = true")
+      vmSrc.indexOf("_onboardingCompleted.value = prefsManager.isOnboardingCompletedSync()") < vmSrc.indexOf("_isAppInitialized.value = true")
     )
   }
 
@@ -1827,22 +1829,24 @@ class CrashFixStabilityTest {
     assertEquals(10, com.example.share.AnimatedLyricVideoExporter.CLIP_DURATION_SECONDS)
     assertEquals(240, com.example.share.AnimatedLyricVideoExporter.TOTAL_FRAMES)
     val currentInstalled = com.example.data.InstalledAppInfo(
+      packageName = "com.aurix.music",
       versionName = BuildConfig.VERSION_NAME,
       versionCode = BuildConfig.VERSION_CODE.toLong(),
+      signingSha256Set = emptySet(),
       buildTimestampMs = BuildConfig.BUILD_TIMESTAMP_MS
     )
     val currentRemoteManifest = com.example.data.RemoteVersionInfo(
-      versionName = "2.4.8",
-      versionCode = 20408L,
-      releaseDate = "2026-11-27",
-      apkUrl = "https://github.com/MEYYYNASH/AURIX/releases/download/v2.4.8/AURIX-v2.4.8.apk",
+      versionName = "2.9.10",
+      versionCode = 20910L,
+      releaseDate = "2026-12-21",
+      apkUrl = "https://github.com/MEYYYNASH/AURIX/releases/download/v2.9.10/AURIX-v2.9.10.apk",
       sha256 = "3e56ee90d3213e7b4c93d0c2b457e6458bab2c93d7875a00b52b83b95e66716b",
-      notes = listOf("v2.4.8"),
-      releasePageUrl = "https://github.com/MEYYYNASH/AURIX/releases/tag/v2.4.8",
-      releaseTimestampMs = 1795858800000L
+      notes = listOf("v2.9.10"),
+      releasePageUrl = "https://github.com/MEYYYNASH/AURIX/releases/tag/v2.9.10",
+      releaseTimestampMs = 1797875400000L
     )
     assertFalse(
-      "Installed v2.4.8 must NOT think an update is still needed against v2.4.8 version.json",
+      "Installed v2.9.10 must NOT think an update is still needed against v2.9.10 version.json",
       com.example.data.UpdateManager.isReleaseNewerThanInstalled(currentInstalled, currentRemoteManifest)
     )
     assertEquals(5, com.example.widget.NowPlayingStudioSize.entries.size)

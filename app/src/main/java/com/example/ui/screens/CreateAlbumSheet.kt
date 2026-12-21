@@ -74,6 +74,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -125,6 +126,7 @@ import com.example.ui.glass.AurixCrystalTone
 import com.example.ui.glass.LocalAurixLiquidGlass
 import com.example.ui.glass.aurixCrystalGlass
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -291,7 +293,7 @@ fun CreateAlbumBottomSheetOverlay(
   var selectedPreset by remember { mutableStateOf(AlbumCoverPreset.Violet) }
   var stage by remember { mutableStateOf(CreateAlbumSheetStage.Idle) }
   var showStaggeredItems by remember { mutableStateOf(false) }
-  var coverBoundsInRoot by remember { mutableStateOf<Rect?>(null) }
+  val coverBoundsHolder = remember { object { var rect: Rect? = null } }
   var lastKeystrokeAtMs by remember { mutableLongStateOf(0L) }
   var isTypingBoosted by remember { mutableStateOf(false) }
 
@@ -327,11 +329,15 @@ fun CreateAlbumBottomSheetOverlay(
     }
   }
 
-  // Update backdrop progress (1 -> 0 when dragged or closing)
-  LaunchedEffect(sheetOffsetFraction.value, dragOffsetY.value, stage) {
-    val dragFrac = (dragOffsetY.value / maxSlideDistancePx).coerceIn(0f, 1f)
-    val openFactor = (1f - sheetOffsetFraction.value.coerceIn(0f, 1f)) * (1f - dragFrac)
-    onBackdropProgressChanged(if (stage == CreateAlbumSheetStage.Closing) 0f else openFactor.coerceIn(0f, 1f))
+  // Update backdrop progress (1 -> 0 when dragged or closing) without recomposing the sheet per frame
+  LaunchedEffect(maxSlideDistancePx) {
+    snapshotFlow {
+      val dragFrac = (dragOffsetY.value / maxSlideDistancePx).coerceIn(0f, 1f)
+      val openFactor = (1f - sheetOffsetFraction.value.coerceIn(0f, 1f)) * (1f - dragFrac)
+      if (stage == CreateAlbumSheetStage.Closing) 0f else openFactor.coerceIn(0f, 1f)
+    }
+      .distinctUntilChanged()
+      .collect { onBackdropProgressChanged(it) }
   }
 
   // Typing boost timer for spinning vinyl disc
@@ -413,7 +419,7 @@ fun CreateAlbumBottomSheetOverlay(
 
       // Step 3 & 4: Commit album, trigger curved cover flight, slide sheet down, unscale Library
       stage = CreateAlbumSheetStage.Closing
-      onCommitAndFly(cleanTitle, cleanArtist, cleanYear, selectedPreset, coverBoundsInRoot)
+      onCommitAndFly(cleanTitle, cleanArtist, cleanYear, selectedPreset, coverBoundsHolder.rect)
       onBackdropProgressChanged(0f)
       if (!isReduced) {
         sheetOffsetFraction.animateTo(
@@ -724,7 +730,7 @@ fun CreateAlbumBottomSheetOverlay(
               isTypingBoosted = isTypingBoosted,
               reducedMotion = isReduced,
               hideCoverForFlight = hideInlineCoverForFlight,
-              onCoverBoundsChanged = { coverBoundsInRoot = it }
+              onCoverBoundsChanged = { coverBoundsHolder.rect = it }
             )
           }
 

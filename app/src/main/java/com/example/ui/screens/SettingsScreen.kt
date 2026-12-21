@@ -1255,7 +1255,6 @@ fun SettingsScreen(
             ) {
               AurixGlassStyle.entries.forEach { styleOption ->
                 val isSelected = activeGlassStyle == styleOption
-                val optionInteraction = remember { MutableInteractionSource() }
                 val styleLabel = stringResource(
                   id = when (styleOption) {
                     AurixGlassStyle.CLEAR -> R.string.settings_glass_style_clear
@@ -1270,11 +1269,6 @@ fun SettingsScreen(
                     .weight(1f)
                     .minimumInteractiveComponentSize()
                     .defaultMinSize(minHeight = 40.dp)
-                    .aurixLiquidTouch(
-                      interactionSource = optionInteraction,
-                      pressedScale = 0.95f,
-                      glowShape = CircleShape
-                    )
                     .aurixCrystalGlassButton(
                       shape = CircleShape,
                       darkTheme = darkTheme,

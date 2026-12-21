@@ -828,7 +828,10 @@ private fun AurixMainShell(
             Color.White.copy(alpha = 0.68f)
           }
 
-          CompositionLocalProvider(LocalAurixDesktopStageActive provides isPcDesktopMode) {
+          CompositionLocalProvider(
+            LocalAurixDesktopStageActive provides isPcDesktopMode,
+            LocalAurixOverlayHazeState provides appHazeState
+          ) {
           AnimatedContent(
           targetState = currentScreen,
           modifier = if (isPcDesktopMode) {

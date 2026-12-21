@@ -11,7 +11,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import com.example.model.AlbumInfo
 import com.example.model.Song
 import com.example.ui.screens.AlbumTrackListSection
@@ -142,8 +144,12 @@ class AlbumTrackListSectionTest {
 
     composeTestRule.waitForIdle()
 
+    // First long-press enters multi-select; second long-press while in multi-select opens album hold options
     composeTestRule.onNodeWithTag("library_album_card_${targetAlbum.albumId}")
       .assertIsDisplayed()
+      .performTouchInput { longClick() }
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("library_album_card_${targetAlbum.albumId}")
       .performTouchInput { longClick() }
     composeTestRule.waitForIdle()
 
@@ -230,7 +236,10 @@ class AlbumTrackListSectionTest {
     }
 
     composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("library_unified_albums_row").performTouchInput { swipeUp() }
+    composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("song_row_${targetSong.id}")
+      .performScrollTo()
       .assertIsDisplayed()
       .performTouchInput { longClick() }
     composeTestRule.waitForIdle()

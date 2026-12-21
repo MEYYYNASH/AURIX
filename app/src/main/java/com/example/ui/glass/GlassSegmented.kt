@@ -319,21 +319,22 @@ fun Modifier.aurixCrystalGlass(
 
   val fillBrush = when (tone) {
     AurixCrystalTone.MILKY_PEARL -> {
+      val pearlScale = (opacityScale / 1.5f).coerceIn(0f, 1f)
       if (darkTheme) {
-        val topA = ((if (supportsBlur) 0.46f else 0.70f) * opacityScale).coerceIn(maxOf(overlayFloor, if (supportsBlur) 0.07f else 0.20f), 0.94f)
-        val midA = ((if (supportsBlur) 0.34f else 0.56f) * opacityScale).coerceIn(maxOf(overlayFloor * 0.92f, if (supportsBlur) 0.05f else 0.16f), 0.90f)
-        val botA = ((if (supportsBlur) 0.42f else 0.64f) * opacityScale).coerceIn(maxOf(overlayFloor, if (supportsBlur) 0.06f else 0.18f), 0.92f)
-        val topC = if (tintMix > 0f) lerp(Color.White, animatedTint, tintMix * 0.35f) else Color.White
-        val midC = if (tintMix > 0f) lerp(Color(0xFFE6ECF7), animatedTint, tintMix * 0.40f) else Color(0xFFE6ECF7)
-        val botC = if (tintMix > 0f) lerp(Color(0xFFD9E1EE), animatedTint, tintMix * 0.45f) else Color(0xFFD9E1EE)
+        val topA = (0.80f + pearlScale * 0.16f).coerceIn(0.80f, 0.96f)
+        val midA = (0.72f + pearlScale * 0.18f).coerceIn(0.72f, 0.90f)
+        val botA = (0.78f + pearlScale * 0.16f).coerceIn(0.78f, 0.94f)
+        val topC = if (tintMix > 0f) lerp(Color.White, animatedTint, tintMix * 0.28f) else Color.White
+        val midC = if (tintMix > 0f) lerp(Color(0xFFEEF2FA), animatedTint, tintMix * 0.34f) else Color(0xFFEEF2FA)
+        val botC = if (tintMix > 0f) lerp(Color(0xFFE2E8F5), animatedTint, tintMix * 0.38f) else Color(0xFFE2E8F5)
         Brush.verticalGradient(listOf(topC.copy(alpha = topA), midC.copy(alpha = midA), botC.copy(alpha = botA)))
       } else {
-        val topA = ((if (supportsBlur) 0.78f else 0.94f) * opacityScale).coerceIn(maxOf(overlayFloor, if (supportsBlur) 0.12f else 0.42f), 0.99f)
-        val botA = ((if (supportsBlur) 0.66f else 0.86f) * opacityScale).coerceIn(maxOf(overlayFloor * 0.9f, if (supportsBlur) 0.10f else 0.36f), 0.97f)
+        val topA = (0.86f + pearlScale * 0.13f).coerceIn(0.86f, 0.99f)
+        val botA = (0.78f + pearlScale * 0.18f).coerceIn(0.78f, 0.96f)
         Brush.verticalGradient(
           listOf(
             Color.White.copy(alpha = topA),
-            lerp(Color.White, animatedTint, (0.10f + tintMix * 0.45f).coerceAtMost(0.45f)).copy(alpha = botA)
+            lerp(Color.White, animatedTint, (0.10f + tintMix * 0.35f).coerceAtMost(0.38f)).copy(alpha = botA)
           )
         )
       }

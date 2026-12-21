@@ -125,10 +125,10 @@
     <string name="whats_new_title">អ្វីដែលថ្មីក្នុង AURIX v%1$s</string>
     <string name="whats_new_got_it">យល់ព្រម</string>
     <string name="whats_new_view_updates">បច្ចុប្បន្នភាព</string>
-    <string name="khmer_release_notes_button">កំណត់ត្រាកំណែជាភាសាខ្មែរ (v2.9.9)</string>
-    <string name="khmer_release_notes_pill">ភាសាខ្មែរ · v2.9.9</string>
+    <string name="khmer_release_notes_button">កំណត់ត្រាកំណែជាភាសាខ្មែរ (v2.9.10)</string>
+    <string name="khmer_release_notes_pill">ភាសាខ្មែរ · v2.9.10</string>
     <string name="khmer_release_notes_title">កំណត់ត្រាកំណែថ្មី (ភាសាខ្មែរ)</string>
-    <string name="khmer_release_notes_subtitle">ព័ត៌មានលម្អិតអំពីការអាប់ដេត AURIX v2.9.9</string>
+    <string name="khmer_release_notes_subtitle">ព័ត៌មានលម្អិតអំពីការអាប់ដេត AURIX v2.9.10</string>
     <string name="khmer_release_notes_sec1_title">កញ្ចក់ថ្លាឃើញផ្ទៃខាងក្រោយគ្រប់កន្លែង</string>
     <string name="khmer_release_notes_sec1_body">បានរចនាផ្ទាំង Library, Multi-Select, ម៉ឺនុយ Filter, Studio Hub, Create Album, កាតអាល់ប៊ុម និងម៉ឺនុយចាក់ចម្រៀងឡើងវិញឱ្យថ្លាព្រិលឃើញផ្ទៃខាងក្រោយ និងវីដេអូច្បាស់ស្អាតគ្មានស្នាមខ្មៅ។</string>
     <string name="khmer_release_notes_sec2_title">ប្ដូរម៉ូដកញ្ចក់ និងពណ៌កញ្ចក់ដោយខ្លួនឯង</string>
