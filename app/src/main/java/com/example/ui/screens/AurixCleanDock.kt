@@ -146,7 +146,10 @@ fun AurixCleanDock(
   val skipAnimations = reducedMotion || systemAnimScale == 0f
 
   val scheme = MaterialTheme.colorScheme
-  val effectiveHazeState = hazeStateOverride ?: LocalAurixHazeState.current
+  val liquidGlass = com.example.ui.glass.LocalAurixLiquidGlass.current
+  val glassStyle = liquidGlass.style
+  val customTint = liquidGlass.tintPreset.fixedColor
+  val effectiveHazeState = hazeStateOverride ?: com.example.ui.glass.LocalAurixOverlayHazeState.current ?: LocalAurixHazeState.current
   val effectiveBlurDp = remember(blurDp, reducedMotion) {
     val clamped = blurDp.coerceIn(0.dp, 40.dp)
     if (reducedMotion) clamped.coerceAtMost(10.dp) else clamped
@@ -155,55 +158,76 @@ fun AurixCleanDock(
     effectiveHazeState != null &&
     effectiveBlurDp > 0.5.dp
   val clampedOpacity = glassOpacity.coerceIn(0.05f, 0.80f)
+  val opacityScale = liquidGlass.resolvedOpacityScale()
 
   val baseGlassColor = when {
     amoledTheme -> Color(0xFF07060D)
+    darkTheme && glassStyle == com.example.ui.glass.AurixGlassStyle.SMOKED -> Color(0xFF060710)
     darkTheme -> Color(0xFF0E0D18)
     else -> Color(0xFFFFFFFF)
   }
-  val hazeTintColor = if (darkTheme) {
-    baseGlassColor.copy(alpha = (clampedOpacity * if (amoledTheme) 0.72f else 0.56f).coerceIn(0.02f, 0.76f))
+  val tintedGlassColor = customTint?.let {
+    androidx.compose.ui.graphics.lerp(baseGlassColor, it, glassStyle.tintStrength)
+  } ?: baseGlassColor
+  val hazeTintColor = if (customTint != null) {
+    customTint.copy(alpha = (clampedOpacity * glassStyle.tintStrength * 0.55f).coerceIn(0.015f, 0.28f))
+  } else if (darkTheme) {
+    tintedGlassColor.copy(alpha = (clampedOpacity * (if (amoledTheme) 0.58f else 0.44f) * glassStyle.opacityMultiplier).coerceIn(0.018f, 0.74f))
   } else {
-    Color.White.copy(alpha = (clampedOpacity * 0.92f).coerceIn(0.04f, 0.86f))
+    Color.White.copy(alpha = (clampedOpacity * 0.82f * glassStyle.opacityMultiplier).coerceIn(0.03f, 0.84f))
   }
   val fallbackSurfaceColor = if (darkTheme) {
-    baseGlassColor.copy(alpha = (0.28f + clampedOpacity * 0.85f).coerceIn(0.24f, 0.94f))
+    tintedGlassColor.copy(alpha = ((0.24f + clampedOpacity * 0.72f) * glassStyle.opacityMultiplier.coerceIn(0.75f, 1.3f)).coerceIn(0.22f, 0.94f))
   } else {
-    Color.White.copy(alpha = (0.42f + clampedOpacity * 0.70f).coerceIn(0.38f, 0.96f))
+    tintedGlassColor.copy(alpha = ((0.40f + clampedOpacity * 0.62f) * glassStyle.opacityMultiplier.coerceIn(0.75f, 1.3f)).coerceIn(0.34f, 0.96f))
   }
 
-  val liquidGlassSheenBrush = remember(darkTheme, amoledTheme, clampedOpacity) {
-    val opacityScale = (clampedOpacity / 0.30f).coerceIn(0.16f, 2.2f)
+  val liquidGlassSheenBrush = remember(darkTheme, amoledTheme, opacityScale, customTint) {
+    val sheenBase = customTint?.let { androidx.compose.ui.graphics.lerp(Color.White, it, 0.16f) } ?: Color.White
     if (darkTheme) {
       Brush.verticalGradient(
         colorStops = arrayOf(
-          0.0f to Color.White.copy(alpha = ((if (amoledTheme) 0.14f else 0.18f) * opacityScale).coerceIn(0.028f, 0.38f)),
-          0.42f to Color.White.copy(alpha = ((if (amoledTheme) 0.06f else 0.08f) * opacityScale).coerceIn(0.012f, 0.22f)),
-          1.0f to Color.White.copy(alpha = (0.05f * opacityScale).coerceIn(0.008f, 0.16f))
+          0.0f to sheenBase.copy(alpha = ((if (amoledTheme) 0.13f else 0.16f) * opacityScale).coerceIn(0.022f, 0.36f)),
+          0.42f to sheenBase.copy(alpha = ((if (amoledTheme) 0.05f else 0.07f) * opacityScale).coerceIn(0.010f, 0.20f)),
+          1.0f to sheenBase.copy(alpha = (0.04f * opacityScale).coerceIn(0.008f, 0.14f))
         )
       )
     } else {
       Brush.verticalGradient(
         colorStops = arrayOf(
-          0.0f to Color.White.copy(alpha = (0.58f * opacityScale).coerceIn(0.06f, 0.92f)),
-          0.50f to Color.White.copy(alpha = (0.34f * opacityScale).coerceIn(0.03f, 0.84f)),
-          1.0f to Color.White.copy(alpha = (0.26f * opacityScale).coerceIn(0.025f, 0.80f))
+          0.0f to sheenBase.copy(alpha = (0.50f * opacityScale).coerceIn(0.05f, 0.90f)),
+          0.50f to sheenBase.copy(alpha = (0.28f * opacityScale).coerceIn(0.025f, 0.82f)),
+          1.0f to sheenBase.copy(alpha = (0.22f * opacityScale).coerceIn(0.02f, 0.78f))
         )
       )
     }
   }
 
-  val opticalBorderBrush = remember(darkTheme, amoledTheme) {
-    if (darkTheme) {
-      Brush.verticalGradient(
+  val opticalBorderBrush = remember(darkTheme, amoledTheme, glassStyle, customTint) {
+    when {
+      glassStyle.isPrism -> Brush.horizontalGradient(
+        colors = listOf(
+          Color(0xFF67E8F9).copy(alpha = 0.72f),
+          Color.White.copy(alpha = 0.62f),
+          Color(0xFFC084FC).copy(alpha = 0.64f),
+          Color(0xFFF472B6).copy(alpha = 0.68f)
+        )
+      )
+      customTint != null -> Brush.verticalGradient(
+        colorStops = arrayOf(
+          0.0f to androidx.compose.ui.graphics.lerp(Color.White, customTint, 0.38f).copy(alpha = if (darkTheme) 0.56f else 0.92f),
+          0.45f to customTint.copy(alpha = 0.20f),
+          1.0f to customTint.copy(alpha = 0.32f)
+        )
+      )
+      darkTheme -> Brush.verticalGradient(
         colorStops = arrayOf(
           0.0f to Color.White.copy(alpha = if (amoledTheme) 0.36f else 0.46f),
           0.45f to Color.White.copy(alpha = 0.12f),
           1.0f to Color.White.copy(alpha = 0.24f)
         )
       )
-    } else {
-      Brush.verticalGradient(
+      else -> Brush.verticalGradient(
         colorStops = arrayOf(
           0.0f to Color.White.copy(alpha = 0.92f),
           0.55f to Color.Black.copy(alpha = 0.06f),
@@ -213,11 +237,12 @@ fun AurixCleanDock(
     }
   }
 
-  val activeLensBrush = remember(scheme.primary, scheme.tertiary, darkTheme) {
+  val activeTintBase = customTint ?: scheme.primary
+  val activeLensBrush = remember(activeTintBase, scheme.tertiary, darkTheme) {
     if (darkTheme) {
       Brush.horizontalGradient(
         colors = listOf(
-          scheme.primary.copy(alpha = 0.36f),
+          activeTintBase.copy(alpha = 0.36f),
           Color.White.copy(alpha = 0.22f),
           scheme.tertiary.copy(alpha = 0.30f)
         )
@@ -225,26 +250,26 @@ fun AurixCleanDock(
     } else {
       Brush.horizontalGradient(
         colors = listOf(
-          scheme.primary.copy(alpha = 0.18f),
+          activeTintBase.copy(alpha = 0.18f),
           Color.White.copy(alpha = 0.86f),
           scheme.tertiary.copy(alpha = 0.16f)
         )
       )
     }
   }
-  val activeLensBorderBrush = remember(scheme.primary, darkTheme) {
+  val activeLensBorderBrush = remember(activeTintBase, darkTheme) {
     if (darkTheme) {
       Brush.verticalGradient(
         colors = listOf(
           Color.White.copy(alpha = 0.54f),
-          scheme.primary.copy(alpha = 0.28f)
+          activeTintBase.copy(alpha = 0.30f)
         )
       )
     } else {
       Brush.verticalGradient(
         colors = listOf(
           Color.White.copy(alpha = 0.98f),
-          scheme.primary.copy(alpha = 0.24f)
+          activeTintBase.copy(alpha = 0.24f)
         )
       )
     }
@@ -258,9 +283,9 @@ fun AurixCleanDock(
     Color(0xFF14171F).copy(alpha = 0.64f)
   }
 
-  val hazeStyle = remember(baseGlassColor, hazeTintColor, effectiveBlurDp, clampedOpacity) {
+  val hazeStyle = remember(tintedGlassColor, hazeTintColor, effectiveBlurDp, clampedOpacity) {
     HazeStyle(
-      backgroundColor = baseGlassColor.copy(alpha = (clampedOpacity * 0.35f).coerceIn(0.015f, 0.34f)),
+      backgroundColor = tintedGlassColor.copy(alpha = (clampedOpacity * 0.28f).coerceIn(0.012f, 0.30f)),
       tint = HazeTint(hazeTintColor),
       blurRadius = effectiveBlurDp,
       noiseFactor = 0f

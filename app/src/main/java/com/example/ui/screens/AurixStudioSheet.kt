@@ -1,49 +1,106 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.*
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Widgets
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import com.example.R
 import com.example.model.Song
+import com.example.ui.glass.AurixCrystalTone
 import com.example.ui.glass.LocalAurixLiquidGlass
+import com.example.ui.glass.LocalAurixReducedMotion
+import com.example.ui.glass.aurixCrystalGlass
+import com.example.ui.glass.aurixLiquidTouch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private val AurixStudioEase = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
 /**
  * ============================================================================
- * AURIX CREATIVE STUDIO HUB
+ * AURIX CREATIVE STUDIO HUB (In-Window Translucent Liquid Glass Overlay)
  * ============================================================================
- * Unifies all creative tools in one Liquid Glass launchpad:
- *  - Lyrics Sync Studio (unlocked for everyone, no Developer Mode gate)
- *  - Lyric Video & Story Card Maker (9:16 TikTok/Reels export)
- *  - Cover Art Studio (custom album covers & studio typography)
- *  - Widget Studio (live home-screen widget customizer)
- *  - Monthly Recap & Insights
- *  - Audio Pro Equalizer
+ * Uses [LocalAurixOverlayHazeState] so live app screens & artwork blur smoothly
+ * directly behind the sheet and tiles without opaque black fills or bleed-through.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AurixStudioHubSheet(
   currentSong: Song?,
@@ -59,64 +116,125 @@ fun AurixStudioHubSheet(
   onDismiss: () -> Unit
 ) {
   val surfaceColor = MaterialTheme.colorScheme.surface
-  val bgColor = MaterialTheme.colorScheme.background
   val isDark = surfaceColor.luminance() < 0.5f
-  val isAmoled = isDark && bgColor == Color.Black
   val liquidGlass = LocalAurixLiquidGlass.current
+  val reducedMotion = LocalAurixReducedMotion.current
   val accent = MaterialTheme.colorScheme.primary
   val secondaryAccent = MaterialTheme.colorScheme.secondary
+  val customTint = liquidGlass.resolveTintColor(accent)
+  val density = LocalDensity.current
+  val scope = rememberCoroutineScope()
 
-  val sheetShape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
-  val glassFraction = ((liquidGlass.surfaceOpacity - 0.05f) / 0.75f).coerceIn(0f, 1f)
-  val sheetFill = when {
-    isAmoled -> Color(0xFF07060D).copy(alpha = androidx.compose.ui.util.lerp(0.70f, 0.97f, glassFraction))
-    isDark -> Color(0xFF0C0B16).copy(alpha = androidx.compose.ui.util.lerp(0.68f, 0.96f, glassFraction))
-    else -> surfaceColor.copy(alpha = androidx.compose.ui.util.lerp(0.80f, 0.97f, glassFraction))
-  }
-  val topBorderBrush = Brush.verticalGradient(
-    colors = if (isDark) {
-      listOf(Color.White.copy(alpha = 0.36f), Color.White.copy(alpha = 0.08f))
+  val openProgress = remember { Animatable(if (reducedMotion) 1f else 0f) }
+  val dragOffsetY = remember { Animatable(0f) }
+  var isDismissing by remember { mutableStateOf(false) }
+
+  val maxSlidePx = with(density) { 460.dp.toPx() }
+  val dismissThresholdPx = with(density) { 108.dp.toPx() }
+
+  LaunchedEffect(reducedMotion) {
+    if (reducedMotion) {
+      openProgress.snapTo(1f)
     } else {
-      listOf(Color.White.copy(alpha = 0.96f), Color.Black.copy(alpha = 0.08f))
+      openProgress.snapTo(0f)
+      openProgress.animateTo(
+        targetValue = 1f,
+        animationSpec = tween(durationMillis = 380, easing = AurixStudioEase)
+      )
     }
-  )
+  }
 
-  ModalBottomSheet(
-    onDismissRequest = onDismiss,
-    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    shape = sheetShape,
-    containerColor = Color.Transparent,
-    contentColor = MaterialTheme.colorScheme.onSurface,
-    scrimColor = Color.Black.copy(alpha = 0.58f),
-    tonalElevation = 0.dp,
-    dragHandle = null
+  fun dismissWithAnimation(afterDismiss: (() -> Unit)? = null) {
+    if (isDismissing) return
+    isDismissing = true
+    scope.launch {
+      if (!reducedMotion) {
+        openProgress.animateTo(
+          targetValue = 0f,
+          animationSpec = tween(durationMillis = 250, easing = AurixStudioEase)
+        )
+      }
+      onDismiss()
+      afterDismiss?.invoke()
+    }
+  }
+
+  BackHandler(enabled = !isDismissing) {
+    dismissWithAnimation()
+  }
+
+  val sheetShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+  val p = openProgress.value.coerceIn(0f, 1f)
+  val dragFrac = (dragOffsetY.value / maxSlidePx).coerceIn(0f, 1f)
+  val sheetAlpha = (p * (1f - dragFrac * 0.45f)).coerceIn(0f, 1f)
+  val sheetTranslationY = (1f - p) * maxSlidePx + dragOffsetY.value.coerceAtLeast(-22f)
+  val scrimAlpha = (if (isDark) 0.42f else 0.18f) * p * (1f - dragFrac)
+
+  val scrimInteraction = remember { MutableInteractionSource() }
+  val sheetInteraction = remember { MutableInteractionSource() }
+
+  Box(
+    modifier = Modifier
+      .fillMaxSize()
+      .background(Color(0xFF06050D).copy(alpha = scrimAlpha))
+      .clickable(
+        interactionSource = scrimInteraction,
+        indication = null,
+        enabled = !isDismissing
+      ) {
+        dismissWithAnimation()
+      },
+    contentAlignment = Alignment.BottomCenter
   ) {
     Box(
       modifier = Modifier
         .fillMaxWidth()
-        .clip(sheetShape)
-        .background(sheetFill)
-        .background(
-          Brush.radialGradient(
-            colors = listOf(
-              accent.copy(alpha = if (isDark) 0.22f else 0.11f),
-              Color.Transparent
-            ),
-            center = Offset(180f, 90f),
-            radius = 640f
-          )
+        .widthIn(max = 600.dp)
+        .statusBarsPadding()
+        .padding(top = 28.dp)
+        .graphicsLayer {
+          translationY = sheetTranslationY
+          val scale = lerp(0.96f, 1f, p)
+          scaleX = scale
+          scaleY = scale
+          alpha = sheetAlpha
+          transformOrigin = TransformOrigin(0.5f, 1f)
+        }
+        .aurixCrystalGlass(
+          shape = sheetShape,
+          darkTheme = isDark,
+          tone = AurixCrystalTone.NEUTRAL,
+          tintColor = customTint,
+          borderWidth = 1.dp,
+          cornerRadiusHint = 32.dp,
+          isOverlay = true
         )
-        .background(
-          Brush.radialGradient(
-            colors = listOf(
-              secondaryAccent.copy(alpha = if (isDark) 0.16f else 0.08f),
-              Color.Transparent
+        .drawBehind {
+          if (size.width <= 2f || size.height <= 2f) return@drawBehind
+          drawCircle(
+            brush = Brush.radialGradient(
+              colors = listOf(customTint.copy(alpha = if (isDark) 0.14f else 0.08f), Color.Transparent),
+              center = Offset(size.width * 0.18f, size.height * 0.14f),
+              radius = size.maxDimension * 0.62f
             ),
-            center = Offset(860f, 420f),
-            radius = 580f
+            radius = size.maxDimension * 0.62f,
+            center = Offset(size.width * 0.18f, size.height * 0.14f)
           )
+          drawCircle(
+            brush = Brush.radialGradient(
+              colors = listOf(secondaryAccent.copy(alpha = if (isDark) 0.11f else 0.06f), Color.Transparent),
+              center = Offset(size.width * 0.85f, size.height * 0.55f),
+              radius = size.maxDimension * 0.54f
+            ),
+            radius = size.maxDimension * 0.54f,
+            center = Offset(size.width * 0.85f, size.height * 0.55f)
+          )
+        }
+        .clickable(
+          interactionSource = sheetInteraction,
+          indication = null,
+          onClick = {}
         )
-        .border(1.dp, topBorderBrush, sheetShape)
     ) {
       Column(
         modifier = Modifier
@@ -128,15 +246,58 @@ fun AurixStudioHubSheet(
           .testTag("aurix_studio_hub_sheet"),
         verticalArrangement = Arrangement.spacedBy(14.dp)
       ) {
-        // Grab handle
+        // Swipeable grab handle
         Box(
           modifier = Modifier
-            .align(Alignment.CenterHorizontally)
-            .width(40.dp)
-            .height(4.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f))
-        )
+            .fillMaxWidth()
+            .pointerInput(isDismissing) {
+              if (isDismissing) return@pointerInput
+              detectVerticalDragGestures(
+                onVerticalDrag = { change, dragAmount ->
+                  change.consume()
+                  scope.launch {
+                    dragOffsetY.snapTo((dragOffsetY.value + dragAmount).coerceAtLeast(-22f))
+                  }
+                },
+                onDragEnd = {
+                  scope.launch {
+                    if (dragOffsetY.value >= dismissThresholdPx) {
+                      dismissWithAnimation()
+                    } else {
+                      dragOffsetY.animateTo(
+                        targetValue = 0f,
+                        animationSpec = if (reducedMotion) snap() else spring(
+                          dampingRatio = 0.68f,
+                          stiffness = Spring.StiffnessMedium
+                        )
+                      )
+                    }
+                  }
+                },
+                onDragCancel = {
+                  scope.launch {
+                    dragOffsetY.animateTo(
+                      targetValue = 0f,
+                      animationSpec = if (reducedMotion) snap() else spring(
+                        dampingRatio = 0.68f,
+                        stiffness = Spring.StiffnessMedium
+                      )
+                    )
+                  }
+                }
+              )
+            }
+            .padding(vertical = 4.dp),
+          contentAlignment = Alignment.Center
+        ) {
+          Box(
+            modifier = Modifier
+              .width(42.dp)
+              .height(4.dp)
+              .clip(CircleShape)
+              .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.42f))
+          )
+        }
 
         // Header
         Row(
@@ -153,9 +314,7 @@ fun AurixStudioHubSheet(
                 modifier = Modifier
                   .size(30.dp)
                   .clip(RoundedCornerShape(10.dp))
-                  .background(
-                    Brush.linearGradient(listOf(accent, secondaryAccent))
-                  ),
+                  .background(Brush.linearGradient(listOf(accent, secondaryAccent))),
                 contentAlignment = Alignment.Center
               ) {
                 Icon(
@@ -182,7 +341,7 @@ fun AurixStudioHubSheet(
             )
           }
           IconButton(
-            onClick = onDismiss,
+            onClick = { dismissWithAnimation() },
             modifier = Modifier
               .minimumInteractiveComponentSize()
               .testTag("studio_hub_close_button")
@@ -190,18 +349,19 @@ fun AurixStudioHubSheet(
             Icon(
               imageVector = Icons.Rounded.Close,
               contentDescription = stringResource(id = R.string.cd_close_sheet),
-              tint = MaterialTheme.colorScheme.onSurfaceVariant
+              tint = MaterialTheme.colorScheme.onSurface
             )
           }
         }
 
-        // Active Song Context Strip
+        // Active Song Context Strip (Translucent crystal capsule synced to glass settings)
+        val stripAlpha = (if (isDark) 0.08f else 0.36f) * liquidGlass.resolvedOpacityScale().coerceIn(0.45f, 1.45f)
         Surface(
           shape = RoundedCornerShape(18.dp),
-          color = if (isDark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.04f),
+          color = (if (isDark) Color.White else Color.White).copy(alpha = stripAlpha.coerceIn(0.04f, 0.72f)),
           border = BorderStroke(
             1.dp,
-            if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.07f)
+            if (isDark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.76f)
           ),
           modifier = Modifier.fillMaxWidth()
         ) {
@@ -267,12 +427,10 @@ fun AurixStudioHubSheet(
             isDark = isDark,
             enabled = currentSong != null,
             badgeText = if (currentSong == null) stringResource(id = R.string.studio_play_song_badge) else null,
+            staggerDelayMs = 40,
             testTag = "studio_tile_lyrics_sync",
             modifier = Modifier.weight(1f),
-            onClick = {
-              onDismiss()
-              onOpenLyricsSyncStudio()
-            }
+            onClick = { dismissWithAnimation(onOpenLyricsSyncStudio) }
           )
           StudioFeatureTile(
             title = stringResource(id = R.string.studio_tile_video_title),
@@ -282,12 +440,10 @@ fun AurixStudioHubSheet(
             isDark = isDark,
             enabled = currentSong != null,
             badgeText = if (currentSong == null) stringResource(id = R.string.studio_play_song_badge) else "9:16",
+            staggerDelayMs = 80,
             testTag = "studio_tile_lyric_video",
             modifier = Modifier.weight(1f),
-            onClick = {
-              onDismiss()
-              onOpenLyricVideoMaker()
-            }
+            onClick = { dismissWithAnimation(onOpenLyricVideoMaker) }
           )
         }
 
@@ -306,12 +462,10 @@ fun AurixStudioHubSheet(
             gradientColors = listOf(Color(0xFF06B6D4), Color(0xFF3B82F6)),
             isDark = isDark,
             enabled = true,
+            staggerDelayMs = 120,
             testTag = "studio_tile_cover_art",
             modifier = Modifier.weight(1f),
-            onClick = {
-              onDismiss()
-              onOpenCoverArtStudio()
-            }
+            onClick = { dismissWithAnimation(onOpenCoverArtStudio) }
           )
           StudioFeatureTile(
             title = stringResource(id = R.string.studio_tile_widgets_title),
@@ -320,12 +474,10 @@ fun AurixStudioHubSheet(
             gradientColors = listOf(Color(0xFFF59E0B), Color(0xFFEF4444)),
             isDark = isDark,
             enabled = true,
+            staggerDelayMs = 160,
             testTag = "studio_tile_widget_studio",
             modifier = Modifier.weight(1f),
-            onClick = {
-              onDismiss()
-              onOpenWidgetStudio()
-            }
+            onClick = { dismissWithAnimation(onOpenWidgetStudio) }
           )
         }
 
@@ -341,10 +493,7 @@ fun AurixStudioHubSheet(
             isDark = isDark,
             testTag = "studio_pill_recap",
             modifier = Modifier.weight(1f),
-            onClick = {
-              onDismiss()
-              onOpenMonthlyRecap()
-            }
+            onClick = { dismissWithAnimation(onOpenMonthlyRecap) }
           )
           StudioQuickPill(
             label = stringResource(id = R.string.studio_pill_insights),
@@ -353,10 +502,7 @@ fun AurixStudioHubSheet(
             isDark = isDark,
             testTag = "studio_pill_insights",
             modifier = Modifier.weight(1f),
-            onClick = {
-              onDismiss()
-              onOpenInsights()
-            }
+            onClick = { dismissWithAnimation(onOpenInsights) }
           )
           StudioQuickPill(
             label = stringResource(id = R.string.studio_pill_eq),
@@ -365,10 +511,7 @@ fun AurixStudioHubSheet(
             isDark = isDark,
             testTag = "studio_pill_eq",
             modifier = Modifier.weight(1f),
-            onClick = {
-              onDismiss()
-              onOpenEqualizer()
-            }
+            onClick = { dismissWithAnimation(onOpenEqualizer) }
           )
         }
       }
@@ -385,39 +528,103 @@ private fun StudioFeatureTile(
   isDark: Boolean,
   enabled: Boolean,
   badgeText: String? = null,
+  staggerDelayMs: Int = 0,
   testTag: String,
   modifier: Modifier = Modifier,
   onClick: () -> Unit
 ) {
+  val liquidGlass = LocalAurixLiquidGlass.current
+  val glassStyle = liquidGlass.style
+  val reducedMotion = LocalAurixReducedMotion.current
+  val customTint = liquidGlass.tintPreset.fixedColor
+  val opacityScale = liquidGlass.resolvedOpacityScale()
+  val interactionSource = remember { MutableInteractionSource() }
+  val haptic = LocalHapticFeedback.current
+  val density = LocalDensity.current
+
+  val enterAnim = remember { Animatable(if (reducedMotion) 1f else 0f) }
+  LaunchedEffect(reducedMotion) {
+    if (reducedMotion) {
+      enterAnim.snapTo(1f)
+    } else {
+      delay(staggerDelayMs.toLong())
+      enterAnim.animateTo(1f, tween(340, easing = AurixStudioEase))
+    }
+  }
+
   val shape = RoundedCornerShape(22.dp)
+  val tintMix = if (customTint != null) glassStyle.tintStrength else if (glassStyle.isPrism) 0.12f else 0f
   val surfaceFill = if (isDark) {
-    Brush.verticalGradient(
+    val cTop = customTint?.let { lerp(Color.White, it, tintMix) } ?: Color.White
+    val cBot = customTint?.let { lerp(Color.White, it, tintMix * 0.7f) } ?: Color.White
+    val a1 = ((if (enabled) 0.14f else 0.06f) * opacityScale).coerceIn(0.03f, 0.36f)
+    val a2 = ((if (enabled) 0.05f else 0.02f) * opacityScale).coerceIn(0.01f, 0.22f)
+    Brush.verticalGradient(listOf(cTop.copy(alpha = a1), cBot.copy(alpha = a2)))
+  } else {
+    val cTop = customTint?.let { lerp(Color.White, it, tintMix * 0.35f) } ?: Color.White
+    val cBot = customTint?.let { lerp(Color(0xFFF1F5F9), it, tintMix * 0.42f) } ?: Color(0xFFF1F5F9)
+    val a1 = ((if (enabled) 0.62f else 0.38f) * opacityScale).coerceIn(0.16f, 0.92f)
+    val a2 = ((if (enabled) 0.46f else 0.26f) * opacityScale).coerceIn(0.10f, 0.84f)
+    Brush.verticalGradient(listOf(cTop.copy(alpha = a1), cBot.copy(alpha = a2)))
+  }
+  val borderScale = (opacityScale * glassStyle.borderBoost).coerceIn(0.55f, 1.40f)
+  val borderBrush = when {
+    glassStyle.isPrism -> Brush.linearGradient(
       listOf(
-        Color.White.copy(alpha = if (enabled) 0.13f else 0.05f),
-        Color.White.copy(alpha = if (enabled) 0.04f else 0.02f)
+        Color(0xFF67E8F9).copy(alpha = 0.56f * borderScale.coerceAtMost(1.2f)),
+        Color.White.copy(alpha = 0.48f),
+        Color(0xFFC084FC).copy(alpha = 0.48f)
       )
     )
-  } else {
-    Brush.verticalGradient(
+    customTint != null -> Brush.verticalGradient(
       listOf(
-        Color.White.copy(alpha = if (enabled) 0.94f else 0.55f),
-        Color(0xFFF1F5F9).copy(alpha = if (enabled) 0.88f else 0.50f)
+        lerp(customTint, Color.White, 0.40f).copy(alpha = if (enabled) 0.50f else 0.20f),
+        customTint.copy(alpha = if (enabled) 0.22f else 0.08f)
+      )
+    )
+    isDark -> Brush.verticalGradient(
+      listOf(
+        Color.White.copy(alpha = if (enabled) 0.28f else 0.10f),
+        Color.White.copy(alpha = if (enabled) 0.08f else 0.04f)
+      )
+    )
+    else -> Brush.verticalGradient(
+      listOf(
+        Color.White.copy(alpha = if (enabled) 0.92f else 0.50f),
+        Color.Black.copy(alpha = if (enabled) 0.08f else 0.04f)
       )
     )
   }
-  val borderColor = if (isDark) {
-    Color.White.copy(alpha = if (enabled) 0.18f else 0.07f)
-  } else {
-    Color.Black.copy(alpha = if (enabled) 0.09f else 0.05f)
-  }
+
+  val enterLiftPx = with(density) { 12.dp.toPx() }
+  val e = enterAnim.value
 
   Box(
     modifier = modifier
+      .minimumInteractiveComponentSize()
       .heightIn(min = 128.dp)
+      .graphicsLayer {
+        alpha = e
+        translationY = (1f - e) * enterLiftPx
+      }
+      .aurixLiquidTouch(
+        interactionSource = interactionSource,
+        enabled = enabled,
+        pressedScale = 0.95f,
+        glowShape = shape
+      )
       .clip(shape)
       .background(surfaceFill)
-      .border(1.dp, borderColor, shape)
-      .clickable(enabled = enabled, onClick = onClick)
+      .border(1.dp, borderBrush, shape)
+      .clickable(
+        interactionSource = interactionSource,
+        indication = LocalIndication.current,
+        enabled = enabled,
+        role = Role.Button
+      ) {
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        onClick()
+      }
       .padding(14.dp)
       .testTag(testTag)
   ) {
@@ -451,7 +658,7 @@ private fun StudioFeatureTile(
         if (!badgeText.isNullOrBlank()) {
           Surface(
             shape = CircleShape,
-            color = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.06f)
+            color = if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.06f)
           ) {
             Text(
               text = badgeText,
@@ -492,16 +699,39 @@ private fun StudioQuickPill(
   modifier: Modifier = Modifier,
   onClick: () -> Unit
 ) {
+  val liquidGlass = LocalAurixLiquidGlass.current
+  val customTint = liquidGlass.tintPreset.fixedColor
+  val opacityScale = liquidGlass.resolvedOpacityScale()
+  val interactionSource = remember { MutableInteractionSource() }
+  val haptic = LocalHapticFeedback.current
+  val pillShape = RoundedCornerShape(16.dp)
+  val fillAlpha = (if (isDark) 0.10f else 0.42f) * opacityScale.coerceIn(0.45f, 1.45f)
+  val borderColor = when {
+    liquidGlass.style.isPrism -> Color(0xFF67E8F9).copy(alpha = 0.45f)
+    customTint != null -> customTint.copy(alpha = 0.42f)
+    isDark -> Color.White.copy(alpha = 0.18f)
+    else -> Color.White.copy(alpha = 0.85f)
+  }
+
   Surface(
-    onClick = onClick,
-    shape = RoundedCornerShape(16.dp),
-    color = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.045f),
-    border = BorderStroke(
-      1.dp,
-      if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
+    onClick = {
+      haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+      onClick()
+    },
+    interactionSource = interactionSource,
+    shape = pillShape,
+    color = (customTint?.let { lerp(Color.White, it, 0.25f) } ?: Color.White).copy(
+      alpha = fillAlpha.coerceIn(0.04f, 0.72f)
     ),
+    border = BorderStroke(1.dp, borderColor),
     modifier = modifier
+      .minimumInteractiveComponentSize()
       .defaultMinSize(minHeight = 48.dp)
+      .aurixLiquidTouch(
+        interactionSource = interactionSource,
+        pressedScale = 0.95f,
+        glowShape = pillShape
+      )
       .testTag(testTag)
   ) {
     Row(

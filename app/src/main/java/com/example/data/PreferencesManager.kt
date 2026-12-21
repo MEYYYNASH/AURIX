@@ -55,6 +55,8 @@ class PreferencesManager(private val context: Context) {
     const val DEFAULT_DYNAMIC_BG_BLUR = 60f
     const val DEFAULT_GLASS_BLUR_DP = 28f
     const val DEFAULT_GLASS_SURFACE_OPACITY = 0.30f
+    const val DEFAULT_GLASS_STYLE = "clear"
+    const val DEFAULT_GLASS_TINT = "auto"
     const val MAX_LIBRARY_RECENT_SEARCHES = 5
     private const val RECENT_SEARCH_DELIMITER = "\u001F"
 
@@ -92,6 +94,8 @@ class PreferencesManager(private val context: Context) {
     val NAV_GLASS_THEME = stringPreferencesKey("nav_glass_theme_v2")
     val NAV_GLASS_BLUR = floatPreferencesKey("nav_glass_blur")
     val GLASS_SURFACE_OPACITY = floatPreferencesKey("glass_surface_opacity")
+    val GLASS_STYLE = stringPreferencesKey("glass_style")
+    val GLASS_TINT = stringPreferencesKey("glass_tint")
     val AUTO_CLEAN_YOUTUBE_TITLES = booleanPreferencesKey("auto_clean_youtube_titles")
     val NOW_PLAYING_VISUALIZER_ENABLED = booleanPreferencesKey("now_playing_visualizer_enabled")
     val LIBRARY_RECENT_SEARCHES = stringPreferencesKey("library_recent_searches")
@@ -229,6 +233,8 @@ class PreferencesManager(private val context: Context) {
   val navGlassTheme: Flow<String> = safeDataFlow.map { prefs -> prefs[NAV_GLASS_THEME] ?: "system" }
   val navGlassBlur: Flow<Float> = safeDataFlow.map { prefs -> (prefs[NAV_GLASS_BLUR] ?: DEFAULT_GLASS_BLUR_DP).coerceIn(0f, 40f) }
   val glassSurfaceOpacity: Flow<Float> = safeDataFlow.map { prefs -> (prefs[GLASS_SURFACE_OPACITY] ?: DEFAULT_GLASS_SURFACE_OPACITY).coerceIn(0.05f, 0.80f) }
+  val glassStyle: Flow<String> = safeDataFlow.map { prefs -> prefs[GLASS_STYLE] ?: DEFAULT_GLASS_STYLE }
+  val glassTint: Flow<String> = safeDataFlow.map { prefs -> prefs[GLASS_TINT] ?: DEFAULT_GLASS_TINT }
   val autoCleanYoutubeTitles: Flow<Boolean> = safeDataFlow.map { prefs -> prefs[AUTO_CLEAN_YOUTUBE_TITLES] ?: true }
   val nowPlayingVisualizerEnabled: Flow<Boolean> = safeDataFlow.map { prefs -> prefs[NOW_PLAYING_VISUALIZER_ENABLED] ?: true }
   val libraryRecentSearches: Flow<List<String>> = safeDataFlow.map { prefs ->
@@ -373,10 +379,14 @@ class PreferencesManager(private val context: Context) {
   suspend fun setNavGlassTheme(themeId: String) { context.dataStore.edit { it[NAV_GLASS_THEME] = themeId } }
   suspend fun setNavGlassBlur(blurPx: Float) { context.dataStore.edit { it[NAV_GLASS_BLUR] = blurPx.coerceIn(0f, 40f) } }
   suspend fun setGlassSurfaceOpacity(opacity: Float) { context.dataStore.edit { it[GLASS_SURFACE_OPACITY] = opacity.coerceIn(0.05f, 0.80f) } }
+  suspend fun setGlassStyle(styleId: String) { context.dataStore.edit { it[GLASS_STYLE] = styleId } }
+  suspend fun setGlassTint(tintId: String) { context.dataStore.edit { it[GLASS_TINT] = tintId } }
   suspend fun resetLiquidGlassSurface() {
     context.dataStore.edit { prefs ->
       prefs[NAV_GLASS_BLUR] = DEFAULT_GLASS_BLUR_DP
       prefs[GLASS_SURFACE_OPACITY] = DEFAULT_GLASS_SURFACE_OPACITY
+      prefs[GLASS_STYLE] = DEFAULT_GLASS_STYLE
+      prefs[GLASS_TINT] = DEFAULT_GLASS_TINT
     }
   }
 

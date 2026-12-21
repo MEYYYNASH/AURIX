@@ -86,6 +86,7 @@ import com.example.ui.glass.AurixLiquidGlassConfig
 import com.example.ui.glass.LocalAurixCrystalShimmerPhase
 import com.example.ui.glass.LocalAurixHazeState
 import com.example.ui.glass.LocalAurixLiquidGlass
+import com.example.ui.glass.LocalAurixOverlayHazeState
 import com.example.ui.glass.LocalAurixReducedMotion
 import com.example.ui.glass.aurixGlassHazeStyle
 import com.example.ui.theme.*
@@ -543,6 +544,8 @@ private fun AurixMainShell(
   val navGlassTheme by viewModel.navGlassTheme.collectAsStateWithLifecycle()
   val navGlassBlur by viewModel.navGlassBlur.collectAsStateWithLifecycle()
   val glassSurfaceOpacity by viewModel.glassSurfaceOpacity.collectAsStateWithLifecycle()
+  val glassStyle by viewModel.glassStyle.collectAsStateWithLifecycle()
+  val glassTint by viewModel.glassTint.collectAsStateWithLifecycle()
   val smartRecommendations by viewModel.smartRecommendations.collectAsStateWithLifecycle()
   val moodFlowEnabled by viewModel.moodFlowEnabled.collectAsStateWithLifecycle()
   val moodFlowCurrentPick by viewModel.moodFlowCurrentPick.collectAsStateWithLifecycle()
@@ -727,10 +730,12 @@ private fun AurixMainShell(
   val appHazeState = remember { HazeState() }
   val dockHazeState = remember { HazeState() }
   val hazeBgColor = if (amoledTheme) Color.Black else MaterialTheme.colorScheme.background
-  val liquidGlassConfig = remember(effectiveGlassBlur, effectiveGlassOpacity) {
+  val liquidGlassConfig = remember(effectiveGlassBlur, effectiveGlassOpacity, glassStyle, glassTint) {
     AurixLiquidGlassConfig(
       blurRadiusDp = effectiveGlassBlur,
-      surfaceOpacity = effectiveGlassOpacity
+      surfaceOpacity = effectiveGlassOpacity,
+      glassStyleId = glassStyle,
+      glassTintId = glassTint
     )
   }
   val appHazeStyle = remember(darkTheme, hazeBgColor, effectiveGlassBlur) {
@@ -758,6 +763,7 @@ private fun AurixMainShell(
   CompositionLocalProvider(
     LocalDynamicBgCustomization provides dynamicBgCustomization,
     LocalAurixHazeState provides appHazeState,
+    LocalAurixOverlayHazeState provides dockHazeState,
     LocalHazeStyle provides appHazeStyle,
     LocalAurixReducedMotion provides effectiveReducedMotion,
     LocalAurixLiquidGlass provides liquidGlassConfig,
@@ -2643,6 +2649,8 @@ private fun AurixSettingsScreenDestination(
   val playerSkinSyncApp by viewModel.playerSkinSyncApp.collectAsStateWithLifecycle()
   val glassBlurRadiusDp by viewModel.navGlassBlur.collectAsStateWithLifecycle()
   val glassSurfaceOpacity by viewModel.glassSurfaceOpacity.collectAsStateWithLifecycle()
+  val glassStyle by viewModel.glassStyle.collectAsStateWithLifecycle()
+  val glassTint by viewModel.glassTint.collectAsStateWithLifecycle()
   val performanceMode by viewModel.performanceMode.collectAsStateWithLifecycle()
   val lyricsKhmerTranslationEnabled by viewModel.lyricsKhmerTranslationEnabled.collectAsStateWithLifecycle()
   val backupBusy by viewModel.backupBusy.collectAsStateWithLifecycle()
@@ -2764,6 +2772,10 @@ private fun AurixSettingsScreenDestination(
     onGlassBlurRadiusChanged = { viewModel.setNavGlassBlur(it) },
     onGlassSurfaceOpacityChanged = { viewModel.setGlassSurfaceOpacity(it) },
     onResetLiquidGlass = { viewModel.resetLiquidGlassSurface() },
+    glassStyle = glassStyle,
+    glassTint = glassTint,
+    onGlassStyleChanged = { viewModel.setGlassStyle(it) },
+    onGlassTintChanged = { viewModel.setGlassTint(it) },
     performanceMode = performanceMode,
     onPerformanceModeChanged = { viewModel.setPerformanceMode(it) },
     onOpenStudioHub = onOpenStudioHub,

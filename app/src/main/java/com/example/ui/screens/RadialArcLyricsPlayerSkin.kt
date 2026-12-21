@@ -1937,34 +1937,82 @@ private fun RadialTopRightSettingsPopover(
   BackHandler(enabled = true, onBack = onDismiss)
 
   val liquidGlass = LocalAurixLiquidGlass.current
+  val glassStyle = liquidGlass.style
   val reducedMotion = LocalAurixReducedMotion.current
-  val effectiveBlurDp = (
-    if (reducedMotion) liquidGlass.blurRadiusDp.coerceIn(0f, 10f)
-    else liquidGlass.blurRadiusDp.coerceIn(0f, 40f)
-  ).dp
+  val customTint = liquidGlass.tintPreset.fixedColor
+  val opacityScale = liquidGlass.resolvedOpacityScale()
+  val rawBlur = if (reducedMotion) liquidGlass.blurRadiusDp.coerceIn(0f, 10f) else liquidGlass.blurRadiusDp.coerceIn(0f, 40f)
+  val effectiveBlurDp = (if (rawBlur > 0.2f) maxOf(rawBlur, if (reducedMotion) 10f else 18f) else 0f).dp
   val glassFraction = ((liquidGlass.surfaceOpacity - 0.05f) / 0.75f).coerceIn(0f, 1f)
   val supportsBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && effectiveBlurDp > 0.5.dp
 
+  val openAnim = remember { Animatable(if (reducedMotion) 1f else 0f) }
+  LaunchedEffect(reducedMotion) {
+    if (reducedMotion) {
+      openAnim.snapTo(1f)
+    } else {
+      openAnim.snapTo(0f)
+      openAnim.animateTo(1f, tween(durationMillis = 320, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)))
+    }
+  }
+  val animP = openAnim.value.coerceIn(0f, 1f)
+
   val popoverShape = RoundedCornerShape(24.dp)
-  val glassStyle = remember(effectiveBlurDp, glassFraction) {
+  val tintMix = if (customTint != null) glassStyle.tintStrength else if (glassStyle.isPrism) 0.14f else 0f
+  val hazeTintColor = if (customTint != null) {
+    customTint.copy(alpha = (liquidGlass.surfaceOpacity * glassStyle.tintStrength * 0.42f).coerceIn(0.02f, 0.22f))
+  } else if (glassStyle == com.example.ui.glass.AurixGlassStyle.SMOKED) {
+    Color(0xFF060812).copy(alpha = 0.22f)
+  } else {
+    Color.Transparent
+  }
+  val popoverHazeStyle = remember(effectiveBlurDp, hazeTintColor) {
     HazeStyle(
-      backgroundColor = Color(0xFF10131D).copy(alpha = androidx.compose.ui.util.lerp(0.12f, 0.64f, glassFraction)),
-      tint = HazeTint(Color.White.copy(alpha = androidx.compose.ui.util.lerp(0.04f, 0.16f, glassFraction))),
-      blurRadius = effectiveBlurDp
+      backgroundColor = Color(0xFF0B0E18).copy(alpha = 0.10f),
+      tint = HazeTint(hazeTintColor),
+      blurRadius = effectiveBlurDp,
+      noiseFactor = 0f
     )
   }
-  val frostedFillBrush = remember(glassFraction, accentColor) {
-    val aTop = androidx.compose.ui.util.lerp(0.24f, 0.78f, glassFraction)
-    val aMid = androidx.compose.ui.util.lerp(0.18f, 0.72f, glassFraction)
-    val aBot = androidx.compose.ui.util.lerp(0.22f, 0.76f, glassFraction)
+  val frostedFillBrush = remember(opacityScale, accentColor, supportsBlur, customTint, glassStyle) {
+    val baseTop = if (glassStyle == com.example.ui.glass.AurixGlassStyle.SMOKED) Color(0xFF070912) else Color(0xFF191D2B)
+    val baseMid = if (glassStyle == com.example.ui.glass.AurixGlassStyle.SMOKED) Color(0xFF05060D) else Color(0xFF0E1019)
+    val baseBot = if (glassStyle == com.example.ui.glass.AurixGlassStyle.SMOKED) Color(0xFF070912) else lerp(Color(0xFF121520), accentColor, 0.14f)
+    val topC = if (customTint != null) lerp(baseTop, customTint, tintMix) else baseTop
+    val midC = if (customTint != null) lerp(baseMid, customTint, tintMix * 0.72f) else baseMid
+    val botC = if (customTint != null) lerp(baseBot, customTint, tintMix * 0.84f) else baseBot
+    val floor = if (!supportsBlur) 0.54f else 0.04f
+    val aTop = ((if (supportsBlur) 0.24f else 0.58f) * opacityScale).coerceIn(floor, 0.76f)
+    val aMid = ((if (supportsBlur) 0.16f else 0.52f) * opacityScale).coerceIn(floor * 0.9f, 0.70f)
+    val aBot = ((if (supportsBlur) 0.20f else 0.56f) * opacityScale).coerceIn(floor, 0.74f)
     Brush.linearGradient(
-      colors = listOf(
-        Color(0xFF191D2B).copy(alpha = aTop),
-        Color(0xFF0E1019).copy(alpha = aMid),
-        lerp(Color(0xFF121520), accentColor, 0.12f).copy(alpha = aBot)
-      ),
+      colors = listOf(topC.copy(alpha = aTop), midC.copy(alpha = aMid), botC.copy(alpha = aBot)),
       start = Offset.Zero,
       end = Offset(620f, 760f)
+    )
+  }
+  val borderScale = (opacityScale * glassStyle.borderBoost).coerceIn(0.50f, 1.45f)
+  val borderBrush = when {
+    glassStyle.isPrism -> Brush.linearGradient(
+      listOf(
+        Color(0xFF67E8F9).copy(alpha = (0.72f * borderScale).coerceIn(0.30f, 0.95f)),
+        Color.White.copy(alpha = (0.64f * borderScale).coerceIn(0.28f, 0.92f)),
+        Color(0xFFC084FC).copy(alpha = (0.58f * borderScale).coerceIn(0.24f, 0.88f)),
+        Color(0xFFF472B6).copy(alpha = (0.52f * borderScale).coerceIn(0.22f, 0.84f))
+      )
+    )
+    customTint != null -> Brush.verticalGradient(
+      listOf(
+        lerp(customTint, Color.White, 0.40f).copy(alpha = (0.72f * borderScale).coerceIn(0.24f, 0.92f)),
+        customTint.copy(alpha = (0.34f * borderScale).coerceIn(0.12f, 0.65f))
+      )
+    )
+    else -> Brush.linearGradient(
+      colors = listOf(
+        Color.White.copy(alpha = (0.42f * borderScale).coerceIn(0.18f, 0.70f)),
+        Color.White.copy(alpha = (0.12f * borderScale).coerceIn(0.06f, 0.28f)),
+        accentColor.copy(alpha = (0.32f * borderScale).coerceIn(0.14f, 0.56f))
+      )
     )
   }
   val pillIdleAlpha = androidx.compose.ui.util.lerp(0.07f, 0.14f, glassFraction)
@@ -1972,7 +2020,7 @@ private fun RadialTopRightSettingsPopover(
   Box(
     modifier = Modifier
       .fillMaxSize()
-      .background(Color.Black.copy(alpha = 0.24f))
+      .background(Color.Black.copy(alpha = 0.20f * animP))
       .clickable(
         interactionSource = remember { MutableInteractionSource() },
         indication = null,
@@ -1986,19 +2034,17 @@ private fun RadialTopRightSettingsPopover(
         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
         .padding(top = 56.dp, end = 16.dp)
         .width(popoverWidth)
-        .drawBehind {
-          val cornerPx = 24.dp.toPx()
-          drawRoundRect(
-            color = Color(0xFF020308).copy(alpha = 0.44f),
-            topLeft = Offset(0f, 8.dp.toPx()),
-            size = size,
-            cornerRadius = CornerRadius(cornerPx, cornerPx)
-          )
+        .graphicsLayer {
+          val sc = androidx.compose.ui.util.lerp(0.86f, 1f, animP)
+          scaleX = sc
+          scaleY = sc
+          alpha = animP
+          transformOrigin = TransformOrigin(1f, 0f)
         }
         .clip(popoverShape)
         .then(
           if (supportsBlur) {
-            Modifier.hazeChild(state = hazeState, style = glassStyle)
+            Modifier.hazeChild(state = hazeState, style = popoverHazeStyle)
           } else {
             Modifier
           }
@@ -2006,12 +2052,13 @@ private fun RadialTopRightSettingsPopover(
         .background(frostedFillBrush)
         .drawBehind {
           // 135° frosted crystal specular gloss + crisp top catch-light rim
+          val sheenAlpha = (0.12f * opacityScale).coerceIn(0.04f, 0.22f)
           drawRect(
             brush = Brush.linearGradient(
               colors = listOf(
-                Color.White.copy(alpha = 0.16f),
-                Color.White.copy(alpha = 0.02f),
-                Color.White.copy(alpha = 0.09f)
+                Color.White.copy(alpha = sheenAlpha),
+                Color.Transparent,
+                Color.White.copy(alpha = sheenAlpha * 0.5f)
               ),
               start = Offset.Zero,
               end = Offset(size.width, size.height)
@@ -2022,7 +2069,7 @@ private fun RadialTopRightSettingsPopover(
             brush = Brush.horizontalGradient(
               colors = listOf(
                 Color.Transparent,
-                Color.White.copy(alpha = 0.72f),
+                Color.White.copy(alpha = (0.68f * borderScale).coerceIn(0.28f, 0.88f)),
                 Color.Transparent
               ),
               startX = lineInset,
@@ -2035,13 +2082,7 @@ private fun RadialTopRightSettingsPopover(
         }
         .border(
           width = 1.dp,
-          brush = Brush.linearGradient(
-            colors = listOf(
-              Color.White.copy(alpha = 0.36f),
-              Color.White.copy(alpha = 0.10f),
-              accentColor.copy(alpha = 0.28f)
-            )
-          ),
+          brush = borderBrush,
           shape = popoverShape
         )
         .clickable(

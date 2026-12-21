@@ -77,8 +77,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
@@ -100,6 +100,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInParent
@@ -120,6 +121,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import com.example.R
+import com.example.ui.glass.AurixCrystalTone
+import com.example.ui.glass.LocalAurixLiquidGlass
+import com.example.ui.glass.aurixCrystalGlass
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -274,9 +278,12 @@ fun CreateAlbumBottomSheetOverlay(
     return
   }
 
+  val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+  val liquidGlass = LocalAurixLiquidGlass.current
   val darkGlassViolet = MaterialTheme.colorScheme.primary
-  val darkGlassLightViolet = lerp(darkGlassViolet, Color.White, 0.32f)
+  val darkGlassLightViolet = if (isDark) lerp(darkGlassViolet, Color.White, 0.32f) else darkGlassViolet
   val darkGlassSecondaryGlow = lerp(darkGlassViolet, DarkGlassMagenta, 0.28f)
+  val customTint = liquidGlass.resolveTintColor(darkGlassViolet)
 
   var title by remember { mutableStateOf("") }
   var artist by remember { mutableStateOf(defaultArtist) }
@@ -454,7 +461,7 @@ fun CreateAlbumBottomSheetOverlay(
         }
     )
 
-    // Sheet container
+    // Sheet container (Translucent Liquid Glass Haze overlay synced to user Glass Style & Tint)
     Box(
       modifier = Modifier
         .fillMaxWidth()
@@ -462,19 +469,20 @@ fun CreateAlbumBottomSheetOverlay(
           translationY = totalTranslationY
           alpha = dragFadeAlpha.coerceIn(0f, 1f)
         }
-        .shadow(
-          elevation = 26.dp,
+        .aurixCrystalGlass(
           shape = sheetShape,
-          ambientColor = darkGlassViolet.copy(alpha = 0.36f),
-          spotColor = darkGlassSecondaryGlow.copy(alpha = 0.30f)
+          darkTheme = isDark,
+          tone = AurixCrystalTone.NEUTRAL,
+          tintColor = customTint,
+          borderWidth = 1.dp,
+          cornerRadiusHint = 34.dp,
+          isOverlay = true
         )
-        .clip(sheetShape)
-        .background(DarkGlassBg)
         .drawBehind {
-          // User accent & reactive preset radial glows
+          // User accent & reactive preset radial glows (low alpha so background stays clearly visible)
           drawCircle(
             brush = Brush.radialGradient(
-              colors = listOf(darkGlassViolet.copy(alpha = 0.25f), Color.Transparent),
+              colors = listOf(darkGlassViolet.copy(alpha = if (isDark) 0.16f else 0.08f), Color.Transparent),
               center = Offset(size.width * 0.16f, size.height * 0.12f),
               radius = size.maxDimension * 0.65f
             ),
@@ -483,7 +491,7 @@ fun CreateAlbumBottomSheetOverlay(
           )
           drawCircle(
             brush = Brush.radialGradient(
-              colors = listOf(activeGlowColor.copy(alpha = 0.14f), Color.Transparent),
+              colors = listOf(activeGlowColor.copy(alpha = if (isDark) 0.11f else 0.06f), Color.Transparent),
               center = Offset(size.width * 0.85f, size.height * 0.30f),
               radius = size.maxDimension * 0.48f
             ),
@@ -492,7 +500,7 @@ fun CreateAlbumBottomSheetOverlay(
           )
           drawCircle(
             brush = Brush.radialGradient(
-              colors = listOf(darkGlassSecondaryGlow.copy(alpha = 0.15f), Color.Transparent),
+              colors = listOf(darkGlassSecondaryGlow.copy(alpha = if (isDark) 0.10f else 0.05f), Color.Transparent),
               center = Offset(size.width * 0.88f, size.height * 0.78f),
               radius = size.maxDimension * 0.60f
             ),
@@ -669,20 +677,21 @@ fun CreateAlbumBottomSheetOverlay(
                     fontSize = 22.sp,
                     lineHeight = 28.sp
                   ),
-                  color = DarkGlassText
+                  color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                   text = stringResource(id = R.string.album_create_subtitle),
                   style = MaterialTheme.typography.bodySmall.copy(lineHeight = 17.sp),
-                  color = DarkGlassMuted
+                  color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
               }
 
               Surface(
                 shape = CircleShape,
-                color = Color.White.copy(alpha = 0.06f),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
+                color = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.06f),
+                border = BorderStroke(1.dp, if (isDark) Color.White.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.10f)),
                 modifier = Modifier
+                  .minimumInteractiveComponentSize()
                   .size(36.dp)
                   .clip(CircleShape)
                   .clickable(enabled = stage == CreateAlbumSheetStage.Idle) {
@@ -693,7 +702,7 @@ fun CreateAlbumBottomSheetOverlay(
                   Icon(
                     imageVector = Icons.Rounded.Close,
                     contentDescription = stringResource(id = R.string.action_cancel),
-                    tint = DarkGlassMuted,
+                    tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(17.dp)
                   )
                 }
@@ -853,17 +862,11 @@ private fun StaggeredSheetItem(
   }
 
   val p = progress.value
-  val slideOffsetPx = with(density) { 20.dp.toPx() } * (1f - p)
-  val blurDp = if (!reducedMotion && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-    ((1f - p) * 6f).coerceIn(0f, 6f).dp
-  } else {
-    0.dp
-  }
+  val slideOffsetPx = with(density) { 18.dp.toPx() } * (1f - p)
 
   Box(
     modifier = Modifier
       .fillMaxWidth()
-      .then(if (blurDp > 0.1.dp) Modifier.blur(blurDp) else Modifier)
       .graphicsLayer {
         alpha = p
         translationY = slideOffsetPx
@@ -905,28 +908,29 @@ private fun CreateAlbumLivePreviewCard(
     label = "preview_card_start"
   )
 
+  val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+  val liquidGlass = LocalAurixLiquidGlass.current
+  val opacityScale = liquidGlass.resolvedOpacityScale()
   val cardShape = RoundedCornerShape(26.dp)
   val borderBrush = Brush.linearGradient(
     colors = listOf(
-      animatedGlow.copy(alpha = 0.34f),
-      Color.White.copy(alpha = 0.10f),
-      animatedStart.copy(alpha = 0.18f),
-      Color.White.copy(alpha = 0.08f)
+      animatedGlow.copy(alpha = 0.42f),
+      if (isDark) Color.White.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.85f),
+      animatedStart.copy(alpha = 0.24f),
+      if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.08f)
     )
   )
+  val cardFillColor = if (isDark) {
+    Color.White.copy(alpha = (0.08f * opacityScale).coerceIn(0.04f, 0.26f))
+  } else {
+    Color.White.copy(alpha = (0.56f * opacityScale).coerceIn(0.24f, 0.88f))
+  }
 
   Surface(
     shape = cardShape,
-    color = DarkGlassSurface.copy(alpha = 0.86f),
+    color = cardFillColor,
     border = BorderStroke(1.dp, borderBrush),
-    modifier = Modifier
-      .fillMaxWidth()
-      .shadow(
-        elevation = 14.dp,
-        shape = cardShape,
-        ambientColor = animatedGlow.copy(alpha = 0.22f),
-        spotColor = animatedStart.copy(alpha = 0.20f)
-      )
+    modifier = Modifier.fillMaxWidth()
   ) {
     Row(
       modifier = Modifier
@@ -934,7 +938,7 @@ private fun CreateAlbumLivePreviewCard(
         .drawBehind {
           drawCircle(
             brush = Brush.radialGradient(
-              colors = listOf(animatedGlow.copy(alpha = 0.18f), Color.Transparent),
+              colors = listOf(animatedGlow.copy(alpha = if (isDark) 0.16f else 0.10f), Color.Transparent),
               center = Offset(72.dp.toPx(), size.height * 0.5f),
               radius = size.maxDimension * 0.55f
             ),
@@ -983,7 +987,7 @@ private fun CreateAlbumLivePreviewCard(
               fontSize = 18.sp,
               lineHeight = 23.sp
             ),
-            color = if (title.trim().isBlank()) DarkGlassText.copy(alpha = 0.72f) else DarkGlassText,
+            color = if (title.trim().isBlank()) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurface,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
           )
@@ -992,7 +996,7 @@ private fun CreateAlbumLivePreviewCard(
         Text(
           text = "$displayArtist · $displayYear",
           style = MaterialTheme.typography.bodySmall.copy(lineHeight = 17.sp),
-          color = DarkGlassMuted,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis
         )
@@ -1263,18 +1267,11 @@ fun AlbumCoverArtBox(
       }
     }
 
-    // First letter pop onto cover
+    // First letter pop onto cover (GPU-only scale/rotation/alpha for locked 60fps)
     if (firstLetter.isNotEmpty()) {
       Box(
         modifier = Modifier
           .size(46.dp)
-          .then(
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !reducedMotion && letterBlur.value > 0.2f) {
-              Modifier.blur(letterBlur.value.dp)
-            } else {
-              Modifier
-            }
-          )
           .graphicsLayer {
             scaleX = letterScale.value
             scaleY = letterScale.value
@@ -1435,10 +1432,17 @@ private fun AlbumColorChipRow(
     label = "chip_glow_color"
   )
 
+  val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+  val opacityScale = LocalAurixLiquidGlass.current.resolvedOpacityScale()
+
   Surface(
     shape = RoundedCornerShape(20.dp),
-    color = DarkGlassDeepSurface.copy(alpha = 0.88f),
-    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+    color = if (isDark) {
+      Color.White.copy(alpha = (0.07f * opacityScale).coerceIn(0.03f, 0.22f))
+    } else {
+      Color.White.copy(alpha = (0.50f * opacityScale).coerceIn(0.20f, 0.84f))
+    },
+    border = BorderStroke(1.dp, if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)),
     modifier = Modifier.fillMaxWidth()
   ) {
     Box(
@@ -1485,10 +1489,10 @@ private fun AlbumColorChipRow(
                 chipRects[preset] = coords.boundsInParent()
               }
               .clip(RoundedCornerShape(999.dp))
-              .background(if (isSelected) Color.Transparent else Color.White.copy(alpha = 0.03f))
+              .background(if (isSelected) Color.Transparent else Color.White.copy(alpha = if (isDark) 0.03f else 0.24f))
               .border(
                 width = 1.dp,
-                color = if (isSelected) Color.Transparent else Color.White.copy(alpha = 0.06f),
+                color = if (isSelected) Color.Transparent else if (isDark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.06f),
                 shape = RoundedCornerShape(999.dp)
               )
               .clickable(enabled = enabled) { onSelect(preset) }
@@ -1522,7 +1526,7 @@ private fun AlbumColorChipRow(
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                 fontSize = 11.5.sp
               ),
-              color = if (isSelected) DarkGlassText else DarkGlassMuted,
+              color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis
             )
@@ -1548,8 +1552,10 @@ private fun DarkGlassFloatingField(
   onImeDone: () -> Unit = {},
   modifier: Modifier = Modifier
 ) {
+  val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+  val opacityScale = LocalAurixLiquidGlass.current.resolvedOpacityScale()
   val darkGlassViolet = MaterialTheme.colorScheme.primary
-  val darkGlassLightViolet = lerp(darkGlassViolet, Color.White, 0.32f)
+  val darkGlassLightViolet = if (isDark) lerp(darkGlassViolet, Color.White, 0.32f) else darkGlassViolet
   var isFocused by remember { mutableStateOf(false) }
   val isFloating = isFocused || value.isNotEmpty()
 
@@ -1559,30 +1565,29 @@ private fun DarkGlassFloatingField(
     label = "floating_label_progress"
   )
   val borderColor by animateColorAsState(
-    targetValue = if (isFocused) darkGlassViolet.copy(alpha = 0.88f) else Color.White.copy(alpha = 0.08f),
+    targetValue = if (isFocused) darkGlassViolet.copy(alpha = 0.88f) else if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.10f),
     animationSpec = if (reducedMotion) snap() else tween(220, easing = AurixEaseOut),
     label = "field_border_color"
   )
   val glowAlpha by animateFloatAsState(
-    targetValue = if (isFocused) 0.25f else 0f,
+    targetValue = if (isFocused) 0.22f else 0f,
     animationSpec = if (reducedMotion) snap() else tween(240, easing = AurixEaseOut),
     label = "field_focus_glow"
   )
 
   val shape = RoundedCornerShape(18.dp)
+  val fieldFill = if (isDark) {
+    Color.White.copy(alpha = (0.08f * opacityScale).coerceIn(0.04f, 0.24f))
+  } else {
+    Color.White.copy(alpha = (0.54f * opacityScale).coerceIn(0.24f, 0.88f))
+  }
 
   Box(
     modifier = modifier
       .fillMaxWidth()
       .height(60.dp)
-      .shadow(
-        elevation = if (isFocused) 12.dp else 0.dp,
-        shape = shape,
-        ambientColor = darkGlassViolet.copy(alpha = glowAlpha),
-        spotColor = darkGlassLightViolet.copy(alpha = glowAlpha)
-      )
       .clip(shape)
-      .background(DarkGlassSurface.copy(alpha = 0.90f))
+      .background(fieldFill)
       .drawBehind {
         if (glowAlpha > 0.01f) {
           drawRect(
@@ -1632,12 +1637,12 @@ private fun DarkGlassFloatingField(
             if (isFocused) {
               darkGlassViolet.copy(alpha = 0.20f)
             } else {
-              Color.White.copy(alpha = 0.04f)
+              if (isDark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.05f)
             }
           )
           .border(
             width = 1.dp,
-            color = if (isFocused) darkGlassLightViolet.copy(alpha = 0.36f) else Color.White.copy(alpha = 0.07f),
+            color = if (isFocused) darkGlassLightViolet.copy(alpha = 0.36f) else if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.08f),
             shape = RoundedCornerShape(11.dp)
           ),
         contentAlignment = Alignment.Center
@@ -1645,7 +1650,7 @@ private fun DarkGlassFloatingField(
         Icon(
           imageVector = leadingIcon,
           contentDescription = null,
-          tint = if (isFocused) darkGlassLightViolet else DarkGlassMuted,
+          tint = if (isFocused) darkGlassLightViolet else MaterialTheme.colorScheme.onSurfaceVariant,
           modifier = Modifier.size(18.dp)
         )
       }
@@ -1663,7 +1668,7 @@ private fun DarkGlassFloatingField(
             fontSize = lerp(14f, 11f, labelFloat).sp,
             fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Medium
           ),
-          color = if (isFocused) darkGlassLightViolet else DarkGlassMuted,
+          color = if (isFocused) darkGlassLightViolet else MaterialTheme.colorScheme.onSurfaceVariant,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
           modifier = Modifier.graphicsLayer {
@@ -1677,7 +1682,7 @@ private fun DarkGlassFloatingField(
           enabled = enabled,
           singleLine = true,
           textStyle = MaterialTheme.typography.bodyMedium.copy(
-            color = DarkGlassText,
+            color = MaterialTheme.colorScheme.onSurface,
             fontWeight = FontWeight.Medium,
             fontSize = 15.sp
           ),
@@ -1791,11 +1796,12 @@ private fun CreateAlbumActionButtonRow(
     modifier = Modifier.fillMaxWidth(),
     verticalAlignment = Alignment.CenterVertically
   ) {
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     if (cancelWeight > 0.02f) {
       Surface(
         shape = buttonShape,
-        color = Color.White.copy(alpha = 0.06f),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.09f)),
+        color = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.06f),
+        border = BorderStroke(1.dp, if (isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.10f)),
         modifier = Modifier
           .weight(cancelWeight)
           .height(54.dp)
@@ -1808,7 +1814,7 @@ private fun CreateAlbumActionButtonRow(
           Text(
             text = stringResource(id = R.string.action_cancel),
             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = DarkGlassText,
+            color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
           )

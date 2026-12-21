@@ -483,6 +483,8 @@ fun GlassCard(
 ) {
   val custom = LocalDynamicBgCustomization.current
   val liquidGlass = LocalAurixLiquidGlass.current
+  val glassStyle = liquidGlass.style
+  val customTint = liquidGlass.tintPreset.fixedColor
   val hazeState = LocalAurixHazeState.current
   val reducedMotion = LocalAurixReducedMotion.current
   val effectiveBlurDp = remember(liquidGlass.blurRadiusDp, reducedMotion) {
@@ -494,67 +496,83 @@ fun GlassCard(
     effectiveBlurDp > 0.5.dp
   val dynamicGlassFactor = (custom.glassLevel / com.example.data.PreferencesManager.DEFAULT_DYNAMIC_BG_GLASS)
     .coerceIn(0.65f, 1.25f)
-  val userOpacityFactor = (liquidGlass.surfaceOpacity / com.example.data.PreferencesManager.DEFAULT_GLASS_SURFACE_OPACITY)
-    .coerceIn(0.14f, 2.35f)
-  val glassScale = (userOpacityFactor * dynamicGlassFactor).coerceIn(0.14f, 2.10f)
+  val userOpacityFactor = liquidGlass.resolvedOpacityScale()
+  val glassScale = (userOpacityFactor * dynamicGlassFactor).coerceIn(0.10f, 2.20f)
   val shape = RoundedCornerShape(cornerRadius)
   val scheme = MaterialTheme.colorScheme
-  val hazeBaseColor = if (darkTheme) Color(0xFF0E0D18) else Color(0xFFFFFFFF)
-  val cardHazeStyle = remember(hazeBaseColor, effectiveBlurDp, darkTheme, liquidGlass.surfaceOpacity) {
+  val hazeBaseColor = if (darkTheme) {
+    if (glassStyle == com.example.ui.glass.AurixGlassStyle.SMOKED) Color(0xFF060710) else Color(0xFF0E0D18)
+  } else {
+    Color(0xFFFFFFFF)
+  }
+  val cardHazeStyle = remember(hazeBaseColor, effectiveBlurDp, darkTheme, liquidGlass.surfaceOpacity, glassStyle, customTint) {
+    val tintAlpha = if (customTint != null) {
+      (liquidGlass.surfaceOpacity * glassStyle.tintStrength * 0.45f).coerceIn(0.015f, 0.24f)
+    } else if (darkTheme) {
+      (liquidGlass.surfaceOpacity * 0.34f * glassStyle.opacityMultiplier).coerceIn(0.015f, 0.48f)
+    } else {
+      (liquidGlass.surfaceOpacity * 0.62f * glassStyle.opacityMultiplier).coerceIn(0.025f, 0.72f)
+    }
     HazeStyle(
       backgroundColor = hazeBaseColor.copy(
-        alpha = (liquidGlass.surfaceOpacity * if (darkTheme) 0.35f else 0.55f).coerceIn(0.015f, 0.36f)
+        alpha = (liquidGlass.surfaceOpacity * if (darkTheme) 0.28f else 0.46f).coerceIn(0.015f, 0.36f)
       ),
-      tint = HazeTint(
-        hazeBaseColor.copy(
-          alpha = if (darkTheme) {
-            (liquidGlass.surfaceOpacity * 0.42f).coerceIn(0.02f, 0.50f)
-          } else {
-            (liquidGlass.surfaceOpacity * 0.72f).coerceIn(0.035f, 0.72f)
-          }
-        )
-      ),
+      tint = HazeTint((customTint ?: hazeBaseColor).copy(alpha = tintAlpha)),
       blurRadius = effectiveBlurDp,
       noiseFactor = 0f
     )
   }
   val glassBrush = if (darkTheme) {
-    val topTint = androidx.compose.ui.graphics.lerp(Color(0xFF1F2B42), scheme.surfaceContainerHigh, 0.58f)
-    val midTint = androidx.compose.ui.graphics.lerp(Color(0xFF141C2E), scheme.surfaceContainer, 0.62f)
-    val botTint = androidx.compose.ui.graphics.lerp(Color(0xFF0F1625), scheme.surfaceContainerLow, 0.65f)
-    val baseTop = if (supportsHazeBlur) 0.40f else 0.72f
-    val baseMid = if (supportsHazeBlur) 0.30f else 0.62f
-    val baseBot = if (supportsHazeBlur) 0.36f else 0.70f
+    val rawTop = androidx.compose.ui.graphics.lerp(Color(0xFF1F2B42), scheme.surfaceContainerHigh, 0.46f)
+    val rawMid = androidx.compose.ui.graphics.lerp(Color(0xFF141C2E), scheme.surfaceContainer, 0.48f)
+    val rawBot = androidx.compose.ui.graphics.lerp(Color(0xFF0F1625), scheme.surfaceContainerLow, 0.50f)
+    val topTint = customTint?.let { androidx.compose.ui.graphics.lerp(rawTop, it, glassStyle.tintStrength) } ?: rawTop
+    val midTint = customTint?.let { androidx.compose.ui.graphics.lerp(rawMid, it, glassStyle.tintStrength * 0.7f) } ?: rawMid
+    val botTint = customTint?.let { androidx.compose.ui.graphics.lerp(rawBot, it, glassStyle.tintStrength * 0.85f) } ?: rawBot
+    val baseTop = if (supportsHazeBlur) 0.34f else 0.60f
+    val baseMid = if (supportsHazeBlur) 0.24f else 0.50f
+    val baseBot = if (supportsHazeBlur) 0.30f else 0.58f
     Brush.linearGradient(
       colors = listOf(
-        topTint.copy(alpha = (baseTop * glassScale).coerceIn(if (supportsHazeBlur) 0.04f else 0.14f, 0.94f)),
-        midTint.copy(alpha = (baseMid * glassScale).coerceIn(if (supportsHazeBlur) 0.03f else 0.10f, 0.90f)),
-        botTint.copy(alpha = (baseBot * glassScale).coerceIn(if (supportsHazeBlur) 0.04f else 0.12f, 0.92f))
+        topTint.copy(alpha = (baseTop * glassScale).coerceIn(if (supportsHazeBlur) 0.03f else 0.12f, 0.94f)),
+        midTint.copy(alpha = (baseMid * glassScale).coerceIn(if (supportsHazeBlur) 0.02f else 0.09f, 0.90f)),
+        botTint.copy(alpha = (baseBot * glassScale).coerceIn(if (supportsHazeBlur) 0.03f else 0.11f, 0.92f))
       )
     )
   } else {
-    val midLightTint = androidx.compose.ui.graphics.lerp(Color(0xFFF3F6FF), scheme.surfaceContainerLow, 0.55f)
-    val baseTop = if (supportsHazeBlur) 0.56f else 0.86f
-    val baseMid = if (supportsHazeBlur) 0.44f else 0.74f
-    val baseBot = if (supportsHazeBlur) 0.52f else 0.82f
+    val rawMid = androidx.compose.ui.graphics.lerp(Color(0xFFF3F6FF), scheme.surfaceContainerLow, 0.45f)
+    val topLight = customTint?.let { androidx.compose.ui.graphics.lerp(Color.White, it, glassStyle.tintStrength * 0.35f) } ?: Color.White
+    val midLightTint = customTint?.let { androidx.compose.ui.graphics.lerp(rawMid, it, glassStyle.tintStrength * 0.45f) } ?: rawMid
+    val baseTop = if (supportsHazeBlur) 0.48f else 0.78f
+    val baseMid = if (supportsHazeBlur) 0.36f else 0.66f
+    val baseBot = if (supportsHazeBlur) 0.44f else 0.74f
     Brush.linearGradient(
       colors = listOf(
-        Color.White.copy(alpha = (baseTop * glassScale).coerceIn(if (supportsHazeBlur) 0.055f else 0.24f, 0.98f)),
-        midLightTint.copy(alpha = (baseMid * glassScale).coerceIn(if (supportsHazeBlur) 0.040f else 0.18f, 0.94f)),
-        Color.White.copy(alpha = (baseBot * glassScale).coerceIn(if (supportsHazeBlur) 0.050f else 0.22f, 0.96f))
+        topLight.copy(alpha = (baseTop * glassScale).coerceIn(if (supportsHazeBlur) 0.045f else 0.20f, 0.98f)),
+        midLightTint.copy(alpha = (baseMid * glassScale).coerceIn(if (supportsHazeBlur) 0.035f else 0.16f, 0.94f)),
+        topLight.copy(alpha = (baseBot * glassScale).coerceIn(if (supportsHazeBlur) 0.040f else 0.18f, 0.96f))
       )
     )
   }
-  val borderScale = glassScale.coerceIn(0.45f, 1.35f)
+  val borderScale = (glassScale * glassStyle.borderBoost).coerceIn(0.45f, 1.45f)
   val borderBrush = Brush.verticalGradient(
-    colors = if (darkTheme) {
-      listOf(
-        Color.White.copy(alpha = (0.34f * borderScale).coerceIn(0.12f, 0.56f)),
+    colors = when {
+      glassStyle.isPrism -> listOf(
+        Color(0xFF67E8F9).copy(alpha = (0.62f * borderScale).coerceIn(0.24f, 0.94f)),
+        Color.White.copy(alpha = (0.50f * borderScale).coerceIn(0.18f, 0.88f)),
+        Color(0xFFF472B6).copy(alpha = (0.52f * borderScale).coerceIn(0.20f, 0.86f))
+      )
+      customTint != null -> listOf(
+        androidx.compose.ui.graphics.lerp(customTint, Color.White, 0.42f).copy(alpha = (0.56f * borderScale).coerceIn(0.20f, 0.92f)),
+        customTint.copy(alpha = (0.24f * borderScale).coerceIn(0.08f, 0.46f)),
+        Color.White.copy(alpha = (0.14f * borderScale).coerceIn(0.05f, 0.30f))
+      )
+      darkTheme -> listOf(
+        Color.White.copy(alpha = (0.36f * borderScale).coerceIn(0.12f, 0.58f)),
         Color.White.copy(alpha = (0.12f * borderScale).coerceIn(0.04f, 0.24f)),
         Color.White.copy(alpha = (0.06f * borderScale).coerceIn(0.02f, 0.14f))
       )
-    } else {
-      listOf(
+      else -> listOf(
         Color.White.copy(alpha = (0.96f * borderScale).coerceIn(0.42f, 1.0f)),
         Color.White.copy(alpha = (0.64f * borderScale).coerceIn(0.24f, 0.90f)),
         Color.White.copy(alpha = (0.40f * borderScale).coerceIn(0.16f, 0.65f))
@@ -628,17 +646,19 @@ fun GlassSegmentedBar(
   if (options.isEmpty()) return
   val custom = LocalDynamicBgCustomization.current
   val liquidGlass = LocalAurixLiquidGlass.current
-  val opacityScale = (liquidGlass.surfaceOpacity / com.example.data.PreferencesManager.DEFAULT_GLASS_SURFACE_OPACITY)
-    .coerceIn(0.15f, 2.0f)
+  val customTint = liquidGlass.tintPreset.fixedColor
+  val opacityScale = liquidGlass.resolvedOpacityScale()
   val glassScale = ((custom.glassLevel / com.example.data.PreferencesManager.DEFAULT_DYNAMIC_BG_GLASS) * opacityScale)
-    .coerceIn(0.15f, 1.65f)
+    .coerceIn(0.12f, 1.75f)
   val barBg = if (darkTheme) {
-    Color(0xFF151E32).copy(alpha = (0.64f * glassScale).coerceIn(0.08f, 0.94f))
+    (customTint?.let { androidx.compose.ui.graphics.lerp(Color(0xFF151E32), it, 0.22f) } ?: Color(0xFF151E32))
+      .copy(alpha = (0.56f * glassScale).coerceIn(0.06f, 0.92f))
   } else {
-    Color.White.copy(alpha = (0.68f * glassScale).coerceIn(0.10f, 0.96f))
+    (customTint?.let { androidx.compose.ui.graphics.lerp(Color.White, it, 0.16f) } ?: Color.White)
+      .copy(alpha = (0.60f * glassScale).coerceIn(0.08f, 0.94f))
   }
   val barBorder = if (darkTheme) {
-    Color.White.copy(alpha = (0.22f * glassScale.coerceAtLeast(0.45f)).coerceIn(0.08f, 0.38f))
+    (customTint ?: Color.White).copy(alpha = (0.24f * glassScale.coerceAtLeast(0.45f)).coerceIn(0.08f, 0.44f))
   } else {
     Color.White.copy(alpha = (0.96f * glassScale.coerceAtLeast(0.45f)).coerceIn(0.36f, 1.0f))
   }

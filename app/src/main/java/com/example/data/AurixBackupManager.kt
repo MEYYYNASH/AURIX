@@ -56,6 +56,8 @@ object AurixBackupManager {
         put("performanceMode", prefs.performanceMode.first())
         put("navGlassBlur", prefs.navGlassBlur.first().toDouble())
         put("glassSurfaceOpacity", prefs.glassSurfaceOpacity.first().toDouble())
+        put("glassStyle", prefs.glassStyle.first())
+        put("glassTint", prefs.glassTint.first())
         put("playerSkin", prefs.playerSkin.first())
         put("eqEnabled", prefs.eqEnabled.first())
         put("eqPreset", prefs.eqPreset.first())
@@ -335,6 +337,8 @@ object AurixBackupManager {
       if (s.has("performanceMode")) prefs.setPerformanceMode(s.optBoolean("performanceMode", false))
       if (s.has("navGlassBlur")) prefs.setNavGlassBlur(s.optDouble("navGlassBlur", PreferencesManager.DEFAULT_GLASS_BLUR_DP.toDouble()).toFloat())
       if (s.has("glassSurfaceOpacity")) prefs.setGlassSurfaceOpacity(s.optDouble("glassSurfaceOpacity", PreferencesManager.DEFAULT_GLASS_SURFACE_OPACITY.toDouble()).toFloat())
+      if (s.has("glassStyle")) prefs.setGlassStyle(s.optString("glassStyle", PreferencesManager.DEFAULT_GLASS_STYLE))
+      if (s.has("glassTint")) prefs.setGlassTint(s.optString("glassTint", PreferencesManager.DEFAULT_GLASS_TINT))
       if (s.has("playerSkin")) prefs.setPlayerSkin(s.optString("playerSkin", "pop"))
       if (s.has("eqEnabled") || s.has("eqPreset") || s.has("eqBassBoost") || s.has("eqVirtualizer")) {
         val restoredBands = s.optString("eqBands", "")

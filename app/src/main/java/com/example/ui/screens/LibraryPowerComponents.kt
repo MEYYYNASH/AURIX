@@ -664,7 +664,8 @@ fun LibraryMultiSelectActionBar(
     val accentPrimary = MaterialTheme.colorScheme.primary
     val countAccent = if (darkTheme) Color(0xFF7B8CFF) else accentPrimary
     val warmOrange = Color(0xFFFFB27A)
-    val opacityScale = (liquidGlass.surfaceOpacity / 0.30f).coerceIn(0.16f, 2.2f)
+    val opacityScale = liquidGlass.resolvedOpacityScale()
+    val customTint = liquidGlass.resolveTintColor(accentPrimary)
     val hasSelection = selectedCount > 0
     val allSelected = selectedCount >= totalCount && totalCount > 0
 
@@ -672,13 +673,13 @@ fun LibraryMultiSelectActionBar(
     val violetAccent = Color(0xFFA47BFF)
     val redAccent = Color(0xFFFF7B8A)
 
-    val subtleAmbientSheen = remember(darkTheme, accentPrimary, opacityScale, hasSelection) {
+    val subtleAmbientSheen = remember(darkTheme, customTint, opacityScale, hasSelection) {
       if (darkTheme) {
         Brush.linearGradient(
           colors = listOf(
-            Color.White.copy(alpha = (0.10f * opacityScale).coerceIn(0.014f, 0.22f)),
-            accentPrimary.copy(alpha = if (hasSelection) 0.09f else 0.03f),
-            Color.White.copy(alpha = (0.04f * opacityScale).coerceIn(0.006f, 0.10f))
+            Color.White.copy(alpha = (0.09f * opacityScale).coerceIn(0.014f, 0.20f)),
+            customTint.copy(alpha = (if (hasSelection) 0.10f else 0.03f) * opacityScale.coerceIn(0.4f, 1.4f)),
+            Color.White.copy(alpha = (0.035f * opacityScale).coerceIn(0.005f, 0.09f))
           ),
           start = Offset.Zero,
           end = Offset(720f, 360f)
@@ -686,9 +687,9 @@ fun LibraryMultiSelectActionBar(
       } else {
         Brush.linearGradient(
           colors = listOf(
-            Color.White.copy(alpha = (0.34f * opacityScale).coerceIn(0.04f, 0.56f)),
-            accentPrimary.copy(alpha = if (hasSelection) 0.07f else 0.025f),
-            Color.White.copy(alpha = (0.20f * opacityScale).coerceIn(0.02f, 0.42f))
+            Color.White.copy(alpha = (0.28f * opacityScale).coerceIn(0.04f, 0.50f)),
+            customTint.copy(alpha = (if (hasSelection) 0.08f else 0.025f) * opacityScale.coerceIn(0.4f, 1.4f)),
+            Color.White.copy(alpha = (0.16f * opacityScale).coerceIn(0.02f, 0.36f))
           ),
           start = Offset.Zero,
           end = Offset(720f, 360f)
@@ -723,7 +724,8 @@ fun LibraryMultiSelectActionBar(
           tintColor = accentPrimary,
           borderWidth = 1.dp,
           isFocused = hasSelection,
-          cornerRadiusHint = 28.dp
+          cornerRadiusHint = 28.dp,
+          isOverlay = true
         )
         .background(subtleAmbientSheen)
         .drawBehind {
@@ -765,6 +767,7 @@ fun LibraryMultiSelectActionBar(
               tone = if (hasSelection) AurixCrystalTone.TINTED else AurixCrystalTone.NEUTRAL,
               tintColor = countAccent,
               borderWidth = 0.85.dp,
+              enableBackdropBlur = false,
               cornerRadiusHint = 16.dp,
               enableShimmer = false
             )
@@ -803,6 +806,7 @@ fun LibraryMultiSelectActionBar(
                 darkTheme = darkTheme,
                 tone = AurixCrystalTone.TINTED,
                 tintColor = warmOrange,
+                enableBackdropBlur = false,
                 isFocused = allSelected,
                 pressedScale = 0.95f,
                 cornerRadiusHint = 18.dp,
@@ -840,6 +844,7 @@ fun LibraryMultiSelectActionBar(
                 darkTheme = darkTheme,
                 tone = AurixCrystalTone.NEUTRAL,
                 tintColor = accentPrimary,
+                enableBackdropBlur = false,
                 pressedScale = 0.95f,
                 cornerRadiusHint = 18.dp,
                 role = Role.Button,
@@ -979,6 +984,7 @@ private fun MultiSelectChipAction(
         tone = if (enabled) AurixCrystalTone.TINTED else AurixCrystalTone.NEUTRAL,
         tintColor = tint,
         borderWidth = 0.9.dp,
+        enableBackdropBlur = false,
         isFocused = enabled,
         cornerRadiusHint = 22.dp,
         enableShimmer = enabled

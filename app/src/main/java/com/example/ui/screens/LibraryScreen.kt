@@ -2573,22 +2573,67 @@ private fun LibraryNewAlbumSlotCard(
     animationSpec = if (reducedMotion) snap() else tween(durationMillis = 340, easing = AurixLibEase),
     label = "new_album_card_press"
   )
-  // Lightweight opaque fallback background on scrolling grid cards for locked 60fps
-  val cardBgColor = if (darkTheme) {
-    Color(0xFF1D1538).copy(alpha = 0.72f)
-  } else {
-    Color.White.copy(alpha = 0.76f)
+  val liquidGlass = LocalAurixLiquidGlass.current
+  val glassStyle = liquidGlass.style
+  val opacityScale = liquidGlass.resolvedOpacityScale()
+  val customTint = liquidGlass.tintPreset.fixedColor
+  val tintMix = if (customTint != null) glassStyle.tintStrength else if (glassStyle.isPrism) 0.10f else 0f
+  val cardFillBrush = remember(darkTheme, opacityScale, customTint, glassStyle) {
+    if (darkTheme) {
+      val baseTop = if (glassStyle == com.example.ui.glass.AurixGlassStyle.SMOKED) Color(0xFF0A0D18) else Color(0xFF1A2236)
+      val baseBot = if (glassStyle == com.example.ui.glass.AurixGlassStyle.SMOKED) Color(0xFF05070E) else Color(0xFF0D1322)
+      val topColor = if (customTint != null) androidx.compose.ui.graphics.lerp(baseTop, customTint, tintMix) else baseTop
+      val botColor = if (customTint != null) androidx.compose.ui.graphics.lerp(baseBot, customTint, tintMix * 0.8f) else baseBot
+      Brush.verticalGradient(
+        listOf(
+          topColor.copy(alpha = (0.28f * opacityScale).coerceIn(0.05f, 0.72f)),
+          botColor.copy(alpha = (0.18f * opacityScale).coerceIn(0.03f, 0.62f))
+        )
+      )
+    } else {
+      val topColor = if (customTint != null) androidx.compose.ui.graphics.lerp(Color.White, customTint, tintMix * 0.32f) else Color.White
+      val botColor = if (customTint != null) androidx.compose.ui.graphics.lerp(Color(0xFFF1F5FF), customTint, tintMix * 0.42f) else Color(0xFFF1F5FF)
+      Brush.verticalGradient(
+        listOf(
+          topColor.copy(alpha = (0.56f * opacityScale).coerceIn(0.08f, 0.86f)),
+          botColor.copy(alpha = (0.40f * opacityScale).coerceIn(0.06f, 0.78f))
+        )
+      )
+    }
   }
-  val cardBorderColor = if (darkTheme) {
-    Color.White.copy(alpha = 0.14f)
-  } else {
-    Color.White.copy(alpha = 0.90f)
+  val borderScale = (opacityScale * glassStyle.borderBoost).coerceIn(0.50f, 1.45f)
+  val cardBorderBrush = when {
+    glassStyle.isPrism -> Brush.linearGradient(
+      listOf(
+        Color(0xFF67E8F9).copy(alpha = (0.58f * borderScale).coerceIn(0.24f, 0.90f)),
+        Color.White.copy(alpha = (0.52f * borderScale).coerceIn(0.22f, 0.88f)),
+        Color(0xFFC084FC).copy(alpha = (0.50f * borderScale).coerceIn(0.20f, 0.85f))
+      )
+    )
+    customTint != null -> Brush.verticalGradient(
+      listOf(
+        androidx.compose.ui.graphics.lerp(customTint, Color.White, if (darkTheme) 0.42f else 0.50f).copy(alpha = (0.62f * borderScale).coerceIn(0.20f, 0.90f)),
+        customTint.copy(alpha = (0.28f * borderScale).coerceIn(0.09f, 0.55f))
+      )
+    )
+    darkTheme -> Brush.verticalGradient(
+      listOf(
+        Color.White.copy(alpha = (0.34f * borderScale).coerceIn(0.12f, 0.56f)),
+        Color.White.copy(alpha = (0.10f * borderScale).coerceIn(0.04f, 0.22f))
+      )
+    )
+    else -> Brush.verticalGradient(
+      listOf(
+        Color.White.copy(alpha = (0.92f * borderScale).coerceIn(0.42f, 1.0f)),
+        Color(0xFF94A3B8).copy(alpha = (0.24f * borderScale).coerceIn(0.08f, 0.42f))
+      )
+    )
   }
   val coverGradient = if (slotIndex == 0) {
     Brush.linearGradient(
       colors = listOf(
-        Color(0xFF7B8CFF).copy(alpha = if (darkTheme) 0.24f else 0.18f),
-        Color(0xFFA47BFF).copy(alpha = if (darkTheme) 0.14f else 0.10f)
+        (customTint ?: Color(0xFF7B8CFF)).copy(alpha = if (darkTheme) 0.22f else 0.16f),
+        Color(0xFFA47BFF).copy(alpha = if (darkTheme) 0.12f else 0.08f)
       )
     )
   } else {
@@ -2608,8 +2653,8 @@ private fun LibraryNewAlbumSlotCard(
         transformOrigin = TransformOrigin(0.5f, 0.5f)
       }
       .clip(cardShape)
-      .background(cardBgColor)
-      .border(1.dp, cardBorderColor, cardShape)
+      .background(cardFillBrush)
+      .border(1.dp, cardBorderBrush, cardShape)
       .clickable(
         interactionSource = interactionSource,
         indication = LocalIndication.current,
@@ -2771,16 +2816,63 @@ private fun LibraryAlbumGridCard(
   val selectionRingColor = Color(0xFF7B8CFF)
   val lightAccent = androidx.compose.ui.graphics.lerp(primaryAccent, Color.White, 0.32f)
 
-  // Lightweight opaque-fallback frosted surface (NO heavy per-card backdrop blur for smooth 60fps on low-end phones)
-  val cardBgColor = if (darkTheme) {
-    Color(0xFF1D1538).copy(alpha = 0.72f)
-  } else {
-    Color.White.copy(alpha = 0.78f)
+  val liquidGlass = LocalAurixLiquidGlass.current
+  val glassStyle = liquidGlass.style
+  val opacityScale = liquidGlass.resolvedOpacityScale()
+  val customTint = liquidGlass.tintPreset.fixedColor
+  val tintMix = if (customTint != null) glassStyle.tintStrength else if (glassStyle.isPrism) 0.10f else 0f
+
+  val cardFillBrush = remember(darkTheme, opacityScale, customTint, glassStyle) {
+    if (darkTheme) {
+      val baseTop = if (glassStyle == com.example.ui.glass.AurixGlassStyle.SMOKED) Color(0xFF0A0D18) else Color(0xFF1A2236)
+      val baseBot = if (glassStyle == com.example.ui.glass.AurixGlassStyle.SMOKED) Color(0xFF05070E) else Color(0xFF0D1322)
+      val topColor = if (customTint != null) androidx.compose.ui.graphics.lerp(baseTop, customTint, tintMix) else baseTop
+      val botColor = if (customTint != null) androidx.compose.ui.graphics.lerp(baseBot, customTint, tintMix * 0.8f) else baseBot
+      Brush.verticalGradient(
+        listOf(
+          topColor.copy(alpha = (0.28f * opacityScale).coerceIn(0.05f, 0.72f)),
+          botColor.copy(alpha = (0.18f * opacityScale).coerceIn(0.03f, 0.62f))
+        )
+      )
+    } else {
+      val topColor = if (customTint != null) androidx.compose.ui.graphics.lerp(Color.White, customTint, tintMix * 0.32f) else Color.White
+      val botColor = if (customTint != null) androidx.compose.ui.graphics.lerp(Color(0xFFF1F5FF), customTint, tintMix * 0.42f) else Color(0xFFF1F5FF)
+      Brush.verticalGradient(
+        listOf(
+          topColor.copy(alpha = (0.56f * opacityScale).coerceIn(0.08f, 0.86f)),
+          botColor.copy(alpha = (0.40f * opacityScale).coerceIn(0.06f, 0.78f))
+        )
+      )
+    }
   }
-  val cardBorderColor = when {
-    isSelected -> selectionRingColor
-    darkTheme -> Color.White.copy(alpha = 0.14f)
-    else -> Color.White.copy(alpha = 0.90f)
+  val borderScale = (opacityScale * glassStyle.borderBoost).coerceIn(0.50f, 1.45f)
+  val cardBorderBrush = when {
+    isSelected -> Brush.verticalGradient(listOf(selectionRingColor, selectionRingColor.copy(alpha = 0.72f)))
+    glassStyle.isPrism -> Brush.linearGradient(
+      listOf(
+        Color(0xFF67E8F9).copy(alpha = (0.58f * borderScale).coerceIn(0.24f, 0.90f)),
+        Color.White.copy(alpha = (0.52f * borderScale).coerceIn(0.22f, 0.88f)),
+        Color(0xFFC084FC).copy(alpha = (0.50f * borderScale).coerceIn(0.20f, 0.85f))
+      )
+    )
+    customTint != null -> Brush.verticalGradient(
+      listOf(
+        androidx.compose.ui.graphics.lerp(customTint, Color.White, if (darkTheme) 0.42f else 0.50f).copy(alpha = (0.62f * borderScale).coerceIn(0.20f, 0.90f)),
+        customTint.copy(alpha = (0.28f * borderScale).coerceIn(0.09f, 0.55f))
+      )
+    )
+    darkTheme -> Brush.verticalGradient(
+      listOf(
+        Color.White.copy(alpha = (0.34f * borderScale).coerceIn(0.12f, 0.56f)),
+        Color.White.copy(alpha = (0.10f * borderScale).coerceIn(0.04f, 0.22f))
+      )
+    )
+    else -> Brush.verticalGradient(
+      listOf(
+        Color.White.copy(alpha = (0.92f * borderScale).coerceIn(0.42f, 1.0f)),
+        Color(0xFF94A3B8).copy(alpha = (0.24f * borderScale).coerceIn(0.08f, 0.42f))
+      )
+    )
   }
   val density = LocalDensity.current
   val enterOffsetPx = with(density) { 14.dp.toPx() }
@@ -2799,8 +2891,8 @@ private fun LibraryAlbumGridCard(
           transformOrigin = TransformOrigin(0.5f, 0.5f)
         }
         .clip(cardShape)
-        .background(cardBgColor)
-        .border(if (isSelected) 2.5.dp else 1.dp, cardBorderColor, cardShape)
+        .background(cardFillBrush)
+        .border(if (isSelected) 2.5.dp else 1.dp, cardBorderBrush, cardShape)
         .combinedClickable(
           interactionSource = interactionSource,
           indication = ripple(color = selectionRingColor),
@@ -3454,20 +3546,19 @@ private fun LibraryToolsCrystalGlassPopover(
   val cardShape = RoundedCornerShape(24.dp)
 
   val liquidGlass = LocalAurixLiquidGlass.current
-  val glassFraction = ((liquidGlass.surfaceOpacity - 0.05f) / 0.75f).coerceIn(0f, 1f)
-  val veilAlpha = if (darkTheme) {
-    androidx.compose.ui.util.lerp(0.24f, 0.70f, glassFraction)
-  } else {
-    androidx.compose.ui.util.lerp(0.32f, 0.84f, glassFraction)
-  }
   val enterLiftPx = with(density) { 8.dp.toPx() }
+  val topGlossAlpha = if (darkTheme) {
+    (0.11f * liquidGlass.resolvedOpacityScale()).coerceIn(0.03f, 0.18f)
+  } else {
+    (0.32f * liquidGlass.resolvedOpacityScale()).coerceIn(0.10f, 0.52f)
+  }
 
   Box(
     modifier = Modifier
       .fillMaxSize()
       .background(
-        if (darkTheme) Color(0xFF080414).copy(alpha = 0.48f * p)
-        else Color(0xFF0F172A).copy(alpha = 0.20f * p)
+        if (darkTheme) Color(0xFF06040E).copy(alpha = 0.36f * p)
+        else Color(0xFF0F172A).copy(alpha = 0.14f * p)
       )
       .clickable(
         interactionSource = dismissInteraction,
@@ -3489,35 +3580,21 @@ private fun LibraryToolsCrystalGlassPopover(
           alpha = p
           transformOrigin = TransformOrigin(1f, 0f)
         }
-        .drawBehind {
-          val cornerPx = 24.dp.toPx()
-          drawRoundRect(
-            color = if (darkTheme) Color(0xFF02040A).copy(alpha = 0.36f)
-            else Color(0xFF0F172A).copy(alpha = 0.12f),
-            topLeft = Offset(0f, 8.dp.toPx()),
-            size = size,
-            cornerRadius = CornerRadius(cornerPx, cornerPx)
-          )
-        }
         .aurixCrystalGlass(
           shape = cardShape,
           darkTheme = darkTheme,
           tone = AurixCrystalTone.NEUTRAL,
-          cornerRadiusHint = 24.dp
+          tintColor = primaryAccent,
+          cornerRadiusHint = 24.dp,
+          isOverlay = true
         )
         .drawBehind {
-          // Adaptive frosted readability veil synced live with Settings > Liquid Glass & Blur
-          drawRect(
-            color = if (darkTheme) Color(0xFF101524).copy(alpha = veilAlpha)
-            else Color.White.copy(alpha = veilAlpha)
-          )
-          // 135-degree frosted crystal specular gloss & crisp top catch-light rim
           drawRect(
             brush = Brush.linearGradient(
               colors = listOf(
-                Color.White.copy(alpha = if (darkTheme) 0.18f else 0.54f),
-                Color.White.copy(alpha = if (darkTheme) 0.03f else 0.12f),
-                Color.White.copy(alpha = if (darkTheme) 0.11f else 0.30f)
+                Color.White.copy(alpha = topGlossAlpha),
+                Color.Transparent,
+                Color.White.copy(alpha = topGlossAlpha * 0.45f)
               ),
               start = Offset.Zero,
               end = Offset(size.width, size.height)

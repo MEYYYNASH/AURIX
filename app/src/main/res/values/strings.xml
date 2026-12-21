@@ -125,16 +125,16 @@
     <string name="whats_new_title">What\&#39;s New in AURIX v%1$s</string>
     <string name="whats_new_got_it">Got it</string>
     <string name="whats_new_view_updates">Updates</string>
-    <string name="khmer_release_notes_button">Khmer Release Notes (v2.9.8)</string>
-    <string name="khmer_release_notes_pill">ភាសាខ្មែរ · v2.9.8</string>
+    <string name="khmer_release_notes_button">Khmer Release Notes (v2.9.9)</string>
+    <string name="khmer_release_notes_pill">ភាសាខ្មែរ · v2.9.9</string>
     <string name="khmer_release_notes_title">កំណត់ត្រាកំណែថ្មី (ភាសាខ្មែរ)</string>
-    <string name="khmer_release_notes_subtitle">ព័ត៌មានលម្អិតអំពីការអាប់ដេត AURIX v2.9.8</string>
-    <string name="khmer_release_notes_sec1_title">បណ្ណាល័យ Liquid Glass ថ្មី និងបន្ទះផ្ទាំងរំកិលរលូន</string>
-    <string name="khmer_release_notes_sec1_body">បានរចនាអេក្រង់បណ្ណាល័យឡើងវិញជាមួយប៊ូតុង Select/Done ពណ៌ទឹកក្រូច ប៊ូតុង Filter និង Sync វិល, របារស្វែងរក 56dp (16sp), ផ្ទាំងប្ដូររំកិលរួម និងក្រឡាអាល់ប៊ុម 3 ជួរជាកញ្ចក់ថ្លា។</string>
-    <string name="khmer_release_notes_sec2_title">ចុចសង្កត់ 500ms ជ្រើសបទច្រើន និងម៉ឺនុយកញ្ចក់ Filter</string>
-    <string name="khmer_release_notes_sec2_body">ចុចសង្កត់ 500ms លើកាតដើម្បីចូលម៉ូដជ្រើសច្រើនដោយមានរំញ័រស្រាល ព្រមទាំងរបារ Queue, Like, Album, Remove ខាងលើ Mini-Player 74dp និង Dock 70dp ជាមួយម៉ឺនុយ Filter កញ្ចក់។</string>
-    <string name="khmer_release_notes_sec3_title">ប៊ូតុងថយក្រោយ 48dp និងចលនា 60fps រលូន</string>
-    <string name="khmer_release_notes_sec3_body">ប៊ូតុងថយក្រោយបិទម៉ឺនុយមុន -> ចាកចេញពីការជ្រើសរើស -> ចាកចេញពីអេក្រង់ គាំទ្រ 48dp, Reduced Motion និងគ្មាន Animated Blur ដើម្បីឱ្យរលូន 60fps លើគ្រប់ទូរសព្ទ។</string>
+    <string name="khmer_release_notes_subtitle">ព័ត៌មានលម្អិតអំពីការអាប់ដេត AURIX v2.9.9</string>
+    <string name="khmer_release_notes_sec1_title">កញ្ចក់ថ្លាឃើញផ្ទៃខាងក្រោយគ្រប់កន្លែង</string>
+    <string name="khmer_release_notes_sec1_body">បានរចនាផ្ទាំង Library, Multi-Select, ម៉ឺនុយ Filter, Studio Hub, Create Album, កាតអាល់ប៊ុម និងម៉ឺនុយចាក់ចម្រៀងឡើងវិញឱ្យថ្លាព្រិលឃើញផ្ទៃខាងក្រោយ និងវីដេអូច្បាស់ស្អាតគ្មានស្នាមខ្មៅ។</string>
+    <string name="khmer_release_notes_sec2_title">ប្ដូរម៉ូដកញ្ចក់ និងពណ៌កញ្ចក់ដោយខ្លួនឯង</string>
+    <string name="khmer_release_notes_sec2_body">នៅក្នុង Settings > Liquid Glass &amp; Blur អ្នកអាចប្ដូរម៉ូដកញ្ចក់ ៤ បែប (Clear, Frost, Smoked, Prism) និងពណ៌ ៧ បែប (Auto, Crystal, Cyan, Violet, Rose, Amber, Emerald) ដោយផ្ទាល់។</string>
+    <string name="khmer_release_notes_sec3_title">ចលនា 60fps រលូនស្អាត និងគ្មាន Animated Blur</string>
+    <string name="khmer_release_notes_sec3_body">ផ្ទាំង Studio Hub, Create Album និងម៉ឺនុយទាំងអស់ប្រើចលនា GPU 60fps រលូនស្អាត គាំទ្រ Reduced Motion ប៊ូតុងថយក្រោយ និងការបម្រុងទុក .aurix។</string>
     <string name="khmer_release_notes_confirm">យល់ព្រម</string>
     <string name="lang_english">English</string>
     <string name="lang_khmer">ភាសាខ្មែរ</string>
@@ -1121,6 +1121,19 @@
     <string name="settings_liquid_glass_opacity_label">Glass surface opacity</string>
     <string name="settings_liquid_glass_reset">Reset</string>
     <string name="settings_liquid_glass_preview_label">Live Floating Glass Preview</string>
+    <string name="settings_glass_style_label">Glass style</string>
+    <string name="settings_glass_style_clear">Clear</string>
+    <string name="settings_glass_style_frosted">Frost</string>
+    <string name="settings_glass_style_smoked">Smoked</string>
+    <string name="settings_glass_style_prism">Prism</string>
+    <string name="settings_glass_tint_label">Glass tint</string>
+    <string name="settings_glass_tint_auto">Auto</string>
+    <string name="settings_glass_tint_crystal">Crystal</string>
+    <string name="settings_glass_tint_cyan">Cyan</string>
+    <string name="settings_glass_tint_violet">Violet</string>
+    <string name="settings_glass_tint_rose">Rose</string>
+    <string name="settings_glass_tint_amber">Amber</string>
+    <string name="settings_glass_tint_emerald">Emerald</string>
 
     <!-- Navigation Dock Hold Quick Actions -->
     <string name="dock_quick_auto_mix">Auto Mix</string>

@@ -26,9 +26,11 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -78,6 +80,9 @@ import com.example.playback.CrossfadeSettings
 import com.example.playback.EqPreset
 import com.example.playback.EqualizerUiState
 import com.example.ui.glass.AurixCrystalTone
+import com.example.ui.glass.AurixGlassStyle
+import com.example.ui.glass.AurixGlassTint
+import com.example.ui.glass.AurixLiquidGlassConfig
 import com.example.ui.glass.GlassSegmented
 import com.example.ui.glass.LocalAurixCrystalShimmerPhase
 import com.example.ui.glass.LocalAurixHazeState
@@ -212,6 +217,10 @@ fun SettingsScreen(
   onGlassBlurRadiusChanged: (Float) -> Unit = {},
   onGlassSurfaceOpacityChanged: (Float) -> Unit = {},
   onResetLiquidGlass: () -> Unit = {},
+  glassStyle: String = com.example.data.PreferencesManager.DEFAULT_GLASS_STYLE,
+  glassTint: String = com.example.data.PreferencesManager.DEFAULT_GLASS_TINT,
+  onGlassStyleChanged: (String) -> Unit = {},
+  onGlassTintChanged: (String) -> Unit = {},
   performanceMode: Boolean = false,
   onPerformanceModeChanged: (Boolean) -> Unit = {},
   onOpenStudioHub: () -> Unit = {},
@@ -969,28 +978,42 @@ fun SettingsScreen(
     item {
       val clampedBlur = glassBlurRadiusDp.coerceIn(0f, 40f)
       val clampedOpacity = glassSurfaceOpacity.coerceIn(0.05f, 0.80f)
-      val isDefaultLiquidGlass = remember(clampedBlur, clampedOpacity) {
-        kotlin.math.abs(clampedBlur - com.example.data.PreferencesManager.DEFAULT_GLASS_BLUR_DP) < 0.5f &&
-          kotlin.math.abs(clampedOpacity - com.example.data.PreferencesManager.DEFAULT_GLASS_SURFACE_OPACITY) < 0.008f
-      }
-      val previewHazeState = remember { HazeState() }
-      val effectivePreviewBlur = if (reducedMotion) clampedBlur.coerceAtMost(10f) else clampedBlur
-      val canBlurPreview = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S && effectivePreviewBlur > 0.5f
-      val previewBaseGlass = if (darkTheme) Color(0xFF0E0D18) else Color.White
-      val previewHazeStyle = remember(previewBaseGlass, effectivePreviewBlur, clampedOpacity, darkTheme) {
-        HazeStyle(
-          backgroundColor = previewBaseGlass.copy(alpha = (clampedOpacity * 0.35f).coerceIn(0.015f, 0.34f)),
-          tint = HazeTint(
-            if (darkTheme) {
-              previewBaseGlass.copy(alpha = (clampedOpacity * 0.56f).coerceIn(0.02f, 0.76f))
-            } else {
-              Color.White.copy(alpha = (clampedOpacity * 0.92f).coerceIn(0.04f, 0.86f))
-            }
-          ),
-          blurRadius = effectivePreviewBlur.dp,
-          noiseFactor = 0f
+      val activeGlassStyle = remember(glassStyle) { AurixGlassStyle.fromId(glassStyle) }
+      val activeGlassTint = remember(glassTint) { AurixGlassTint.fromId(glassTint) }
+      val previewGlassConfig = remember(clampedBlur, clampedOpacity, performanceMode, glassStyle, glassTint) {
+        AurixLiquidGlassConfig(
+          blurRadiusDp = if (performanceMode) 0f else clampedBlur,
+          surfaceOpacity = clampedOpacity,
+          glassStyleId = glassStyle,
+          glassTintId = glassTint
         )
       }
+      val isDefaultLiquidGlass = remember(clampedBlur, clampedOpacity, activeGlassStyle, activeGlassTint) {
+        kotlin.math.abs(clampedBlur - com.example.data.PreferencesManager.DEFAULT_GLASS_BLUR_DP) < 0.5f &&
+          kotlin.math.abs(clampedOpacity - com.example.data.PreferencesManager.DEFAULT_GLASS_SURFACE_OPACITY) < 0.008f &&
+          activeGlassStyle == AurixGlassStyle.CLEAR &&
+          activeGlassTint == AurixGlassTint.AUTO
+      }
+      val previewHazeState = remember { HazeState() }
+      val styleBadge = stringResource(
+        id = when (activeGlassStyle) {
+          AurixGlassStyle.CLEAR -> R.string.settings_glass_style_clear
+          AurixGlassStyle.FROSTED -> R.string.settings_glass_style_frosted
+          AurixGlassStyle.SMOKED -> R.string.settings_glass_style_smoked
+          AurixGlassStyle.PRISM -> R.string.settings_glass_style_prism
+        }
+      )
+      val tintBadge = stringResource(
+        id = when (activeGlassTint) {
+          AurixGlassTint.AUTO -> R.string.settings_glass_tint_auto
+          AurixGlassTint.CRYSTAL -> R.string.settings_glass_tint_crystal
+          AurixGlassTint.CYAN -> R.string.settings_glass_tint_cyan
+          AurixGlassTint.VIOLET -> R.string.settings_glass_tint_violet
+          AurixGlassTint.ROSE -> R.string.settings_glass_tint_rose
+          AurixGlassTint.AMBER -> R.string.settings_glass_tint_amber
+          AurixGlassTint.EMERALD -> R.string.settings_glass_tint_emerald
+        }
+      )
 
       val glassExpanded = isSectionExpanded("glass", false)
       SettingsCollapsibleCard(
@@ -998,11 +1021,11 @@ fun SettingsScreen(
         subtitle = if (performanceMode) {
           stringResource(id = R.string.settings_performance_mode_title)
         } else {
-          "${clampedBlur.roundToInt()}dp blur · ${(clampedOpacity * 100f).roundToInt()}% glass"
+          "$styleBadge · $tintBadge · ${clampedBlur.roundToInt()}dp · ${(clampedOpacity * 100f).roundToInt()}%"
         },
         icon = Icons.Rounded.BlurOn,
         iconTint = MaterialTheme.colorScheme.primary,
-        badgeText = if (performanceMode) "Fast" else "${clampedBlur.roundToInt()}dp",
+        badgeText = if (performanceMode) "Fast" else "$styleBadge · ${clampedBlur.roundToInt()}dp",
         expanded = glassExpanded,
         onToggle = { toggleSection("glass", glassExpanded) },
         darkTheme = darkTheme,
@@ -1167,103 +1190,202 @@ fun SettingsScreen(
               )
             }
 
-            // Floating Liquid Glass Pill Preview directly responding to both sliders + living shimmer & touch
-            val previewSheen = remember(darkTheme, clampedOpacity) {
-              val opacityScale = (clampedOpacity / 0.30f).coerceIn(0.25f, 2.2f)
-              if (darkTheme) {
-                Brush.verticalGradient(
-                  listOf(
-                    Color.White.copy(alpha = (0.18f * opacityScale).coerceIn(0.04f, 0.38f)),
-                    Color.White.copy(alpha = (0.05f * opacityScale).coerceIn(0.01f, 0.16f))
+            // Floating Liquid Glass Pill Preview synced live to style, tint, blur & opacity via aurixCrystalGlass
+            CompositionLocalProvider(LocalAurixLiquidGlass provides previewGlassConfig) {
+              Row(
+                modifier = Modifier
+                  .padding(horizontal = 16.dp)
+                  .fillMaxWidth()
+                  .minimumInteractiveComponentSize()
+                  .height(44.dp)
+                  .aurixLiquidTouch(
+                    interactionSource = previewPillInteraction,
+                    pressedScale = 0.95f,
+                    glowShape = CircleShape
                   )
+                  .aurixCrystalGlass(
+                    shape = CircleShape,
+                    darkTheme = darkTheme,
+                    tone = if (activeGlassTint != AurixGlassTint.AUTO) AurixCrystalTone.TINTED else AurixCrystalTone.NEUTRAL,
+                    tintColor = activeGlassTint.fixedColor ?: MaterialTheme.colorScheme.primary,
+                    borderWidth = 1.dp,
+                    enableBackdropBlur = !performanceMode,
+                    isFocused = activeGlassStyle == AurixGlassStyle.PRISM,
+                    cornerRadiusHint = 22.dp,
+                    enableShimmer = !reducedMotion,
+                    hazeStateOverride = previewHazeState,
+                    isOverlay = true
+                  )
+                  .clickable(
+                    interactionSource = previewPillInteraction,
+                    indication = LocalIndication.current
+                  ) {
+                    previewHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  }
+                  .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+              ) {
+                Text(
+                  text = stringResource(id = R.string.settings_liquid_glass_preview_label),
+                  style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                  color = if (darkTheme) Color.White else Color(0xFF0F172A),
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis
                 )
-              } else {
-                Brush.verticalGradient(
-                  listOf(
-                    Color.White.copy(alpha = (0.42f + clampedOpacity * 0.65f).coerceIn(0.35f, 0.94f)),
-                    Color.White.copy(alpha = (0.20f + clampedOpacity * 0.50f).coerceIn(0.18f, 0.84f))
-                  )
+                Text(
+                  text = "$styleBadge · ${clampedBlur.roundToInt()}dp · ${(clampedOpacity * 100f).roundToInt()}%",
+                  style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                  color = previewGlassConfig.resolveTintColor(MaterialTheme.colorScheme.primary)
                 )
               }
             }
+          }
+
+          // Glass Style Selector (Clear / Frost / Smoked / Prism)
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+              text = stringResource(id = R.string.settings_glass_style_label),
+              style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+              color = MaterialTheme.colorScheme.onSurface
+            )
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+              AurixGlassStyle.entries.forEach { styleOption ->
+                val isSelected = activeGlassStyle == styleOption
+                val optionInteraction = remember { MutableInteractionSource() }
+                val styleLabel = stringResource(
+                  id = when (styleOption) {
+                    AurixGlassStyle.CLEAR -> R.string.settings_glass_style_clear
+                    AurixGlassStyle.FROSTED -> R.string.settings_glass_style_frosted
+                    AurixGlassStyle.SMOKED -> R.string.settings_glass_style_smoked
+                    AurixGlassStyle.PRISM -> R.string.settings_glass_style_prism
+                  }
+                )
+                Box(
+                  contentAlignment = Alignment.Center,
+                  modifier = Modifier
+                    .weight(1f)
+                    .minimumInteractiveComponentSize()
+                    .defaultMinSize(minHeight = 40.dp)
+                    .aurixLiquidTouch(
+                      interactionSource = optionInteraction,
+                      pressedScale = 0.95f,
+                      glowShape = CircleShape
+                    )
+                    .aurixCrystalGlassButton(
+                      shape = CircleShape,
+                      darkTheme = darkTheme,
+                      tone = if (isSelected) AurixCrystalTone.TINTED else AurixCrystalTone.NEUTRAL,
+                      tintColor = if (styleOption.isPrism) Color(0xFF38BDF8) else MaterialTheme.colorScheme.primary,
+                      enableBackdropBlur = false,
+                      isFocused = isSelected,
+                      pressedScale = 0.95f,
+                      cornerRadiusHint = 20.dp,
+                      onClick = {
+                        previewHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onGlassStyleChanged(styleOption.id)
+                      }
+                    )
+                    .padding(horizontal = 6.dp, vertical = 8.dp)
+                    .testTag("settings_glass_style_${styleOption.id}")
+                ) {
+                  Text(
+                    text = styleLabel,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                      fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold
+                    ),
+                    color = if (isSelected) {
+                      if (styleOption.isPrism && darkTheme) Color(0xFF67E8F9) else MaterialTheme.colorScheme.primary
+                    } else {
+                      MaterialTheme.colorScheme.onSurface
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                  )
+                }
+              }
+            }
+          }
+
+          // Glass Tint Selector (Auto / Crystal / Cyan / Violet / Rose / Amber / Emerald)
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+              text = stringResource(id = R.string.settings_glass_tint_label),
+              style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+              color = MaterialTheme.colorScheme.onSurface
+            )
             Row(
               modifier = Modifier
-                .padding(horizontal = 16.dp)
                 .fillMaxWidth()
-                .minimumInteractiveComponentSize()
-                .height(44.dp)
-                .aurixLiquidTouch(
-                  interactionSource = previewPillInteraction,
-                  pressedScale = 0.95f,
-                  glowShape = CircleShape
-                )
-                .clip(CircleShape)
-                .then(
-                  if (canBlurPreview) {
-                    Modifier.hazeChild(state = previewHazeState, style = previewHazeStyle)
-                  } else {
-                    Modifier.background(
-                      previewBaseGlass.copy(
-                        alpha = if (darkTheme) {
-                          (0.24f + clampedOpacity * 0.82f).coerceIn(0.18f, 0.92f)
-                        } else {
-                          (0.42f + clampedOpacity * 0.65f).coerceIn(0.36f, 0.95f)
-                        }
-                      )
-                    )
-                  }
-                )
-                .background(previewSheen)
-                .drawBehind {
-                  if (!reducedMotion && size.width > 4f && size.height > 4f) {
-                    val sweepX = size.width * previewShimmerPhase
-                    val bandHalf = (size.width * 0.24f).coerceIn(32f, 160f)
-                    drawRoundRect(
-                      brush = Brush.linearGradient(
-                        colors = listOf(
-                          Color.Transparent,
-                          Color.White.copy(alpha = if (darkTheme) 0.16f else 0.26f),
-                          Color.Transparent
-                        ),
-                        start = Offset(sweepX - bandHalf, 0f),
-                        end = Offset(sweepX + bandHalf, size.height)
-                      ),
-                      cornerRadius = CornerRadius(size.height * 0.5f, size.height * 0.5f)
-                    )
-                  }
-                }
-                .border(
-                  width = 1.dp,
-                  brush = Brush.verticalGradient(
-                    listOf(
-                      Color.White.copy(alpha = if (darkTheme) 0.44f else 0.90f),
-                      Color.White.copy(alpha = if (darkTheme) 0.16f else 0.25f)
-                    )
-                  ),
-                  shape = CircleShape
-                )
-                .clickable(
-                  interactionSource = previewPillInteraction,
-                  indication = LocalIndication.current
-                ) {
-                  previewHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                }
-                .padding(horizontal = 14.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.SpaceBetween
+                .horizontalScroll(rememberScrollState()),
+              horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-              Text(
-                text = stringResource(id = R.string.settings_liquid_glass_preview_label),
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = if (darkTheme) Color.White else Color(0xFF0F172A),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-              )
-              Text(
-                text = "${clampedBlur.roundToInt()}dp · ${(clampedOpacity * 100f).roundToInt()}%",
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.primary
-              )
+              AurixGlassTint.entries.forEach { tintOption ->
+                val isSelected = activeGlassTint == tintOption
+                val tintLabel = stringResource(
+                  id = when (tintOption) {
+                    AurixGlassTint.AUTO -> R.string.settings_glass_tint_auto
+                    AurixGlassTint.CRYSTAL -> R.string.settings_glass_tint_crystal
+                    AurixGlassTint.CYAN -> R.string.settings_glass_tint_cyan
+                    AurixGlassTint.VIOLET -> R.string.settings_glass_tint_violet
+                    AurixGlassTint.ROSE -> R.string.settings_glass_tint_rose
+                    AurixGlassTint.AMBER -> R.string.settings_glass_tint_amber
+                    AurixGlassTint.EMERALD -> R.string.settings_glass_tint_emerald
+                  }
+                )
+                val dotColor = tintOption.fixedColor ?: MaterialTheme.colorScheme.primary
+                Surface(
+                  onClick = {
+                    previewHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onGlassTintChanged(tintOption.id)
+                  },
+                  shape = CircleShape,
+                  color = if (isSelected) {
+                    dotColor.copy(alpha = if (darkTheme) 0.20f else 0.14f)
+                  } else {
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = if (darkTheme) 0.06f else 0.05f)
+                  },
+                  border = androidx.compose.foundation.BorderStroke(
+                    width = if (isSelected) 1.3.dp else 0.8.dp,
+                    color = if (isSelected) dotColor.copy(alpha = 0.80f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+                  ),
+                  modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("settings_glass_tint_${tintOption.id}")
+                ) {
+                  Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                  ) {
+                    Box(
+                      modifier = Modifier
+                        .size(12.dp)
+                        .clip(CircleShape)
+                        .background(
+                          if (tintOption == AurixGlassTint.AUTO) {
+                            Brush.sweepGradient(
+                              listOf(Color(0xFF22D3EE), Color(0xFF8B5CF6), Color(0xFFF43F5E), Color(0xFF22D3EE))
+                            )
+                          } else {
+                            Brush.linearGradient(listOf(dotColor, dotColor))
+                          }
+                        )
+                    )
+                    Text(
+                      text = tintLabel,
+                      style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                      ),
+                      color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                      maxLines = 1
+                    )
+                  }
+                }
+              }
             }
           }
 

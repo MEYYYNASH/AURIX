@@ -2906,13 +2906,25 @@ private fun CinematicFrostedOptionsOverlay(
   BackHandler(enabled = true, onBack = onDismiss)
 
   val liquidGlass = LocalAurixLiquidGlass.current
+  val glassStyle = liquidGlass.style
   val reducedMotion = LocalAurixReducedMotion.current
-  val effectiveBlurDp = (
-    if (reducedMotion) liquidGlass.blurRadiusDp.coerceIn(0f, 10f)
-    else liquidGlass.blurRadiusDp.coerceIn(0f, 40f)
-  ).dp
+  val customTint = liquidGlass.tintPreset.fixedColor
+  val opacityScale = liquidGlass.resolvedOpacityScale()
+  val rawBlur = if (reducedMotion) liquidGlass.blurRadiusDp.coerceIn(0f, 10f) else liquidGlass.blurRadiusDp.coerceIn(0f, 40f)
+  val effectiveBlurDp = (if (rawBlur > 0.2f) maxOf(rawBlur, if (reducedMotion) 10f else 18f) else 0f).dp
   val glassFraction = ((liquidGlass.surfaceOpacity - 0.05f) / 0.75f).coerceIn(0f, 1f)
   val supportsBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && effectiveBlurDp > 0.5.dp
+
+  val openAnim = remember { Animatable(if (reducedMotion) 1f else 0f) }
+  LaunchedEffect(reducedMotion) {
+    if (reducedMotion) {
+      openAnim.snapTo(1f)
+    } else {
+      openAnim.snapTo(0f)
+      openAnim.animateTo(1f, tween(durationMillis = 320, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)))
+    }
+  }
+  val animP = openAnim.value.coerceIn(0f, 1f)
 
   val audioManager = remember(context) {
     context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
@@ -2926,26 +2938,61 @@ private fun CinematicFrostedOptionsOverlay(
   }
 
   val cardShape = RoundedCornerShape(26.dp)
-  val sheetHazeStyle = remember(effectiveBlurDp, glassFraction) {
+  val tintMix = if (customTint != null) glassStyle.tintStrength else if (glassStyle.isPrism) 0.14f else 0f
+  val tintForHaze = if (customTint != null) {
+    customTint.copy(alpha = (liquidGlass.surfaceOpacity * glassStyle.tintStrength * 0.40f).coerceIn(0.02f, 0.20f))
+  } else if (glassStyle == com.example.ui.glass.AurixGlassStyle.SMOKED) {
+    Color(0xFF060A16).copy(alpha = 0.22f)
+  } else {
+    Color.Transparent
+  }
+  val sheetHazeStyle = remember(effectiveBlurDp, tintForHaze) {
     HazeStyle(
-      backgroundColor = Color(0xFF0A142C).copy(alpha = androidx.compose.ui.util.lerp(0.12f, 0.62f, glassFraction)),
-      tint = HazeTint(Color(0xFF14264F).copy(alpha = androidx.compose.ui.util.lerp(0.06f, 0.38f, glassFraction))),
+      backgroundColor = Color(0xFF080F22).copy(alpha = 0.10f),
+      tint = HazeTint(tintForHaze),
       blurRadius = effectiveBlurDp,
       noiseFactor = 0f
     )
   }
-  val panelFillBrush = remember(glassFraction, coverPrimaryColor) {
-    val topA = androidx.compose.ui.util.lerp(0.24f, 0.78f, glassFraction)
-    val midA = androidx.compose.ui.util.lerp(0.18f, 0.72f, glassFraction)
-    val botA = androidx.compose.ui.util.lerp(0.22f, 0.76f, glassFraction)
+  val panelFillBrush = remember(opacityScale, coverPrimaryColor, supportsBlur, customTint, glassStyle) {
+    val baseTop = if (glassStyle == com.example.ui.glass.AurixGlassStyle.SMOKED) Color(0xFF070C1A) else Color(0xFF132242)
+    val baseMid = if (glassStyle == com.example.ui.glass.AurixGlassStyle.SMOKED) Color(0xFF050812) else Color(0xFF0B1429)
+    val baseBot = if (glassStyle == com.example.ui.glass.AurixGlassStyle.SMOKED) Color(0xFF070B17) else lerp(Color(0xFF0E1A36), coverPrimaryColor, 0.16f)
+    val topC = if (customTint != null) lerp(baseTop, customTint, tintMix) else baseTop
+    val midC = if (customTint != null) lerp(baseMid, customTint, tintMix * 0.72f) else baseMid
+    val botC = if (customTint != null) lerp(baseBot, customTint, tintMix * 0.84f) else baseBot
+    val floor = if (!supportsBlur) 0.54f else 0.04f
+    val topA = ((if (supportsBlur) 0.24f else 0.58f) * opacityScale).coerceIn(floor, 0.76f)
+    val midA = ((if (supportsBlur) 0.16f else 0.52f) * opacityScale).coerceIn(floor * 0.9f, 0.70f)
+    val botA = ((if (supportsBlur) 0.20f else 0.56f) * opacityScale).coerceIn(floor, 0.74f)
     Brush.linearGradient(
-      colors = listOf(
-        Color(0xFF142347).copy(alpha = topA),
-        Color(0xFF0B1328).copy(alpha = midA),
-        lerp(Color(0xFF0E1A36), coverPrimaryColor, 0.14f).copy(alpha = botA)
-      ),
+      colors = listOf(topC.copy(alpha = topA), midC.copy(alpha = midA), botC.copy(alpha = botA)),
       start = Offset.Zero,
       end = Offset(720f, 980f)
+    )
+  }
+  val borderScale = (opacityScale * glassStyle.borderBoost).coerceIn(0.50f, 1.45f)
+  val borderBrush = when {
+    glassStyle.isPrism -> Brush.linearGradient(
+      listOf(
+        Color(0xFF67E8F9).copy(alpha = (0.72f * borderScale).coerceIn(0.30f, 0.95f)),
+        Color.White.copy(alpha = (0.64f * borderScale).coerceIn(0.28f, 0.92f)),
+        Color(0xFFC084FC).copy(alpha = (0.58f * borderScale).coerceIn(0.24f, 0.88f)),
+        Color(0xFFF472B6).copy(alpha = (0.52f * borderScale).coerceIn(0.22f, 0.84f))
+      )
+    )
+    customTint != null -> Brush.verticalGradient(
+      listOf(
+        lerp(customTint, Color.White, 0.40f).copy(alpha = (0.72f * borderScale).coerceIn(0.24f, 0.92f)),
+        customTint.copy(alpha = (0.34f * borderScale).coerceIn(0.12f, 0.65f))
+      )
+    )
+    else -> Brush.linearGradient(
+      colors = listOf(
+        Color.White.copy(alpha = (0.44f * borderScale).coerceIn(0.20f, 0.72f)),
+        Color.White.copy(alpha = (0.14f * borderScale).coerceIn(0.06f, 0.30f)),
+        CinematicPeriwinkle.copy(alpha = (0.32f * borderScale).coerceIn(0.14f, 0.56f))
+      )
     )
   }
   val pillIdleAlpha = androidx.compose.ui.util.lerp(0.08f, 0.16f, glassFraction)
@@ -2954,7 +3001,7 @@ private fun CinematicFrostedOptionsOverlay(
   Box(
     modifier = Modifier
       .fillMaxSize()
-      .background(Color(0xFF040814).copy(alpha = 0.28f))
+      .background(Color(0xFF040814).copy(alpha = 0.22f * animP))
       .clickable(
         interactionSource = remember { MutableInteractionSource() },
         indication = null,
@@ -2969,14 +3016,12 @@ private fun CinematicFrostedOptionsOverlay(
         .padding(top = 56.dp, end = 16.dp, start = 20.dp)
         .width(304.dp)
         .heightIn(max = 540.dp)
-        .drawBehind {
-          val cornerPx = 26.dp.toPx()
-          drawRoundRect(
-            color = Color(0xFF02040B).copy(alpha = 0.42f),
-            topLeft = Offset(0f, 8.dp.toPx()),
-            size = size,
-            cornerRadius = CornerRadius(cornerPx, cornerPx)
-          )
+        .graphicsLayer {
+          val sc = androidx.compose.ui.util.lerp(0.86f, 1f, animP)
+          scaleX = sc
+          scaleY = sc
+          alpha = animP
+          transformOrigin = TransformOrigin(1f, 0f)
         }
         .clip(cardShape)
         .then(
@@ -2988,13 +3033,12 @@ private fun CinematicFrostedOptionsOverlay(
         )
         .background(panelFillBrush)
         .drawBehind {
-          // 135° Crystal Liquid Glass specular gloss + crisp top catch-light rim
           drawRect(
             brush = Brush.linearGradient(
               colors = listOf(
-                Color.White.copy(alpha = 0.16f),
-                Color.White.copy(alpha = 0.02f),
-                Color.White.copy(alpha = 0.09f)
+                Color.White.copy(alpha = 0.14f),
+                Color.Transparent,
+                Color.White.copy(alpha = 0.06f)
               ),
               start = Offset.Zero,
               end = Offset(size.width, size.height)
@@ -3018,13 +3062,7 @@ private fun CinematicFrostedOptionsOverlay(
         }
         .border(
           width = 1.dp,
-          brush = Brush.linearGradient(
-            colors = listOf(
-              Color.White.copy(alpha = 0.38f),
-              Color.White.copy(alpha = 0.10f),
-              CinematicPeriwinkle.copy(alpha = 0.28f)
-            )
-          ),
+          brush = borderBrush,
           shape = cardShape
         )
         .clickable(

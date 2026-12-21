@@ -37,6 +37,8 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.ui.glass.LocalAurixHazeState
+import com.example.ui.glass.LocalAurixLiquidGlass
+import com.example.ui.glass.LocalAurixOverlayHazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeChild
@@ -373,17 +375,67 @@ fun DynamicLiquidGlassContainer(
   contentAlignment: Alignment = Alignment.Center,
   content: @Composable BoxScope.() -> Unit
 ) {
-  val hazeState = LocalAurixHazeState.current
-  val supportsHazeBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && hazeState != null
-  val customHazeStyle = remember(visuals.surfaceBase, visuals.isLightGlass, visuals.blurDp) {
+  val hazeState = LocalAurixOverlayHazeState.current ?: LocalAurixHazeState.current
+  val liquidGlass = LocalAurixLiquidGlass.current
+  val glassStyle = liquidGlass.style
+  val customTint = liquidGlass.tintPreset.fixedColor
+  val opacityScale = liquidGlass.resolvedOpacityScale()
+  val effectiveBlurDp = liquidGlass.blurRadiusDp.coerceIn(0f, 40f).dp
+  val tintAlpha = if (customTint != null) (liquidGlass.surfaceOpacity * glassStyle.tintStrength * 0.45f).coerceIn(0.01f, 0.22f) else 0f
+  val customHazeStyle = remember(visuals.surfaceBase, visuals.isLightGlass, effectiveBlurDp, customTint, tintAlpha, glassStyle) {
     HazeStyle(
       backgroundColor = visuals.surfaceBase,
       tint = HazeTint(
-        visuals.surfaceBase.copy(alpha = if (visuals.isLightGlass) 0.28f else 0.22f)
+        when {
+          tintAlpha > 0.005f && customTint != null -> customTint.copy(alpha = tintAlpha)
+          glassStyle == com.example.ui.glass.AurixGlassStyle.SMOKED && !visuals.isLightGlass -> Color(0xFF05070E).copy(alpha = 0.22f)
+          else -> Color.Transparent
+        }
       ),
-      blurRadius = visuals.blurDp,
+      blurRadius = effectiveBlurDp,
       noiseFactor = 0f
     )
+  }
+  val dynamicFillBrush = remember(visuals, opacityScale, customTint, glassStyle) {
+    if (customFillBrush != null) {
+      customFillBrush
+    } else {
+      val baseA = if (visuals.isLightGlass) {
+        (0.46f * opacityScale).coerceIn(0.06f, 0.88f)
+      } else {
+        (0.24f * opacityScale).coerceIn(0.04f, 0.78f)
+      }
+      val tMix = if (customTint != null) glassStyle.tintStrength else 0.14f
+      val c1 = customTint?.let { lerp(visuals.surfaceBase, it, tMix) } ?: lerp(visuals.surfaceBase, visuals.gradStart, tMix)
+      val c2 = customTint?.let { lerp(visuals.surfaceBase, it, tMix * 0.75f) } ?: lerp(visuals.surfaceBase, visuals.gradMid, tMix * 0.7f)
+      val c3 = customTint?.let { lerp(visuals.surfaceBase, it, tMix * 0.85f) } ?: lerp(visuals.surfaceBase, visuals.gradEnd, tMix)
+      Brush.linearGradient(
+        listOf(
+          c1.copy(alpha = baseA),
+          c2.copy(alpha = (baseA * 0.85f).coerceIn(0.03f, 0.74f)),
+          c3.copy(alpha = baseA)
+        )
+      )
+    }
+  }
+  val effectiveBorderBrush = customBorderBrush ?: if (glassStyle.isPrism) {
+    Brush.linearGradient(
+      listOf(
+        Color(0xFF67E8F9).copy(alpha = 0.70f),
+        Color.White.copy(alpha = 0.64f),
+        Color(0xFFC084FC).copy(alpha = 0.58f),
+        Color(0xFFF472B6).copy(alpha = 0.52f)
+      )
+    )
+  } else if (customTint != null) {
+    Brush.verticalGradient(
+      listOf(
+        lerp(customTint, Color.White, 0.36f).copy(alpha = 0.72f),
+        customTint.copy(alpha = 0.34f)
+      )
+    )
+  } else {
+    visuals.rimBrush
   }
 
   Box(
@@ -393,7 +445,7 @@ fun DynamicLiquidGlassContainer(
         val rPx = cornerRadius.toPx().coerceAtMost(minOf(size.width, size.height) * 0.5f)
         val cr = CornerRadius(rPx, rPx)
         drawRoundRect(
-          color = Color.Black.copy(alpha = if (visuals.isLightGlass) 0.12f else 0.30f),
+          color = Color.Black.copy(alpha = if (visuals.isLightGlass) 0.10f else 0.24f),
           topLeft = Offset(0f, 6.dp.toPx()),
           size = size,
           cornerRadius = cr
@@ -402,9 +454,9 @@ fun DynamicLiquidGlassContainer(
           drawRoundRect(
             brush = Brush.horizontalGradient(
               colors = listOf(
-                visuals.gradStart.copy(alpha = accentGlowAlpha * 0.55f),
-                visuals.gradMid.copy(alpha = accentGlowAlpha * 0.35f),
-                visuals.gradEnd.copy(alpha = accentGlowAlpha * 0.55f)
+                visuals.gradStart.copy(alpha = accentGlowAlpha * 0.45f),
+                visuals.gradMid.copy(alpha = accentGlowAlpha * 0.28f),
+                visuals.gradEnd.copy(alpha = accentGlowAlpha * 0.45f)
               )
             ),
             topLeft = Offset(0f, 2.dp.toPx()),
@@ -415,13 +467,13 @@ fun DynamicLiquidGlassContainer(
       }
       .clip(shape)
       .then(
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && hazeState != null) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && hazeState != null && effectiveBlurDp > 0.25.dp) {
           Modifier.hazeChild(state = hazeState, style = customHazeStyle)
         } else {
           Modifier
         }
       )
-      .background(customFillBrush ?: visuals.glassFillBrush)
+      .background(dynamicFillBrush)
       .drawBehind {
         if (size.width <= 0f || size.height <= 0f) return@drawBehind
         val rPx = cornerRadius.toPx().coerceAtMost(minOf(size.width, size.height) * 0.5f)
@@ -429,7 +481,7 @@ fun DynamicLiquidGlassContainer(
         drawRoundRect(
           brush = Brush.verticalGradient(
             colors = listOf(
-              Color.White.copy(alpha = if (visuals.isLightGlass) 0.52f else 0.22f),
+              Color.White.copy(alpha = if (visuals.isLightGlass) 0.44f else 0.18f),
               Color.Transparent
             ),
             startY = 0f,
@@ -437,12 +489,24 @@ fun DynamicLiquidGlassContainer(
           ),
           cornerRadius = cr
         )
+        if (glassStyle.isPrism) {
+          drawRoundRect(
+            brush = Brush.linearGradient(
+              colors = listOf(
+                Color(0xFF22D3EE).copy(alpha = 0.08f),
+                Color.Transparent,
+                Color(0xFFF472B6).copy(alpha = 0.08f)
+              )
+            ),
+            cornerRadius = cr
+          )
+        }
         drawRoundRect(
           brush = Brush.horizontalGradient(
             colors = listOf(
-              visuals.gradStart.copy(alpha = if (visuals.isLightGlass) 0.16f else 0.22f),
+              (customTint ?: visuals.gradStart).copy(alpha = if (visuals.isLightGlass) 0.16f else 0.22f),
               Color.Transparent,
-              visuals.gradEnd.copy(alpha = if (visuals.isLightGlass) 0.16f else 0.22f)
+              (customTint ?: visuals.gradEnd).copy(alpha = if (visuals.isLightGlass) 0.16f else 0.22f)
             )
           ),
           cornerRadius = cr,
@@ -451,7 +515,7 @@ fun DynamicLiquidGlassContainer(
       }
       .border(
         width = borderWidth,
-        brush = customBorderBrush ?: visuals.rimBrush,
+        brush = effectiveBorderBrush,
         shape = shape
       ),
     contentAlignment = contentAlignment,

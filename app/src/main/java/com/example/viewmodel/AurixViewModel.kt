@@ -314,6 +314,10 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
     .stateIn(viewModelScope, SharingStarted.Eagerly, PreferencesManager.DEFAULT_GLASS_BLUR_DP)
   val glassSurfaceOpacity: StateFlow<Float> = prefsManager.glassSurfaceOpacity
     .stateIn(viewModelScope, SharingStarted.Eagerly, PreferencesManager.DEFAULT_GLASS_SURFACE_OPACITY)
+  val glassStyle: StateFlow<String> = prefsManager.glassStyle
+    .stateIn(viewModelScope, SharingStarted.Eagerly, PreferencesManager.DEFAULT_GLASS_STYLE)
+  val glassTint: StateFlow<String> = prefsManager.glassTint
+    .stateIn(viewModelScope, SharingStarted.Eagerly, PreferencesManager.DEFAULT_GLASS_TINT)
   val autoCleanYoutubeTitles: StateFlow<Boolean> = prefsManager.autoCleanYoutubeTitles
     .stateIn(viewModelScope, SharingStarted.Eagerly, true)
   val nowPlayingVisualizerEnabled: StateFlow<Boolean> = prefsManager.nowPlayingVisualizerEnabled
@@ -6546,6 +6550,8 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
   fun setNavGlassTheme(themeId: String) { safeLaunch(notifyUser = false) { prefsManager.setNavGlassTheme(themeId) } }
   fun setNavGlassBlur(blurPx: Float) { safeLaunch(notifyUser = false) { prefsManager.setNavGlassBlur(blurPx) } }
   fun setGlassSurfaceOpacity(opacity: Float) { safeLaunch(notifyUser = false) { prefsManager.setGlassSurfaceOpacity(opacity) } }
+  fun setGlassStyle(styleId: String) { safeLaunch(notifyUser = false) { prefsManager.setGlassStyle(styleId) } }
+  fun setGlassTint(tintId: String) { safeLaunch(notifyUser = false) { prefsManager.setGlassTint(tintId) } }
   fun resetLiquidGlassSurface() { safeLaunch(notifyUser = false) { prefsManager.resetLiquidGlassSurface() } }
   fun setAutoCleanYoutubeTitles(enabled: Boolean) { safeLaunch(notifyUser = false) { prefsManager.setAutoCleanYoutubeTitles(enabled) } }
   fun setNowPlayingVisualizerEnabled(enabled: Boolean) { safeLaunch(notifyUser = false) { prefsManager.setNowPlayingVisualizerEnabled(enabled) } }

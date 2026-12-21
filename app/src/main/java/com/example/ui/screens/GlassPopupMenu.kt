@@ -267,29 +267,42 @@ fun GlassPopupMenuContainer(
     val dismissInteraction = remember { MutableInteractionSource() }
     val cardInteraction = remember { MutableInteractionSource() }
     val liquidGlass = LocalAurixLiquidGlass.current
-    val glassFraction = ((liquidGlass.surfaceOpacity - 0.05f) / 0.75f).coerceIn(0f, 1f)
-    val frostedFillBrush = remember(isDark, primaryAccent, glassFraction) {
+    val glassStyle = liquidGlass.style
+    val customTint = liquidGlass.tintPreset.fixedColor
+    val effectiveTint = customTint ?: primaryAccent
+    val opacityScale = liquidGlass.resolvedOpacityScale()
+    val frostedFillBrush = remember(isDark, effectiveTint, opacityScale, glassStyle, customTint) {
       if (isDark) {
-        val aTop = androidx.compose.ui.util.lerp(0.42f, 0.88f, glassFraction)
-        val aMid = androidx.compose.ui.util.lerp(0.34f, 0.82f, glassFraction)
-        val aBot = androidx.compose.ui.util.lerp(0.40f, 0.86f, glassFraction)
+        val rawTop = if (glassStyle == com.example.ui.glass.AurixGlassStyle.SMOKED) Color(0xFF0B0E1A) else Color(0xFF1F273B)
+        val rawMid = if (glassStyle == com.example.ui.glass.AurixGlassStyle.SMOKED) Color(0xFF060811) else Color(0xFF121625)
+        val rawBot = if (glassStyle == com.example.ui.glass.AurixGlassStyle.SMOKED) Color(0xFF090C16) else Color(0xFF181D2F)
+        val mix = if (customTint != null) glassStyle.tintStrength else 0f
+        val topC = if (mix > 0f) lerp(rawTop, effectiveTint, mix) else rawTop
+        val midC = if (mix > 0f) lerp(rawMid, effectiveTint, mix * 0.72f) else rawMid
+        val botC = if (mix > 0f) lerp(rawBot, effectiveTint, mix * 0.85f) else rawBot
+        val aTop = (0.48f * opacityScale).coerceIn(0.30f, 0.90f)
+        val aMid = (0.38f * opacityScale).coerceIn(0.24f, 0.84f)
+        val aBot = (0.44f * opacityScale).coerceIn(0.28f, 0.88f)
         Brush.linearGradient(
           colors = listOf(
-            Color(0xFF1F273B).copy(alpha = aTop),
-            Color(0xFF121625).copy(alpha = aMid),
-            Color(0xFF181D2F).copy(alpha = aBot)
+            topC.copy(alpha = aTop),
+            midC.copy(alpha = aMid),
+            botC.copy(alpha = aBot)
           ),
           start = Offset.Zero,
           end = Offset(720f, 820f)
         )
       } else {
-        val aEdge = androidx.compose.ui.util.lerp(0.54f, 0.94f, glassFraction)
-        val aMid = androidx.compose.ui.util.lerp(0.46f, 0.88f, glassFraction)
+        val mix = if (customTint != null) glassStyle.tintStrength * 0.40f else 0f
+        val edgeC = if (mix > 0f) lerp(Color.White, effectiveTint, mix * 0.55f) else Color.White
+        val midC = lerp(Color(0xFFF1F5FF), effectiveTint, mix.coerceAtLeast(0.05f))
+        val aEdge = (0.62f * opacityScale).coerceIn(0.42f, 0.94f)
+        val aMid = (0.52f * opacityScale).coerceIn(0.36f, 0.88f)
         Brush.linearGradient(
           colors = listOf(
-            Color.White.copy(alpha = aEdge),
-            lerp(Color(0xFFF1F5FF), primaryAccent, 0.05f).copy(alpha = aMid),
-            Color.White.copy(alpha = aEdge)
+            edgeC.copy(alpha = aEdge),
+            midC.copy(alpha = aMid),
+            edgeC.copy(alpha = aEdge)
           ),
           start = Offset.Zero,
           end = Offset(720f, 820f)
@@ -326,7 +339,7 @@ fun GlassPopupMenuContainer(
               cornerRadius = CornerRadius(cornerPx, cornerPx)
             )
             drawRoundRect(
-              color = primaryAccent.copy(alpha = if (isDark) 0.14f else 0.08f),
+              color = effectiveTint.copy(alpha = if (isDark) 0.14f else 0.08f),
               topLeft = Offset(0f, 3.dp.toPx()),
               size = size,
               cornerRadius = CornerRadius(cornerPx, cornerPx)
@@ -351,7 +364,7 @@ fun GlassPopupMenuContainer(
             drawCircle(
               brush = Brush.radialGradient(
                 colors = listOf(
-                  primaryAccent.copy(alpha = if (isDark) 0.22f else 0.11f),
+                  effectiveTint.copy(alpha = if (isDark) 0.22f else 0.11f),
                   Color.Transparent
                 ),
                 center = Offset(size.width * 0.14f, size.height * 0.12f),
@@ -392,17 +405,21 @@ fun GlassPopupMenuContainer(
           .border(
             width = 1.dp,
             brush = Brush.linearGradient(
-              colors = if (isDark) {
-                listOf(
-                  Color.White.copy(alpha = 0.42f),
+              colors = when {
+                glassStyle.isPrism -> listOf(
+                  Color(0xFF67E8F9).copy(alpha = 0.76f),
+                  Color.White.copy(alpha = 0.60f),
+                  Color(0xFFF472B6).copy(alpha = 0.68f)
+                )
+                isDark -> listOf(
+                  (customTint?.let { lerp(Color.White, it, 0.35f) } ?: Color.White).copy(alpha = 0.44f),
                   Color.White.copy(alpha = 0.14f),
                   lightAccent.copy(alpha = 0.28f)
                 )
-              } else {
-                listOf(
+                else -> listOf(
                   Color.White.copy(alpha = 0.96f),
                   Color(0xFF94A3B8).copy(alpha = 0.26f),
-                  primaryAccent.copy(alpha = 0.22f)
+                  effectiveTint.copy(alpha = 0.24f)
                 )
               }
             ),
