@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.content.Context
 import android.net.Uri
+import androidx.annotation.StringRes
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -38,6 +39,7 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -101,6 +103,18 @@ import dev.chrisbanes.haze.hazeChild
 import java.text.SimpleDateFormat
 import java.util.Locale
 import kotlin.math.roundToInt
+
+private enum class SettingsCategory(
+  val id: String,
+  @StringRes val labelRes: Int
+) {
+  ALL("all", R.string.settings_cat_all),
+  APPEARANCE("appearance", R.string.settings_cat_appearance),
+  AUDIO("audio", R.string.settings_cat_audio),
+  LYRICS("lyrics", R.string.settings_cat_lyrics),
+  WIDGETS("widgets", R.string.settings_cat_widgets),
+  UPDATES("updates", R.string.settings_cat_updates)
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -227,7 +241,11 @@ fun SettingsScreen(
   backupBusy: Boolean = false,
   backupStatusMessage: String? = null,
   onExportBackupUri: (Uri) -> Unit = {},
-  onImportBackupUri: (Uri) -> Unit = {}
+  onImportBackupUri: (Uri) -> Unit = {},
+  isBatchDownloadingLyrics: Boolean = false,
+  batchLyricsProgress: Pair<Int, Int>? = null,
+  localSongsCount: Int = 0,
+  onDownloadAllLyricsOffline: () -> Unit = {}
 ) {
   val context = LocalContext.current
   val exportBackupLauncher = rememberLauncherForActivityResult(
@@ -268,6 +286,7 @@ fun SettingsScreen(
   var lastBuildTapAtMs by remember { mutableLongStateOf(0L) }
   var activeDevToast by remember { mutableStateOf<android.widget.Toast?>(null) }
   var searchQuery by remember { mutableStateOf("") }
+  var selectedCategory by rememberSaveable { mutableStateOf(SettingsCategory.ALL) }
   var selectedAppIcon by remember { mutableStateOf(com.example.data.IconManager.getCurrentIcon(context)) }
   val normalizedQuery = searchQuery.trim().lowercase(Locale.ROOT)
   fun matchesSection(keywords: String): Boolean {
@@ -276,17 +295,33 @@ fun SettingsScreen(
     val hay = keywords.lowercase(Locale.ROOT)
     return tokens.all { hay.contains(it) }
   }
-  val showUpdateSection = matchesSection("update release version apk github download check កំណែ ទាញយក ថ្មី")
-  val showThemeSection = matchesSection("theme dark light amoled accent color dynamic material you album art icon orbi appearance liquid glass blur opacity frosted dock card navigation ពណ៌ រចនាប័ទ្ម រូបតំណាង កញ្ចក់ ព្រិល")
-  val showAudioSection = matchesSection("audio pro eq equalizer bluetooth headphones speaker loudness normalization bass boost virtualizer crossfade dj visualizer navigation bar dynamic background blur dim glass motion youtube clean hidden blocked playback សំឡេង តុល្យភាព ប៊្លូធូស លំនឹង")
-  val showLyricsSection = matchesSection("lyrics animation khmer font dangrek kantumruy koulen noto sync translate translation language ទំនុកច្រៀង អក្សរ ខ្មែរ បកប្រែ ភាសា")
-  val showWidgetsSection = matchesSection("widget home screen glass style now playing cover mini វិដ្ជិត")
-  val showDesktopEngineSection = matchesSection("desktop studio pc mode widescreen auto music engine queue recommendations ម៉ាស៊ីន កុំព្យូទ័រ")
-  val showLanguageSection = matchesSection("language english khmer locale ភាសា ខ្មែរ អង់គ្លេស")
-  val showDeveloperSection = developerModeUnlocked && matchesSection("developer custom lyrics lrc editor debug កែ")
-  val showAboutSection = matchesSection("about build version license aurix orbi mascot lab អំពី កំណែ")
-  val anySectionVisible = showUpdateSection || showThemeSection || showAudioSection || showLyricsSection ||
-    showWidgetsSection || showDesktopEngineSection || showLanguageSection || showDeveloperSection || showAboutSection
+  fun categoryAllows(category: SettingsCategory): Boolean {
+    return normalizedQuery.isNotEmpty() || selectedCategory == SettingsCategory.ALL || selectedCategory == category
+  }
+  val showUpdateSection = categoryAllows(SettingsCategory.UPDATES) &&
+    matchesSection("update release version apk github download check កំណែ ទាញយក ថ្មី")
+  val showThemeSection = categoryAllows(SettingsCategory.APPEARANCE) &&
+    matchesSection("theme dark light amoled accent color dynamic material you album art icon orbi appearance liquid glass blur opacity frosted dock card navigation ពណ៌ រចនាប័ទ្ម រូបតំណាង កញ្ចក់ ព្រិល")
+  val showBackupSection = categoryAllows(SettingsCategory.WIDGETS) &&
+    matchesSection("studio widget aurix backup export import restore playlist m3u គាំទ្រ បម្រុងទុក")
+  val showAudioSection = categoryAllows(SettingsCategory.AUDIO) &&
+    matchesSection("audio pro eq equalizer bluetooth headphones speaker loudness normalization bass boost virtualizer crossfade dj visualizer navigation bar dynamic background blur dim glass motion youtube clean hidden blocked playback សំឡេង តុល្យភាព ប៊្លូធូស លំនឹង")
+  val showLyricsSection = categoryAllows(SettingsCategory.LYRICS) &&
+    matchesSection("lyrics animation khmer font dangrek kantumruy koulen noto sync translate translation language offline batch cache ទំនុកច្រៀង អក្សរ ខ្មែរ បកប្រែ ភាសា")
+  val showWidgetsSection = categoryAllows(SettingsCategory.WIDGETS) &&
+    matchesSection("widget home screen glass style now playing cover mini វិដ្ជិត")
+  val showDesktopEngineSection = categoryAllows(SettingsCategory.AUDIO) &&
+    matchesSection("desktop studio pc mode widescreen auto music engine queue recommendations ម៉ាស៊ីន កុំព្យូទ័រ")
+  val showLanguageSection = categoryAllows(SettingsCategory.WIDGETS) &&
+    matchesSection("language english khmer locale ភាសា ខ្មែរ អង់គ្លេស")
+  val showDeveloperSection = developerModeUnlocked &&
+    categoryAllows(SettingsCategory.WIDGETS) &&
+    matchesSection("developer custom lyrics lrc editor debug កែ")
+  val showAboutSection = categoryAllows(SettingsCategory.UPDATES) &&
+    matchesSection("about build version license aurix orbi mascot lab អំពី កំណែ")
+  val anySectionVisible = showUpdateSection || showThemeSection || showBackupSection || showAudioSection ||
+    showLyricsSection || showWidgetsSection || showDesktopEngineSection || showLanguageSection ||
+    showDeveloperSection || showAboutSection
 
   val isPresetAccent = remember(currentAccentHex) {
     accents.any { (hex, _) ->
@@ -297,7 +332,8 @@ fun SettingsScreen(
   val activeAccentColor = MaterialTheme.colorScheme.primary
   val expandedSections = remember { mutableStateMapOf<String, Boolean>() }
   val isSectionExpanded: (String, Boolean) -> Boolean = { key, defaultOpen ->
-    if (normalizedQuery.isNotEmpty()) true else (expandedSections[key] ?: defaultOpen)
+    if (normalizedQuery.isNotEmpty() || selectedCategory != SettingsCategory.ALL) true
+    else (expandedSections[key] ?: defaultOpen)
   }
   val toggleSection: (String, Boolean) -> Unit = { key, currentOpen ->
     expandedSections[key] = !currentOpen
@@ -500,28 +536,75 @@ fun SettingsScreen(
           }
 
           Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+              .fillMaxWidth()
+              .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
           ) {
-            Text(
-              text = stringResource(id = R.string.settings_title),
-              style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-              color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            TextButton(
-              onClick = {
-                val target = !anyExpanded
-                allCollapsibleKeys.forEach { key -> expandedSections[key] = target }
-              },
-              modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .testTag("settings_expand_collapse_all")
+            SettingsCategory.entries.forEach { cat ->
+              val isSelected = selectedCategory == cat
+              Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                  .minimumInteractiveComponentSize()
+                  .defaultMinSize(minHeight = 40.dp)
+                  .aurixCrystalGlassButton(
+                    shape = CircleShape,
+                    darkTheme = darkTheme,
+                    tone = if (isSelected) AurixCrystalTone.TINTED else AurixCrystalTone.NEUTRAL,
+                    tintColor = activeAccentColor,
+                    isFocused = isSelected,
+                    cornerRadiusHint = 20.dp,
+                    pressedScale = 0.94f,
+                    hoveredScale = 1.02f,
+                    onClick = { selectedCategory = cat }
+                  )
+                  .padding(horizontal = 14.dp, vertical = 9.dp)
+                  .testTag("settings_category_${cat.id}")
+              ) {
+                Text(
+                  text = stringResource(id = cat.labelRes),
+                  style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold
+                  ),
+                  color = if (isSelected) {
+                    if (darkTheme) Color.White else activeAccentColor
+                  } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                  },
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis
+                )
+              }
+            }
+          }
+
+          if (selectedCategory == SettingsCategory.ALL) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically
             ) {
               Text(
-                text = if (anyExpanded) "Collapse all" else "Expand all",
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                text = stringResource(id = R.string.settings_title),
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
               )
+              TextButton(
+                onClick = {
+                  val target = !anyExpanded
+                  allCollapsibleKeys.forEach { key -> expandedSections[key] = target }
+                },
+                modifier = Modifier
+                  .minimumInteractiveComponentSize()
+                  .testTag("settings_expand_collapse_all")
+              ) {
+                Text(
+                  text = if (anyExpanded) "Collapse all" else "Expand all",
+                  style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                )
+              }
             }
           }
         }
@@ -1504,8 +1587,10 @@ fun SettingsScreen(
         }
       }
     }
+    }
 
     // AURIX Studio Hub, Widget Studio & .aurix Backup Card
+    if (showBackupSection) {
     item {
       val backupExpanded = isSectionExpanded("backup", false)
       SettingsCollapsibleCard(
@@ -2218,6 +2303,100 @@ fun SettingsScreen(
               .padding(horizontal = 14.dp, vertical = 10.dp)
               .testTag("settings_khmer_lyrics_font_section")
           )
+
+          HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+
+          Column(
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(horizontal = 14.dp, vertical = 10.dp)
+              .aurixCrystalGlass(
+                shape = RoundedCornerShape(18.dp),
+                darkTheme = darkTheme,
+                tone = AurixCrystalTone.TINTED,
+                tintColor = activeAccentColor,
+                cornerRadiusHint = 18.dp
+              )
+              .padding(horizontal = 14.dp, vertical = 12.dp)
+              .testTag("settings_batch_lyrics_card"),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.DownloadForOffline,
+                contentDescription = null,
+                tint = activeAccentColor,
+                modifier = Modifier.size(20.dp)
+              )
+              Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                  text = stringResource(id = R.string.batch_lyrics_title),
+                  style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                  color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                  text = stringResource(id = R.string.batch_lyrics_subtitle),
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+              }
+            }
+
+            if (isBatchDownloadingLyrics && batchLyricsProgress != null) {
+              val done = batchLyricsProgress.first
+              val total = batchLyricsProgress.second.coerceAtLeast(1)
+              val fraction = (done.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+              LinearProgressIndicator(
+                progress = { fraction },
+                color = activeAccentColor,
+                trackColor = activeAccentColor.copy(alpha = 0.16f),
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .height(4.dp)
+                  .clip(CircleShape)
+              )
+            }
+
+            Button(
+              onClick = onDownloadAllLyricsOffline,
+              enabled = !isBatchDownloadingLyrics && localSongsCount > 0,
+              shape = RoundedCornerShape(14.dp),
+              modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("settings_batch_lyrics_button")
+            ) {
+              if (isBatchDownloadingLyrics) {
+                CircularProgressIndicator(
+                  strokeWidth = 2.dp,
+                  color = MaterialTheme.colorScheme.onPrimary,
+                  modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                val done = batchLyricsProgress?.first ?: 0
+                val total = (batchLyricsProgress?.second ?: 1).coerceAtLeast(1)
+                Text(
+                  text = stringResource(id = R.string.batch_lyrics_downloading_button, done, total),
+                  fontWeight = FontWeight.Bold,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis
+                )
+              } else {
+                Icon(Icons.Rounded.Lyrics, contentDescription = null, modifier = Modifier.size(17.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                  text = stringResource(id = R.string.batch_lyrics_action_button),
+                  fontWeight = FontWeight.Bold,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis
+                )
+              }
+            }
+          }
         }
       }
     }

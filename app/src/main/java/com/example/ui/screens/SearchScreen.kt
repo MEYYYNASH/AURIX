@@ -2714,29 +2714,24 @@ private fun YoutubeAnalysisResultCard(
   Box(
     modifier = Modifier
       .fillMaxWidth()
-      .clip(cardShape)
-      .background(if (darkTheme) Color(0xFF172034).copy(alpha = 0.84f) else Color.White.copy(alpha = 0.90f))
-      .border(1.dp, Color.White.copy(alpha = if (darkTheme) 0.28f else 0.96f), cardShape)
-  ) {
-    if (analysis.thumbnailUrl.isNotBlank()) {
-      val bgThumbReq = com.example.ui.image.rememberCrispArtworkRequest(model = analysis.thumbnailUrl)
-      AsyncImage(
-        model = bgThumbReq,
-        contentDescription = null,
-        contentScale = ContentScale.Crop,
-        filterQuality = com.example.ui.image.AurixImagePipeline.ARTWORK_FILTER_QUALITY,
-        modifier = Modifier
-          .matchParentSize()
-          .alpha(if (darkTheme) 0.22f else 0.14f)
-          .blur(34.dp)
+      .aurixCrystalGlass(
+        shape = cardShape,
+        darkTheme = darkTheme,
+        tone = AurixCrystalTone.TINTED,
+        tintColor = c1,
+        cornerRadiusHint = 28.dp
       )
-    }
+  ) {
     Box(
       modifier = Modifier
         .matchParentSize()
         .background(
           Brush.horizontalGradient(
-            colors = listOf(c1.copy(alpha = 0.22f), c2.copy(alpha = 0.12f), Color.Transparent)
+            colors = listOf(
+              c1.copy(alpha = if (darkTheme) 0.24f else 0.14f),
+              c2.copy(alpha = if (darkTheme) 0.14f else 0.08f),
+              Color.Transparent
+            )
           )
         )
     )
@@ -3095,33 +3090,24 @@ private fun YoutubePlaylistResultCard(
   Box(
     modifier = Modifier
       .fillMaxWidth()
-      .clip(cardShape)
-      .background(if (darkTheme) Color(0xFF172034).copy(alpha = 0.86f) else Color.White.copy(alpha = 0.90f))
-      .border(1.dp, Color.White.copy(alpha = if (darkTheme) 0.24f else 0.96f), cardShape)
+      .aurixCrystalGlass(
+        shape = cardShape,
+        darkTheme = darkTheme,
+        tone = AurixCrystalTone.TINTED,
+        tintColor = c1,
+        cornerRadiusHint = 28.dp
+      )
       .testTag("youtube_playlist_card")
   ) {
-    if (playlist.thumbnailUrl.isNotBlank()) {
-      val playlistBgReq = com.example.ui.image.rememberCrispArtworkRequest(model = playlist.thumbnailUrl)
-      AsyncImage(
-        model = playlistBgReq,
-        contentDescription = null,
-        contentScale = ContentScale.Crop,
-        filterQuality = com.example.ui.image.AurixImagePipeline.ARTWORK_FILTER_QUALITY,
-        modifier = Modifier
-          .matchParentSize()
-          .alpha(if (darkTheme) 0.22f else 0.14f)
-          .blur(34.dp)
-      )
-    }
     Box(
       modifier = Modifier
         .matchParentSize()
         .background(
           Brush.linearGradient(
             colors = listOf(
-              Color(0xFF2F8BFF).copy(alpha = 0.18f),
-              c1.copy(alpha = 0.18f),
-              Color(0xFFA78BFA).copy(alpha = 0.12f)
+              Color(0xFF2F8BFF).copy(alpha = if (darkTheme) 0.20f else 0.12f),
+              c1.copy(alpha = if (darkTheme) 0.18f else 0.10f),
+              Color(0xFFA78BFA).copy(alpha = if (darkTheme) 0.14f else 0.08f)
             )
           )
         )

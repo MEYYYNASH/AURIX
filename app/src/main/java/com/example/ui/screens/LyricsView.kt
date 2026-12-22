@@ -1,8 +1,10 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -14,10 +16,12 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.*
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
@@ -33,6 +37,7 @@ import com.example.R
 import com.example.lyrics.LyricsAnimationStyle
 import com.example.lyrics.SyncedLyricsView
 import com.example.model.LyricsResult
+import com.example.ui.glass.aurixLiquidTouch
 import java.util.Locale
 
 @Composable
@@ -103,9 +108,26 @@ fun LyricsView(
       Column(
         modifier = Modifier
           .fillMaxWidth()
-          .clip(RoundedCornerShape(24.dp))
-          .background(Color.White.copy(alpha = 0.10f))
-          .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(24.dp))
+          .clip(RoundedCornerShape(26.dp))
+          .background(
+            Brush.linearGradient(
+              colors = listOf(
+                Color.White.copy(alpha = 0.14f),
+                Color.White.copy(alpha = 0.07f),
+                accentColor.copy(alpha = 0.10f)
+              )
+            )
+          )
+          .border(
+            1.dp,
+            Brush.verticalGradient(
+              colors = listOf(
+                Color.White.copy(alpha = 0.42f),
+                Color.White.copy(alpha = 0.12f)
+              )
+            ),
+            RoundedCornerShape(26.dp)
+          )
           .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -218,17 +240,32 @@ fun LyricsView(
           modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color.White.copy(alpha = 0.10f))
-            .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
+            .background(
+              Brush.horizontalGradient(
+                colors = listOf(
+                  Color(0xFF22D3EE).copy(alpha = 0.16f),
+                  Color.White.copy(alpha = 0.09f)
+                )
+              )
+            )
+            .border(
+              1.dp,
+              Brush.verticalGradient(
+                colors = listOf(Color.White.copy(alpha = 0.36f), Color.White.copy(alpha = 0.12f))
+              ),
+              RoundedCornerShape(16.dp)
+            )
             .then(
               if (khmerTranslationFailed && onRetryKhmerTranslation != null) {
-                Modifier.clickable { onRetryKhmerTranslation() }
+                Modifier
+                  .minimumInteractiveComponentSize()
+                  .clickable { onRetryKhmerTranslation() }
               } else {
                 Modifier
               }
             )
-            .padding(horizontal = 12.dp, vertical = 7.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
             .testTag("lyrics_khmer_translation_notice"),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -302,24 +339,33 @@ fun LyricsView(
         verticalAlignment = Alignment.CenterVertically
       ) {
         if (onToggleKhmerTranslation != null) {
+          val translateInteraction = remember { MutableInteractionSource() }
           Surface(
             onClick = onToggleKhmerTranslation,
+            interactionSource = translateInteraction,
             shape = CircleShape,
             color = if (khmerTranslationEnabled) {
-              Color(0xFF22D3EE).copy(alpha = 0.24f)
+              Color(0xFF22D3EE).copy(alpha = 0.26f)
             } else {
               Color.White.copy(alpha = 0.14f)
             },
-            border = androidx.compose.foundation.BorderStroke(
+            border = BorderStroke(
               1.dp,
-              if (khmerTranslationEnabled) {
-                Color(0xFF67E8F9).copy(alpha = 0.72f)
-              } else {
-                Color.White.copy(alpha = 0.26f)
-              }
+              Brush.verticalGradient(
+                colors = if (khmerTranslationEnabled) {
+                  listOf(Color(0xFF67E8F9).copy(alpha = 0.88f), Color(0xFF22D3EE).copy(alpha = 0.36f))
+                } else {
+                  listOf(Color.White.copy(alpha = 0.44f), Color.White.copy(alpha = 0.14f))
+                }
+              )
             ),
             modifier = Modifier
               .minimumInteractiveComponentSize()
+              .aurixLiquidTouch(
+                interactionSource = translateInteraction,
+                pressedScale = 0.92f,
+                glowShape = CircleShape
+              )
               .testTag("lyrics_khmer_translate_button")
           ) {
             Row(
@@ -351,13 +397,25 @@ fun LyricsView(
         }
 
         if (onShareLyrics != null) {
+          val shareInteraction = remember { MutableInteractionSource() }
           Surface(
             onClick = onShareLyrics,
+            interactionSource = shareInteraction,
             shape = CircleShape,
             color = Color.White.copy(alpha = 0.14f),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.26f)),
+            border = BorderStroke(
+              1.dp,
+              Brush.verticalGradient(
+                colors = listOf(Color.White.copy(alpha = 0.44f), Color.White.copy(alpha = 0.14f))
+              )
+            ),
             modifier = Modifier
               .minimumInteractiveComponentSize()
+              .aurixLiquidTouch(
+                interactionSource = shareInteraction,
+                pressedScale = 0.92f,
+                glowShape = CircleShape
+              )
               .testTag("lyrics_share_button")
           ) {
             Row(

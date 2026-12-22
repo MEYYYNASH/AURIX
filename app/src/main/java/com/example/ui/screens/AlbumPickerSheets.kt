@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.OpenInNew
@@ -231,6 +232,7 @@ fun AlbumHoldOptionsSheet(
   onDismiss: () -> Unit,
   onOpenAlbum: () -> Unit,
   onAddSongs: () -> Unit,
+  onExportM3u: (() -> Unit)? = null,
   onRequestDeleteAlbum: () -> Unit
 ) {
   val pickerLightViolet = androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.primary, Color.White, 0.32f)
@@ -335,6 +337,19 @@ fun AlbumHoldOptionsSheet(
           onAddSongs()
         }
       )
+
+      if (onExportM3u != null) {
+        AlbumSheetActionRow(
+          icon = Icons.Rounded.FileUpload,
+          label = stringResource(id = R.string.m3u_export_album_action),
+          tint = Color(0xFF43C7F4),
+          testTag = "album_hold_export_m3u_button",
+          onClick = {
+            onDismiss()
+            onExportM3u()
+          }
+        )
+      }
 
       AlbumSheetActionRow(
         icon = Icons.Rounded.DeleteOutline,

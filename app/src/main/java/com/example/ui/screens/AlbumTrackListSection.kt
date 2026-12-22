@@ -281,6 +281,7 @@ fun AlbumTrackListSection(
   ) -> Unit = { _, _, _, _, _, _ -> },
   onSaveCoverAppIcon: () -> Unit = {},
   onResetCover: () -> Unit = {},
+  onExportM3u: ((Uri, String, List<Song>) -> Unit)? = null,
   onBackClick: (() -> Unit)? = null,
   modifier: Modifier = Modifier
 ) {
@@ -391,6 +392,14 @@ fun AlbumTrackListSection(
       onImportAudioFiles(uris)
     }
   }
+  val exportM3uLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.CreateDocument("audio/x-mpegurl")
+  ) { uri ->
+    if (uri != null && onExportM3u != null) {
+      val exportTitle = resolvedTitle.ifBlank { "AURIX Album" }
+      onExportM3u(uri, exportTitle, tracks)
+    }
+  }
 
   Box(
     modifier = modifier
@@ -463,6 +472,17 @@ fun AlbumTrackListSection(
           onImportAudioClick = {
             showAlbumMenu = false
             importAudioLauncher.launch(arrayOf("audio/*"))
+          },
+          onExportM3uClick = if (onExportM3u != null && tracks.isNotEmpty()) {
+            {
+              showAlbumMenu = false
+              val fileName = com.example.data.M3uPlaylistCodec.suggestedM3uFileName(
+                resolvedTitle.ifBlank { "AURIX Album" }
+              )
+              exportM3uLauncher.launch(fileName)
+            }
+          } else {
+            null
           },
           onDeleteAlbumClick = if (onDeleteAlbum != null) {
             {
@@ -1007,6 +1027,7 @@ fun AlbumHeader(
   onEditCoverClick: () -> Unit = {},
   onResetCoverClick: () -> Unit = {},
   onImportAudioClick: () -> Unit = {},
+  onExportM3uClick: (() -> Unit)? = null,
   onDeleteAlbumClick: (() -> Unit)? = null,
   onPlayClick: () -> Unit = {},
   onShuffleClick: () -> Unit = {},
@@ -1109,6 +1130,7 @@ fun AlbumHeader(
                 onResetCoverClick = onResetCoverClick,
                 onToggleLibraryClick = onAddToLibraryClick,
                 onDownloadAlbumClick = onDownloadClick,
+                onExportM3uClick = onExportM3uClick,
                 onDeleteAlbumClick = onDeleteAlbumClick
               )
             }
@@ -1194,6 +1216,7 @@ fun AlbumHeader(
               onResetCoverClick = onResetCoverClick,
               onToggleLibraryClick = onAddToLibraryClick,
               onDownloadAlbumClick = onDownloadClick,
+              onExportM3uClick = onExportM3uClick,
               onDeleteAlbumClick = onDeleteAlbumClick
             )
           }

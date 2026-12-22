@@ -117,21 +117,29 @@ fun UpNextQueueContent(
   val latestOnMove by rememberUpdatedState(onMoveItem)
 
   Column(modifier = modifier.fillMaxWidth()) {
-    // DJ Auto-Mix Live Control Strip
+    val topSpecHighlight = if (isDark) Color.White.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.96f)
+    val bottomSpecEdge = if (isDark) Color.White.copy(alpha = 0.10f) else accent.copy(alpha = 0.16f)
+
+    // DJ Auto-Mix Crystal Glass Strip
     val djStripFill = if (djAutoMixEnabled) {
-      lerp(if (isDark) Color(0xFF172235) else Color.White, djCyan, if (isDark) 0.20f else 0.14f)
-        .copy(alpha = if (isDark) 0.86f else 0.94f)
+      lerp(if (isDark) Color(0xFF142136) else Color(0xFFF4FBFF), djCyan, if (isDark) 0.22f else 0.16f)
+        .copy(alpha = (0.64f * opacityScale).coerceIn(0.42f, 0.86f))
     } else {
-      if (isDark) Color(0xFF192133).copy(alpha = (0.72f * opacityScale).coerceIn(0.54f, 0.92f))
-      else Color.White.copy(alpha = (0.86f * opacityScale).coerceIn(0.68f, 0.98f))
+      if (isDark) Color(0xFF161F33).copy(alpha = (0.56f * opacityScale).coerceIn(0.36f, 0.82f))
+      else Color.White.copy(alpha = (0.72f * opacityScale).coerceIn(0.52f, 0.92f))
     }
     Surface(
       shape = RoundedCornerShape(18.dp),
       color = djStripFill,
       border = BorderStroke(
         1.dp,
-        if (djAutoMixEnabled) djCyan.copy(alpha = 0.52f)
-        else if (isDark) Color.White.copy(alpha = 0.16f) else Color.White
+        Brush.verticalGradient(
+          colors = if (djAutoMixEnabled) {
+            listOf(lerp(djCyan, Color.White, 0.45f).copy(alpha = 0.80f), djCyan.copy(alpha = 0.28f))
+          } else {
+            listOf(topSpecHighlight, bottomSpecEdge)
+          }
+        )
       ),
       modifier = Modifier
         .fillMaxWidth()
@@ -234,14 +242,14 @@ fun UpNextQueueContent(
       Spacer(modifier = Modifier.height(6.dp))
       Surface(
         shape = RoundedCornerShape(18.dp),
-        color = lerp(if (isDark) Color(0xFF151E32) else Color.White, accent, if (isDark) 0.22f else 0.10f)
-          .copy(alpha = if (isDark) 0.88f else 0.95f),
+        color = lerp(if (isDark) Color(0xFF141D32) else Color.White, accent, if (isDark) 0.24f else 0.12f)
+          .copy(alpha = (0.68f * opacityScale).coerceIn(0.46f, 0.88f)),
         border = BorderStroke(
           1.dp,
           Brush.verticalGradient(
             listOf(
-              lerp(accent, Color.White, 0.35f).copy(alpha = 0.68f),
-              accent.copy(alpha = 0.32f)
+              lerp(accent, Color.White, 0.45f).copy(alpha = 0.78f),
+              accent.copy(alpha = 0.26f)
             )
           )
         ),
@@ -318,10 +326,14 @@ fun UpNextQueueContent(
     if (upcomingEntries.isEmpty()) {
       Surface(
         shape = RoundedCornerShape(20.dp),
-        color = if (isDark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.03f),
+        color = if (isDark) {
+          Color(0xFF161E31).copy(alpha = (0.48f * opacityScale).coerceIn(0.30f, 0.76f))
+        } else {
+          Color.White.copy(alpha = (0.66f * opacityScale).coerceIn(0.46f, 0.88f))
+        },
         border = BorderStroke(
           1.dp,
-          if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.06f)
+          Brush.verticalGradient(listOf(topSpecHighlight, bottomSpecEdge))
         ),
         modifier = Modifier
           .fillMaxWidth()
@@ -356,20 +368,21 @@ fun UpNextQueueContent(
       }
     } else {
       val cardFill = if (isDark) {
-        Color(0xFF171F31).copy(alpha = 0.94f)
+        Color(0xFF161F34).copy(alpha = (0.66f * opacityScale).coerceIn(0.46f, 0.88f))
       } else {
-        Color.White.copy(alpha = 0.99f)
+        Color.White.copy(alpha = (0.78f * opacityScale).coerceIn(0.58f, 0.94f))
       }
       val draggedCardFill = lerp(
         if (isDark) Color(0xFF1D273D) else Color.White,
         accent,
         if (isDark) 0.30f else 0.16f
+      ).copy(alpha = 0.92f)
+      val cardBorderBrush = Brush.verticalGradient(
+        listOf(
+          if (isDark) Color.White.copy(alpha = (0.38f * opacityScale).coerceIn(0.20f, 0.56f)) else Color.White,
+          if (isDark) Color.White.copy(alpha = 0.08f) else Color(0xFFCBD5E1).copy(alpha = 0.45f)
+        )
       )
-      val cardBorder = if (isDark) {
-        Color.White.copy(alpha = (0.18f * opacityScale.coerceIn(0.7f, 1.25f)).coerceIn(0.12f, 0.30f))
-      } else {
-        Color.White
-      }
 
       val listModifier = if (listMaxHeight != null) {
         Modifier
@@ -521,7 +534,11 @@ fun UpNextQueueContent(
                 shadowElevation = if (isBeingDragged) 10.dp else 0.dp,
                 border = BorderStroke(
                   width = if (isBeingDragged) 1.5.dp else 1.dp,
-                  color = if (isBeingDragged) accent.copy(alpha = 0.85f) else cardBorder
+                  brush = if (isBeingDragged) {
+                    Brush.verticalGradient(listOf(accent.copy(alpha = 0.92f), accent.copy(alpha = 0.42f)))
+                  } else {
+                    cardBorderBrush
+                  }
                 ),
                 modifier = Modifier
                   .fillMaxWidth()

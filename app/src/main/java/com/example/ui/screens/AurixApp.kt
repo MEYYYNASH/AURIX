@@ -478,6 +478,8 @@ private fun AurixMainShell(
   val verifiedLyricsIds by viewModel.verifiedLyricsIds.collectAsStateWithLifecycle()
   val isFindingLocalCovers by viewModel.isFindingLocalCovers.collectAsStateWithLifecycle()
   val localCoverSearchProgress by viewModel.localCoverSearchProgress.collectAsStateWithLifecycle()
+  val isBatchDownloadingLyrics by viewModel.isBatchDownloadingLyrics.collectAsStateWithLifecycle()
+  val batchLyricsProgress by viewModel.batchLyricsProgress.collectAsStateWithLifecycle()
   val equalizerState by viewModel.equalizerState.collectAsStateWithLifecycle()
   val crossfadeSettings by viewModel.crossfadeSettings.collectAsStateWithLifecycle()
   val hiddenSongIds by viewModel.hiddenSongIds.collectAsStateWithLifecycle()
@@ -1396,6 +1398,7 @@ private fun AurixMainShell(
               },
               onSaveCoverAppIcon = { viewModel.saveAlbumCoverAppIcon(activeAlbumInfo.albumId) },
               onResetCover = { viewModel.resetAlbumCover(activeAlbumInfo.albumId) },
+              onExportM3u = { uri, title, songs -> viewModel.exportSongsToM3uUri(uri, title, songs) },
               onBackClick = { currentScreen = albumReturnScreen }
             )
             is Screen.Search -> AurixSearchScreenDestination(
@@ -1482,6 +1485,11 @@ private fun AurixMainShell(
                 officialCoverFinderPreselectedIds = preSelected
                 showOfficialCoverFinderSheet = true
               },
+              isBatchDownloadingLyrics = isBatchDownloadingLyrics,
+              batchLyricsProgress = batchLyricsProgress,
+              onDownloadAllLyricsOffline = { viewModel.downloadAllLibraryLyricsOffline() },
+              onImportM3uPlaylist = { uri -> viewModel.importM3uPlaylistFromUri(uri) },
+              onExportSongsToM3u = { uri, title, songs -> viewModel.exportSongsToM3uUri(uri, title, songs) },
               onPlaySongWithQueue = { picked, customQueue ->
                 viewModel.playSong(picked, customQueue.ifEmpty { listOf(picked) })
               },
@@ -1532,7 +1540,11 @@ private fun AurixMainShell(
                 if (currentSong != null) {
                   showCustomLyricsEditor = true
                 }
-              }
+              },
+              isBatchDownloadingLyrics = isBatchDownloadingLyrics,
+              batchLyricsProgress = batchLyricsProgress,
+              localSongsCount = localSongs.size,
+              onDownloadAllLyricsOffline = { viewModel.downloadAllLibraryLyricsOffline() }
             )
           }
         }
@@ -2690,7 +2702,11 @@ private fun AurixSettingsScreenDestination(
   onAutoMusicEnabledChanged: (Boolean) -> Unit,
   onOpenDownloads: () -> Unit,
   onOpenMonthlyRecap: () -> Unit,
-  onOpenCurrentSongLyricsEditor: () -> Unit
+  onOpenCurrentSongLyricsEditor: () -> Unit,
+  isBatchDownloadingLyrics: Boolean = false,
+  batchLyricsProgress: Pair<Int, Int>? = null,
+  localSongsCount: Int = 0,
+  onDownloadAllLyricsOffline: () -> Unit = {}
 ) {
   val githubOwner by viewModel.githubOwner.collectAsStateWithLifecycle()
   val githubRepo by viewModel.githubRepo.collectAsStateWithLifecycle()
@@ -2845,6 +2861,10 @@ private fun AurixSettingsScreenDestination(
     backupBusy = backupBusy,
     backupStatusMessage = backupStatusMessage,
     onExportBackupUri = { viewModel.exportBackupToUri(it) },
-    onImportBackupUri = { viewModel.importBackupFromUri(it) }
+    onImportBackupUri = { viewModel.importBackupFromUri(it) },
+    isBatchDownloadingLyrics = isBatchDownloadingLyrics,
+    batchLyricsProgress = batchLyricsProgress,
+    localSongsCount = localSongsCount,
+    onDownloadAllLyricsOffline = onDownloadAllLyricsOffline
   )
 }

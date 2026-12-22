@@ -117,7 +117,7 @@ class MainActivityLaunchTest {
     val prefs = PreferencesManager(app)
     prefs.setOnboardingCompleted(true)
     prefs.setLanguage("en")
-    prefs.setLastSeenVersionCode(21000L)
+    prefs.setLastSeenVersionCode(21100L)
 
     composeTestRule.activityRule.scenario.onActivity { activity ->
       activity.recreate()
@@ -230,6 +230,14 @@ class MainActivityLaunchTest {
     composeTestRule.waitForIdle()
     composeTestRule.mainClock.advanceTimeBy(600)
     composeTestRule.waitForIdle()
+
+    val lyricsCategoryPill = composeTestRule.onAllNodes(androidx.compose.ui.test.hasTestTag("settings_category_lyrics")).fetchSemanticsNodes()
+    if (lyricsCategoryPill.isNotEmpty()) {
+      composeTestRule.onNode(androidx.compose.ui.test.hasTestTag("settings_category_lyrics")).performClick()
+      composeTestRule.waitForIdle()
+      composeTestRule.onNode(androidx.compose.ui.test.hasTestTag("settings_category_all")).performClick()
+      composeTestRule.waitForIdle()
+    }
 
     val glassHeaderNodes = composeTestRule.onAllNodes(androidx.compose.ui.test.hasTestTag("settings_section_header_glass")).fetchSemanticsNodes()
     if (glassHeaderNodes.isNotEmpty()) {

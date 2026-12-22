@@ -64,12 +64,15 @@ import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.NightlightRound
 import androidx.compose.material.icons.rounded.NorthWest
@@ -140,6 +143,7 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.LibraryCleanerEngine
 import com.example.data.LibraryScanReport
+import com.example.data.M3uPlaylistCodec
 import com.example.model.APP_ICON_ARTWORK
 import com.example.model.AlbumInfo
 import com.example.model.Song
@@ -255,6 +259,11 @@ fun LibraryScreen(
   localCoverSearchProgress: Pair<Int, Int>? = null,
   onFindMissingLocalCovers: () -> Unit = {},
   onOpenOfficialCoverFinder: ((preSelectedIds: Set<String>) -> Unit)? = null,
+  isBatchDownloadingLyrics: Boolean = false,
+  batchLyricsProgress: Pair<Int, Int>? = null,
+  onDownloadAllLyricsOffline: () -> Unit = {},
+  onImportM3uPlaylist: (Uri) -> Unit = {},
+  onExportSongsToM3u: (Uri, String, List<Song>) -> Unit = { _, _, _ -> },
   onPlaySongWithQueue: ((Song, List<Song>) -> Unit)? = null,
   onPlayNextBatch: (List<Song>) -> Unit = {},
   onFavoriteBatch: (List<Song>) -> Unit = {},
@@ -415,6 +424,23 @@ fun LibraryScreen(
     pendingPhotoSongId = null
     if (imageUri != null && targetId != null) {
       onCustomizeSongPhoto(targetId, imageUri)
+    }
+  }
+
+  val importM3uLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    if (uri != null) {
+      onImportM3uPlaylist(uri)
+    }
+  }
+
+  var pendingM3uExport by remember { mutableStateOf<Pair<String, List<Song>>?>(null) }
+  val exportM3uLauncher = rememberLauncherForActivityResult(
+    ActivityResultContracts.CreateDocument("audio/x-mpegurl")
+  ) { uri ->
+    val payload = pendingM3uExport
+    pendingM3uExport = null
+    if (uri != null && payload != null) {
+      onExportSongsToM3u(uri, payload.first, payload.second)
     }
   }
 
@@ -1226,6 +1252,92 @@ fun LibraryScreen(
           )
           Text(
             text = stringResource(id = R.string.library_find_covers_action),
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+          )
+          Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+              .clip(CircleShape)
+              .background(primaryAccent.copy(alpha = if (darkTheme) 0.22f else 0.14f))
+              .border(0.8.dp, primaryAccent.copy(alpha = 0.36f), CircleShape)
+              .padding(horizontal = 9.dp, vertical = 3.dp)
+          ) {
+            Text(
+              text = "$doneCount/$totalCount",
+              style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.5.sp
+              ),
+              color = if (darkTheme) Color.White else primaryAccent,
+              maxLines = 1,
+              softWrap = false
+            )
+          }
+        }
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(3.dp)
+            .clip(CircleShape)
+            .background(
+              if (darkTheme) Color.White.copy(alpha = 0.10f)
+              else Color(0xFF0F172A).copy(alpha = 0.08f)
+            )
+        ) {
+          Box(
+            modifier = Modifier
+              .fillMaxWidth(fraction.coerceAtLeast(0.03f))
+              .fillMaxHeight()
+              .clip(CircleShape)
+              .background(
+                Brush.horizontalGradient(
+                  listOf(
+                    primaryAccent,
+                    androidx.compose.ui.graphics.lerp(primaryAccent, Color.White, 0.32f)
+                  )
+                )
+              )
+          )
+        }
+      }
+    }
+
+    if (!isSyncingLibrary && isBatchDownloadingLyrics) {
+      val lyricsPair = batchLyricsProgress
+      val doneCount = lyricsPair?.first ?: 0
+      val totalCount = (lyricsPair?.second ?: 1).coerceAtLeast(1)
+      val fraction = (doneCount.toFloat() / totalCount.toFloat()).coerceIn(0f, 1f)
+      val primaryAccent = MaterialTheme.colorScheme.primary
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(bottom = 8.dp)
+          .aurixCrystalGlass(
+            shape = RoundedCornerShape(18.dp),
+            darkTheme = darkTheme,
+            tone = AurixCrystalTone.NEUTRAL,
+            cornerRadiusHint = 18.dp
+          )
+          .padding(horizontal = 14.dp, vertical = 10.dp)
+          .testTag("library_downloading_lyrics_banner"),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+          CircularProgressIndicator(
+            strokeWidth = 2.dp,
+            color = primaryAccent,
+            modifier = Modifier.size(16.dp)
+          )
+          Text(
+            text = stringResource(id = R.string.batch_lyrics_title),
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
@@ -2357,6 +2469,8 @@ fun LibraryScreen(
     cleanerIssueCount = cleanerIssueCount,
     coverlessLocalCount = coverlessLocalCount,
     isFindingLocalCovers = isFindingLocalCovers,
+    isBatchDownloadingLyrics = isBatchDownloadingLyrics,
+    hasLocalSongs = localSongs.isNotEmpty(),
     hasRecentlyPlayed = recentlyPlayed.isNotEmpty(),
     canOpenSpotifyImporter = onOpenSpotifyOrLinkImporter != null,
     onDismiss = { showLibraryToolsMenu = false },
@@ -2377,6 +2491,23 @@ fun LibraryScreen(
       } else {
         onFindMissingLocalCovers()
       }
+    },
+    onDownloadAllLyricsOffline = onDownloadAllLyricsOffline,
+    onImportM3uPlaylist = {
+      importM3uLauncher.launch(
+        arrayOf(
+          "audio/x-mpegurl",
+          "audio/mpegurl",
+          "application/vnd.apple.mpegurl",
+          "application/x-mpegurl",
+          "text/plain",
+          "*/*"
+        )
+      )
+    },
+    onExportLibraryM3u = {
+      pendingM3uExport = "My AURIX Songs" to localSongs
+      exportM3uLauncher.launch(M3uPlaylistCodec.suggestedM3uFileName("My AURIX Songs"))
     },
     onOpenInsights = onOpenInsights
   )
@@ -2399,6 +2530,12 @@ fun LibraryScreen(
       onDismiss = { albumPendingHoldOptions = null },
       onOpenAlbum = { onAlbumClick(heldAlbum) },
       onAddSongs = { albumPendingAddSongs = heldAlbum },
+      onExportM3u = if (heldAlbum.tracks.isNotEmpty()) {
+        {
+          pendingM3uExport = heldAlbum.title to heldAlbum.tracks
+          exportM3uLauncher.launch(M3uPlaylistCodec.suggestedM3uFileName(heldAlbum.title))
+        }
+      } else null,
       onRequestDeleteAlbum = { albumPendingDelete = heldAlbum }
     )
   }
@@ -3494,6 +3631,8 @@ private fun LibraryToolsCrystalGlassPopover(
   cleanerIssueCount: Int,
   coverlessLocalCount: Int,
   isFindingLocalCovers: Boolean,
+  isBatchDownloadingLyrics: Boolean,
+  hasLocalSongs: Boolean,
   hasRecentlyPlayed: Boolean,
   canOpenSpotifyImporter: Boolean,
   onDismiss: () -> Unit,
@@ -3502,6 +3641,9 @@ private fun LibraryToolsCrystalGlassPopover(
   onOpenSpotifyOrLinkImporter: () -> Unit,
   onOpenLibraryCleaner: () -> Unit,
   onFindMissingLocalCovers: () -> Unit,
+  onDownloadAllLyricsOffline: () -> Unit,
+  onImportM3uPlaylist: () -> Unit,
+  onExportLibraryM3u: () -> Unit,
   onOpenInsights: () -> Unit
 ) {
   BackHandler(enabled = visible) {
@@ -3726,6 +3868,56 @@ private fun LibraryToolsCrystalGlassPopover(
             },
             modifier = Modifier.testTag("library_find_covers_menu_item")
           )
+
+          LibraryGlassMenuDivider(darkTheme = darkTheme)
+          LibraryGlassToolMenuRow(
+            icon = Icons.Rounded.Lyrics,
+            label = stringResource(id = R.string.batch_lyrics_menu_action),
+            isLoading = isBatchDownloadingLyrics,
+            enabled = !isBatchDownloadingLyrics,
+            tileColor = Color(0xFF43C7F4),
+            darkTheme = darkTheme,
+            reducedMotion = reducedMotion,
+            staggerDelayMs = (rowStagger++) * 40,
+            onClick = {
+              onDismiss()
+              onDownloadAllLyricsOffline()
+            },
+            modifier = Modifier.testTag("library_batch_lyrics_menu_item")
+          )
+        }
+
+        if (selectedTab in listOf(0, 3)) {
+          LibraryGlassMenuDivider(darkTheme = darkTheme)
+          LibraryGlassToolMenuRow(
+            icon = Icons.Rounded.FileDownload,
+            label = stringResource(id = R.string.m3u_import_action),
+            tileColor = Color(0xFF22C55E),
+            darkTheme = darkTheme,
+            reducedMotion = reducedMotion,
+            staggerDelayMs = (rowStagger++) * 40,
+            onClick = {
+              onDismiss()
+              onImportM3uPlaylist()
+            },
+            modifier = Modifier.testTag("library_import_m3u_menu_item")
+          )
+          if (hasLocalSongs) {
+            LibraryGlassMenuDivider(darkTheme = darkTheme)
+            LibraryGlassToolMenuRow(
+              icon = Icons.Rounded.FileUpload,
+              label = stringResource(id = R.string.m3u_export_library_action),
+              tileColor = Color(0xFF43C7F4),
+              darkTheme = darkTheme,
+              reducedMotion = reducedMotion,
+              staggerDelayMs = (rowStagger++) * 40,
+              onClick = {
+                onDismiss()
+                onExportLibraryM3u()
+              },
+              modifier = Modifier.testTag("library_export_m3u_menu_item")
+            )
+          }
         }
 
         if (selectedTab == 2 && hasRecentlyPlayed) {

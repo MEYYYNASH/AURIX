@@ -547,6 +547,14 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
   private val localCoverSearchSemaphore = Semaphore(3)
   private val localCoverSearchActiveIds = ConcurrentHashMap.newKeySet<String>()
 
+  private val _isBatchDownloadingLyrics = MutableStateFlow(false)
+  val isBatchDownloadingLyrics: StateFlow<Boolean> = _isBatchDownloadingLyrics.asStateFlow()
+
+  private val _batchLyricsProgress = MutableStateFlow<Pair<Int, Int>?>(null)
+  val batchLyricsProgress: StateFlow<Pair<Int, Int>?> = _batchLyricsProgress.asStateFlow()
+
+  private val batchLyricsSemaphore = Semaphore(4)
+
   private fun effectiveArtworkForSong(song: Song, covers: Map<String, AlbumCoverEntity>): Song {
     val albumName = song.album.ifBlank { "Unknown Album" }
     val artistName = song.artist.ifBlank { "Unknown Artist" }
@@ -4875,6 +4883,147 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
     }
   }
 
+  fun importM3uPlaylistFromUri(uri: Uri) {
+    val localized = localizedAppContext()
+    val appContext = getApplication<Application>()
+    viewModelScope.launch {
+      try {
+        val (displayName, rawContent) = withContext(Dispatchers.IO) {
+          var resolvedName = ""
+          appContext.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+              val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+              if (idx >= 0) {
+                resolvedName = cursor.getString(idx).orEmpty()
+              }
+            }
+          }
+          val text = appContext.contentResolver.openInputStream(uri)?.use { stream ->
+            stream.bufferedReader(Charsets.UTF_8).readText()
+          }.orEmpty()
+          resolvedName to text
+        }
+
+        if (rawContent.isBlank()) {
+          Toast.makeText(localized, localized.getString(R.string.m3u_import_empty_toast), Toast.LENGTH_SHORT).show()
+          return@launch
+        }
+
+        val fallbackTitle = displayName
+          .substringBeforeLast('.')
+          .trim()
+          .ifBlank { "Imported Playlist" }
+        val parsed = withContext(Dispatchers.Default) {
+          M3uPlaylistCodec.parseM3u(rawContent, fallbackPlaylistName = fallbackTitle)
+        }
+        val pool = (localSongs.value + favorites.value + recentlyPlayed.value + featuredTracks.value)
+          .distinctBy { it.id }
+        val resolution = withContext(Dispatchers.Default) {
+          M3uPlaylistCodec.matchTracksToLibrary(parsed, pool)
+        }
+
+        if (resolution.resolvedSongs.isEmpty()) {
+          Toast.makeText(localized, localized.getString(R.string.m3u_import_empty_toast), Toast.LENGTH_SHORT).show()
+          return@launch
+        }
+
+        val albumArtist = "M3U Playlist"
+        val albumTitle = resolution.playlistTitle.trim().ifBlank { "Imported Playlist" }
+        val albumId = computeAlbumId(albumTitle, albumArtist)
+
+        withContext(Dispatchers.IO) {
+          dao.unmarkAlbumDeleted(albumId)
+          if (dao.getCustomAlbum(albumId) == null) {
+            dao.upsertCustomAlbum(
+              CustomAlbumEntity(
+                albumId = albumId,
+                title = albumTitle,
+                artist = albumArtist,
+                year = ""
+              )
+            )
+          }
+          val baseTime = System.currentTimeMillis()
+          val entries = resolution.resolvedSongs.mapIndexed { idx, song ->
+            AlbumTrackEntity(
+              albumId = albumId,
+              songId = song.id,
+              title = song.title,
+              artist = song.artist.ifBlank { "Unknown Artist" },
+              artworkUrl = song.artworkUrl,
+              durationSeconds = song.fullDurationSeconds.takeIf { it > 0L } ?: song.durationSeconds,
+              streamUrl = song.streamUrl,
+              source = song.source,
+              genre = song.genre,
+              bpm = song.bpm,
+              mood = song.mood,
+              albumName = albumTitle,
+              trackNumber = idx + 1,
+              year = song.year,
+              addedAt = baseTime + idx
+            )
+          }
+          dao.insertAlbumTracks(entries)
+        }
+
+        _selectedAlbumId.value = albumId
+        val msg = if (resolution.unmatchedCount > 0) {
+          localized.getString(
+            R.string.m3u_import_partial_toast,
+            resolution.resolvedSongs.size,
+            albumTitle,
+            resolution.unmatchedCount
+          )
+        } else {
+          localized.getString(
+            R.string.m3u_import_success_toast,
+            resolution.resolvedSongs.size,
+            albumTitle
+          )
+        }
+        Toast.makeText(localized, msg, Toast.LENGTH_LONG).show()
+      } catch (_: Throwable) {
+        Toast.makeText(localized, localized.getString(R.string.m3u_import_error_toast), Toast.LENGTH_SHORT).show()
+      }
+    }
+  }
+
+  fun exportSongsToM3uUri(uri: Uri, playlistTitle: String, songs: List<Song>) {
+    val localized = localizedAppContext()
+    val appContext = getApplication<Application>()
+    if (songs.isEmpty()) {
+      Toast.makeText(localized, localized.getString(R.string.m3u_export_empty_toast), Toast.LENGTH_SHORT).show()
+      return
+    }
+    viewModelScope.launch {
+      try {
+        val cleanTitle = playlistTitle.trim().ifBlank { "AURIX Playlist" }
+        val payload = withContext(Dispatchers.Default) {
+          M3uPlaylistCodec.serializeToM3u8(cleanTitle, songs)
+        }
+        val wrote = withContext(Dispatchers.IO) {
+          appContext.contentResolver.openOutputStream(uri, "wt")?.use { stream ->
+            stream.write(payload.toByteArray(Charsets.UTF_8))
+            stream.flush()
+            true
+          } ?: false
+        }
+        if (wrote) {
+          val fileName = M3uPlaylistCodec.suggestedM3uFileName(cleanTitle)
+          Toast.makeText(
+            localized,
+            localized.getString(R.string.m3u_export_success_toast, songs.size, fileName),
+            Toast.LENGTH_LONG
+          ).show()
+        } else {
+          Toast.makeText(localized, localized.getString(R.string.m3u_export_error_toast), Toast.LENGTH_SHORT).show()
+        }
+      } catch (_: Throwable) {
+        Toast.makeText(localized, localized.getString(R.string.m3u_export_error_toast), Toast.LENGTH_SHORT).show()
+      }
+    }
+  }
+
   fun removeSongFromAlbum(album: AlbumInfo, song: Song) {
     val appContext = getApplication<Application>()
     viewModelScope.launch {
@@ -6128,6 +6277,134 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
         inFlightLyricsChecks[song.id] = job
       }
       job.start()
+    }
+  }
+
+  fun downloadAllLibraryLyricsOffline(
+    songs: List<Song>? = null,
+    onlyMissing: Boolean = true
+  ) {
+    if (_isBatchDownloadingLyrics.value) return
+    val localized = localizedAppContext()
+    val appContext = getApplication<Application>()
+    val pool = (songs ?: (localSongs.value + favorites.value))
+      .distinctBy { it.id }
+      .filter { it.title.isNotBlank() }
+
+    if (pool.isEmpty()) {
+      Toast.makeText(localized, localized.getString(R.string.batch_lyrics_none_toast), Toast.LENGTH_SHORT).show()
+      return
+    }
+
+    viewModelScope.launch {
+      _isBatchDownloadingLyrics.value = true
+      var savedCount = 0
+      try {
+        val verifiedSnapshot = verifiedLyricsIds.value
+        val targets = withContext(Dispatchers.IO) {
+          pool.filter { song ->
+            if (!onlyMissing) return@filter true
+            if (song.id in verifiedSnapshot) return@filter false
+            val cachedById = runCatching { dao.getLyricsCache(song.id) }.getOrNull()
+            if (cachedById != null && cachedById.hasLyrics && !cachedById.isReportedBad) {
+              return@filter false
+            }
+            val key = LyricsMatcher.songIdentityKey(song)
+            val cachedByKey = runCatching { dao.getLyricsCacheByKey(key) }.getOrNull()
+            !(cachedByKey != null && cachedByKey.hasLyrics && !cachedByKey.isReportedBad)
+          }
+        }
+
+        if (targets.isEmpty()) {
+          withContext(Dispatchers.Main) {
+            Toast.makeText(
+              localized,
+              localized.getString(R.string.batch_lyrics_all_cached_toast),
+              Toast.LENGTH_SHORT
+            ).show()
+          }
+          return@launch
+        }
+
+        val total = targets.size
+        var completed = 0
+        _batchLyricsProgress.value = 0 to total
+
+        coroutineScope {
+          targets.map { song ->
+            async(Dispatchers.IO) {
+              batchLyricsSemaphore.withPermit {
+                currentCoroutineContext().ensureActive()
+                val songKey = LyricsMatcher.songIdentityKey(song)
+                val outcome = try {
+                  LyricsMatcher.matchWithOutcome(song = song, context = appContext)
+                } catch (ce: CancellationException) {
+                  throw ce
+                } catch (_: Throwable) {
+                  LyricsMatchOutcome.NetworkError
+                }
+
+                val savedThisSong = when (outcome) {
+                  is LyricsMatchOutcome.Verified -> {
+                    runCatching {
+                      dao.insertLyricsCache(
+                        LyricsCacheEntity(
+                          songId = song.id,
+                          songKey = songKey,
+                          hasLyrics = true,
+                          rawLrc = outcome.lyricsResult.rawLrc,
+                          plainLyrics = outcome.lyricsResult.plain,
+                          matchedTitle = outcome.lyricsResult.matchedTitle,
+                          matchedArtist = outcome.lyricsResult.matchedArtist,
+                          isReportedBad = false
+                        )
+                      )
+                    }.isSuccess
+                  }
+                  LyricsMatchOutcome.NoLyrics -> {
+                    runCatching {
+                      dao.insertLyricsCache(
+                        LyricsCacheEntity(
+                          songId = song.id,
+                          songKey = songKey,
+                          hasLyrics = false,
+                          isReportedBad = false
+                        )
+                      )
+                    }
+                    false
+                  }
+                  LyricsMatchOutcome.NetworkError -> false
+                }
+
+                synchronized(this@AurixViewModel) {
+                  completed += 1
+                  if (savedThisSong) savedCount += 1
+                  _batchLyricsProgress.value = completed to total
+                }
+              }
+            }
+          }.awaitAll()
+        }
+
+        withContext(Dispatchers.Main) {
+          val msg = if (savedCount > 0) {
+            localized.getString(R.string.batch_lyrics_done_toast, savedCount)
+          } else {
+            localized.getString(R.string.batch_lyrics_none_toast)
+          }
+          Toast.makeText(localized, msg, Toast.LENGTH_LONG).show()
+        }
+      } catch (ce: CancellationException) {
+        throw ce
+      } catch (_: Throwable) {
+        withContext(Dispatchers.Main) {
+          Toast.makeText(localized, localized.getString(R.string.batch_lyrics_none_toast), Toast.LENGTH_SHORT).show()
+        }
+      } finally {
+        _isBatchDownloadingLyrics.value = false
+        _batchLyricsProgress.value = null
+      }
     }
   }
 

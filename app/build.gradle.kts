@@ -17,10 +17,10 @@ android {
     applicationId = "com.aurix.music"
     minSdk = 24
     targetSdk = 36
-    versionCode = 21000
-    versionName = "2.10.0"
-    buildConfigField("String", "RELEASE_DATE", "\"2026-12-21\"")
-    val buildTimestampMs = System.getenv("AURIX_BUILD_TIMESTAMP_MS")?.toLongOrNull() ?: 1797879000000L
+    versionCode = 21100
+    versionName = "2.11.0"
+    buildConfigField("String", "RELEASE_DATE", "\"2026-12-22\"")
+    val buildTimestampMs = System.getenv("AURIX_BUILD_TIMESTAMP_MS")?.toLongOrNull() ?: 1797960000000L
     buildConfigField("long", "BUILD_TIMESTAMP_MS", "${buildTimestampMs}L")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

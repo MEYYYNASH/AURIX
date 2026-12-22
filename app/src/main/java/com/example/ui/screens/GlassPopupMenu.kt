@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Info
@@ -705,6 +706,7 @@ fun AlbumMoreGlassMenu(
   onResetCoverClick: () -> Unit,
   onToggleLibraryClick: () -> Unit,
   onDownloadAlbumClick: () -> Unit,
+  onExportM3uClick: (() -> Unit)? = null,
   onDeleteAlbumClick: (() -> Unit)? = null
 ) {
   val fontFamily = AlbumDesignTokens.OutfitFontFamily
@@ -833,6 +835,20 @@ fun AlbumMoreGlassMenu(
       },
       modifier = Modifier.testTag("album_menu_download")
     )
+
+    if (onExportM3uClick != null) {
+      GlassMenuRow(
+        icon = Icons.Rounded.FileUpload,
+        label = stringResource(id = R.string.m3u_export_album_action),
+        tileColor = Color(0xFF43C7F4),
+        fontFamily = fontFamily,
+        onClick = {
+          onDismissRequest()
+          onExportM3uClick()
+        },
+        modifier = Modifier.testTag("album_menu_export_m3u")
+      )
+    }
 
     if (onDeleteAlbumClick != null) {
       GlassMenuDivider()

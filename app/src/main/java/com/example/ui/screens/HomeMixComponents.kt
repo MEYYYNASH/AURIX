@@ -322,12 +322,19 @@ fun ArtistMixCard(
   onShuffleMix: () -> Unit
 ) {
   val (c1, c2) = rememberArtworkColors(mix.artworkUrl, mix.artistName)
-  GlassCard(
-    darkTheme = darkTheme,
-    cornerRadius = 22.dp,
+  Box(
     modifier = Modifier
       .width(168.dp)
-      .clickable { onOpenMix() }
+      .aurixCrystalGlassButton(
+        shape = RoundedCornerShape(22.dp),
+        darkTheme = darkTheme,
+        tone = AurixCrystalTone.TINTED,
+        tintColor = c1,
+        cornerRadiusHint = 22.dp,
+        pressedScale = 0.96f,
+        hoveredScale = 1.02f,
+        onClick = onOpenMix
+      )
       .testTag("artist_mix_card_${mix.id}")
   ) {
     Column(
@@ -470,12 +477,19 @@ fun PersonalMixCard(
   onShareMix: () -> Unit
 ) {
   val accentColor = parseHexColor(mix.accentHex, darkTheme)
-  GlassCard(
-    darkTheme = darkTheme,
-    cornerRadius = 22.dp,
+  Box(
     modifier = Modifier
       .width(178.dp)
-      .clickable { onOpenMix() }
+      .aurixCrystalGlassButton(
+        shape = RoundedCornerShape(22.dp),
+        darkTheme = darkTheme,
+        tone = AurixCrystalTone.TINTED,
+        tintColor = accentColor,
+        cornerRadiusHint = 22.dp,
+        pressedScale = 0.96f,
+        hoveredScale = 1.02f,
+        onClick = onOpenMix
+      )
       .testTag("personal_mix_card_${mix.id}")
   ) {
     Column(
@@ -628,12 +642,19 @@ fun NewForYouCard(
   onClick: () -> Unit
 ) {
   val (c1, c2) = rememberArtworkColors(item.artworkUrl, item.title)
-  GlassCard(
-    darkTheme = darkTheme,
-    cornerRadius = 20.dp,
+  Box(
     modifier = Modifier
       .width(156.dp)
-      .clickable { onClick() }
+      .aurixCrystalGlassButton(
+        shape = RoundedCornerShape(20.dp),
+        darkTheme = darkTheme,
+        tone = AurixCrystalTone.TINTED,
+        tintColor = c1,
+        cornerRadiusHint = 20.dp,
+        pressedScale = 0.96f,
+        hoveredScale = 1.02f,
+        onClick = onClick
+      )
       .testTag("new_for_you_card_${item.id}")
   ) {
     Column(

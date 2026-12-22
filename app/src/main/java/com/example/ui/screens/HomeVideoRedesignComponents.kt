@@ -1003,14 +1003,25 @@ fun VideoRankedTrendingChartSection(
           CircularProgressIndicator(color = accent, strokeWidth = 2.5.dp)
         }
       } else if (songs.isEmpty()) {
-        Surface(
-          onClick = onRefresh,
-          shape = RoundedCornerShape(16.dp),
-          color = chipInactiveBg,
-          modifier = Modifier.fillMaxWidth()
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .minimumInteractiveComponentSize()
+            .aurixCrystalGlassButton(
+              shape = RoundedCornerShape(16.dp),
+              darkTheme = darkTheme,
+              tone = AurixCrystalTone.TINTED,
+              tintColor = accent,
+              cornerRadiusHint = 16.dp,
+              pressedScale = 0.97f,
+              onClick = onRefresh
+            )
+            .testTag("home_trending_refresh_card")
         ) {
           Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
           ) {

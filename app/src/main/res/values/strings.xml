@@ -125,16 +125,16 @@
     <string name="whats_new_title">What\&#39;s New in AURIX v%1$s</string>
     <string name="whats_new_got_it">Got it</string>
     <string name="whats_new_view_updates">Updates</string>
-    <string name="khmer_release_notes_button">Khmer Release Notes (v2.10.0)</string>
-    <string name="khmer_release_notes_pill">ភាសាខ្មែរ · v2.10.0</string>
+    <string name="khmer_release_notes_button">Khmer Release Notes (v2.11.0)</string>
+    <string name="khmer_release_notes_pill">ភាសាខ្មែរ · v2.11.0</string>
     <string name="khmer_release_notes_title">កំណត់ត្រាកំណែថ្មី (ភាសាខ្មែរ)</string>
-    <string name="khmer_release_notes_subtitle">ព័ត៌មានលម្អិតអំពីការអាប់ដេត AURIX v2.10.0</string>
-    <string name="khmer_release_notes_sec1_title">ជ្រើសរើសគម្របផ្លូវការគុណភាពខ្ពស់ HD &amp; 3000px</string>
-    <string name="khmer_release_notes_sec1_body">អ្នកអាចជ្រើសរើសគម្រិតគុណភាពគម្រប Standard 600px, HD 1200px ឬ Ultra 3000px ព្រមទាំងមើលនិងជ្រើសរើសរូបភាពគម្របផ្លូវការច្រើនជម្រើសពី iTunes និង Deezer។</string>
-    <string name="khmer_release_notes_sec2_title">ជ្រើសបទ ឬស្វែងរកទាំងអស់ (Find All)</string>
-    <string name="khmer_release_notes_sec2_body">អាចធីកជ្រើសបទណាមួយដើម្បីស្វែងរកគម្រប ឬចុច Find All ដើម្បីស្វែងរកគ្រប់បទក្នុងបញ្ជីតែម្ដង ជាមួយរបារបង្ហាញដំណើរការ។</string>
-    <string name="khmer_release_notes_sec3_title">បទដែលមានគម្របរួចហើយក៏អាចរកបានដែរ</string>
-    <string name="khmer_release_notes_sec3_body">ទាំងបទគ្មានគម្រប និងបទដែលមានគម្របរួចហើយ សុទ្ធតែអាចស្វែងរក កែឈ្មោះស្វែងរក និងប្ដូរដាក់គម្របផ្លូវការគុណភាពខ្ពស់ថ្មីបានភ្លាមៗ។</string>
+    <string name="khmer_release_notes_subtitle">ព័ត៌មានលម្អិតអំពីការអាប់ដេត AURIX v2.11.0</string>
+    <string name="khmer_release_notes_sec1_title">Crystal Liquid Glass ពេញកម្មវិធី និង Settings ថ្មី</string>
+    <string name="khmer_release_notes_sec1_body">ធ្វើឱ្យផ្ទាំងកញ្ចក់ Crystal Liquid Glass ស៊ីសង្វាក់គ្នានៅលើ Home, Search, Queue និង Lyrics ជាមួយការរៀបចំ Settings តាមប្រភេទ (Category Pills) ឱ្យស្អាតនិងងាយស្រួលរក។</string>
+    <string name="khmer_release_notes_sec2_title">ទាញយកទំនុកច្រៀងអូហ្វឡាញទាំងអស់ (Batch Lyrics)</string>
+    <string name="khmer_release_notes_sec2_body">ចុចម្ដងដើម្បីស្វែងរក និងរក្សាទុកទំនុកច្រៀង synced សម្រាប់បទក្នុងបណ្ណាល័យទាំងអស់ទុកប្រើក្រៅបណ្ដាញ ជាមួយរបារបង្ហាញដំណើរការផ្ទាល់។</string>
+    <string name="khmer_release_notes_sec3_title">នាំចូល និងនាំចេញ Playlist M3U / M3U8</string>
+    <string name="khmer_release_notes_sec3_body">អាចនាំចូលឯកសារ .m3u / .m3u8 ពីទូរស័ព្ទដើម្បីបង្កើត Album ស្វ័យប្រវត្តិ និងនាំចេញ Album ឬ My Songs ជាឯកសារ .m3u8 ដោយមិនចាំបាច់មានអ៊ីនធឺណិត។</string>
     <string name="khmer_release_notes_confirm">យល់ព្រម</string>
     <string name="lang_english">English</string>
     <string name="lang_khmer">ភាសាខ្មែរ</string>
@@ -1336,6 +1336,36 @@
     <string name="cover_finder_applied_badge">Applied</string>
     <string name="cover_finder_applied_toast">Official %1$s cover applied</string>
     <string name="cover_finder_browse_hd_button">Browse &amp; Pick HD Covers</string>
+
+    <!-- v2.11.0: Settings Category Pills, Batch Offline Lyrics & M3U Playlist Import/Export -->
+    <string name="settings_cat_all">All</string>
+    <string name="settings_cat_appearance">Glass &amp; Look</string>
+    <string name="settings_cat_audio">Audio &amp; EQ</string>
+    <string name="settings_cat_lyrics">Lyrics &amp; Sync</string>
+    <string name="settings_cat_widgets">Widgets &amp; Backup</string>
+    <string name="settings_cat_updates">Updates &amp; About</string>
+
+    <string name="batch_lyrics_title">Offline Synced Lyrics</string>
+    <string name="batch_lyrics_subtitle">Download and cache synced lyrics for all library songs offline</string>
+    <string name="batch_lyrics_action_button">Download All Lyrics</string>
+    <string name="batch_lyrics_downloading_button">Downloading (%1$d/%2$d)…</string>
+    <string name="batch_lyrics_progress_label">Downloading offline lyrics (%1$d/%2$d)…</string>
+    <string name="batch_lyrics_menu_action">Download Offline Lyrics</string>
+    <string name="batch_lyrics_all_cached_toast">All library songs already have cached lyrics</string>
+    <string name="batch_lyrics_done_toast">Saved offline lyrics for %1$d song(s)</string>
+    <string name="batch_lyrics_none_toast">No synced lyrics found for the checked tracks</string>
+
+    <string name="m3u_import_action">Import M3U Playlist</string>
+    <string name="m3u_import_subtitle">Import .m3u or .m3u8 playlist offline</string>
+    <string name="m3u_export_album_action">Export M3U8 Playlist</string>
+    <string name="m3u_export_library_action">Export My Songs (M3U8)</string>
+    <string name="m3u_import_success_toast">Imported %1$d song(s) into \"%2$s\"</string>
+    <string name="m3u_import_partial_toast">Imported %1$d song(s) into \"%2$s\" (%3$d unmatched)</string>
+    <string name="m3u_import_empty_toast">No playable or matching songs found in this M3U file</string>
+    <string name="m3u_import_error_toast">Unable to read M3U playlist file</string>
+    <string name="m3u_export_success_toast">Exported %1$d song(s) to %2$s</string>
+    <string name="m3u_export_empty_toast">No tracks available to export</string>
+    <string name="m3u_export_error_toast">Unable to export M3U8 playlist file</string>
 </resources>
 
 
