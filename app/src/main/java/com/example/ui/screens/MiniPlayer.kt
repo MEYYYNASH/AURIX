@@ -12,6 +12,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -26,6 +28,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
@@ -56,13 +59,18 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
 import com.example.model.Song
 import com.example.ui.glass.LocalAurixHazeState
 import com.example.ui.theme.HeartRed
@@ -73,14 +81,28 @@ import dev.chrisbanes.haze.hazeChild
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.hypot
 
 internal const val MINI_PLAYER_SLIDE_UP_DAMPING = 0.84f
 internal const val MINI_PLAYER_SLIDE_UP_STIFFNESS = 420f
 internal const val MINI_PLAYER_EXPAND_SCALE_DOWN = 0.92f
 internal const val MINI_PLAYER_PRESS_SCALE = 0.972f
 internal const val MINI_PLAYER_EXPAND_ALPHA = 0.40f
-internal const val MINI_PLAYER_EXPAND_LIFT_DP = -10f
+internal const val MINI_PLAYER_EXPAND_LIFT_DP = -14f
 internal const val MINI_PLAYER_HIGH_REFRESH_OPTIMIZED = true
+
+internal fun applyMiniPlayerElasticResistance(
+  rawDeltaPx: Float,
+  thresholdPx: Float,
+  maxTravelPx: Float
+): Float {
+  val absRaw = abs(rawDeltaPx)
+  if (absRaw <= thresholdPx) return rawDeltaPx
+  val extra = absRaw - thresholdPx
+  val cap = (maxTravelPx - thresholdPx).coerceAtLeast(1f)
+  val dampedExtra = cap * (extra / (extra + cap * 1.35f))
+  return (if (rawDeltaPx < 0f) -1f else 1f) * (thresholdPx + dampedExtra)
+}
 
 @Composable
 fun MiniPlayer(
@@ -102,6 +124,8 @@ fun MiniPlayer(
   onFavoriteClick: () -> Unit,
   onSwipeNext: () -> Unit = {},
   onSwipePrevious: () -> Unit = {},
+  onExpandDragProgress: (Float) -> Unit = {},
+  onSwipeUpExpand: (() -> Unit)? = null,
   onClick: () -> Unit
 ) {
   if (song == null) return
@@ -137,7 +161,7 @@ fun MiniPlayer(
   val clampedOpacity = glassOpacity.coerceIn(0.05f, 0.80f)
   val opacityScale = liquidGlass.resolvedOpacityScale()
 
-  // Unified iOS 26 Liquid Glass material matching AurixCleanDock (live blur + style + tint + dynamic surface opacity)
+  // Unified iOS 26 Crystal Liquid Glass material matching AurixCleanDock
   val baseGlassColor = if (darkTheme) {
     if (glassStyle == com.example.ui.glass.AurixGlassStyle.SMOKED) Color(0xFF060710) else Color(0xFF0E0D18)
   } else {
@@ -165,7 +189,6 @@ fun MiniPlayer(
 
   val totalMs = durationMs.coerceAtLeast(song.durationSeconds * 1000L).coerceAtLeast(1L)
 
-  // All container motion states stay in graphicsLayer for 120Hz zero-layout-pass smoothness.
   val heartScaleState = animateFloatAsState(
     targetValue = if (song.isFavorite) 1.2f else 1.0f,
     animationSpec = if (reducedMotion) snap() else spring(dampingRatio = Spring.DampingRatioMediumBouncy),
@@ -174,14 +197,29 @@ fun MiniPlayer(
 
   val scope = rememberCoroutineScope()
   val density = LocalDensity.current
+  val viewConfig = LocalViewConfiguration.current
   val dragOffsetX = remember { Animatable(0f) }
   val dragOffsetY = remember { Animatable(0f) }
-  val swipeThresholdPx = with(density) { 70.dp.toPx() }
-  val swipeUpThresholdPx = with(density) { 46.dp.toPx() }
+  val swipeThresholdPx = with(density) { 56.dp.toPx() }
+  val maxHorizontalTravelPx = with(density) { 96.dp.toPx() }
+  val swipeUpThresholdPx = with(density) { 42.dp.toPx() }
+  val maxVerticalUpTravelPx = with(density) { 80.dp.toPx() }
+  val maxVerticalDownTravelPx = with(density) { 10.dp.toPx() }
   val haptic = LocalHapticFeedback.current
   var thresholdCrossed by remember { mutableStateOf(false) }
 
-  // Tracks directional intent for smooth slide + fade track transitions:
+  // Report live expand drag progress back to AurixApp (0f -> 1f) without triggering recomposition
+  LaunchedEffect(Unit) {
+    snapshotFlow {
+      (-dragOffsetY.value / swipeUpThresholdPx).coerceIn(0f, 1f)
+    }.collect { progress ->
+      onExpandDragProgress(progress)
+    }
+  }
+  DisposableEffect(Unit) {
+    onDispose { onExpandDragProgress(0f) }
+  }
+
   // +1 = next track (slide left), -1 = previous track (slide right), 0 = vertical slide-up + fade
   var pendingSwipeDirection by remember { mutableIntStateOf(0) }
   var activeTransitionDirection by remember { mutableIntStateOf(0) }
@@ -192,14 +230,13 @@ fun MiniPlayer(
     lastTrackId = song.id
   }
 
-  // Tactile press-in + smooth slight scale-down continuity when expanding into the full-screen player
   val cardInteractionSource = remember { MutableInteractionSource() }
   val isCardPressed by cardInteractionSource.collectIsPressedAsState()
   val expandLiftPx = with(density) { MINI_PLAYER_EXPAND_LIFT_DP.dp.toPx() }
   val transitionSpringSpec = remember(reducedMotion) {
     if (reducedMotion) snap<Float>() else spring(
       dampingRatio = MINI_PLAYER_SLIDE_UP_DAMPING,
-      stiffness = 440f
+      stiffness = 460f
     )
   }
   val containerScaleState = animateFloatAsState(
@@ -298,7 +335,8 @@ fun MiniPlayer(
     }
   }
 
-  val miniPillShape = androidx.compose.foundation.shape.RoundedCornerShape(34.dp)
+  val miniPillShape = RoundedCornerShape(34.dp)
+  val gestureDescription = stringResource(id = R.string.mini_player_gesture_hint)
 
   Box(
     modifier = Modifier
@@ -316,31 +354,37 @@ fun MiniPlayer(
       },
     contentAlignment = Alignment.Center
   ) {
-    // Directional swipe-to-skip & swipe-up cues (pure graphicsLayer — never recomposes MiniPlayer while dragging)
+    // Edge-mounted Crystal Liquid Glass directional skip & swipe-up cues (pure graphicsLayer, 0 recomposition)
     MiniPlayerSwipeCues(
       dragOffsetXProvider = { dragOffsetX.value },
       dragOffsetYProvider = { dragOffsetY.value },
       swipeThresholdPx = swipeThresholdPx,
       swipeUpThresholdPx = swipeUpThresholdPx,
       accentColor = accentColor,
+      darkTheme = darkTheme,
       modifier = Modifier
         .fillMaxWidth()
-        .padding(horizontal = 16.dp)
+        .padding(horizontal = 6.dp)
     )
 
-    // Unified iOS 26 Liquid Glass Capsule matching AurixCleanDock
+    // Unified iOS 26 Crystal Liquid Glass Capsule
     Box(
       modifier = Modifier
         .matchParentSize()
         .graphicsLayer {
           val dx = dragOffsetX.value
-          translationX = dx
-          translationY = dragOffsetY.value
-          val dragFraction = (abs(dx) / swipeThresholdPx).coerceIn(0f, 1.2f)
-          rotationZ = if (reducedMotion) 0f else (dx / swipeThresholdPx).coerceIn(-1.2f, 1.2f) * 1.4f
-          val dragCompress = if (reducedMotion) 1f else (1f - dragFraction.coerceAtMost(1f) * 0.015f)
-          scaleX = dragCompress
-          scaleY = dragCompress
+          val dy = dragOffsetY.value
+          val upFrac = (-dy / swipeUpThresholdPx).coerceIn(0f, 1.3f)
+          val dragFrac = (abs(dx) / swipeThresholdPx).coerceIn(0f, 1.3f)
+          translationX = dx * 0.62f
+          translationY = dy * 0.90f
+          rotationZ = if (reducedMotion) 0f else (dx / swipeThresholdPx).coerceIn(-1.2f, 1.2f) * 1.6f
+          val upExpandScale = if (reducedMotion) 1f else (1f + upFrac.coerceAtMost(1f) * 0.036f)
+          val horizCompress = if (reducedMotion) 1f else (1f - dragFrac.coerceAtMost(1f) * 0.016f)
+          val combinedScale = upExpandScale * horizCompress
+          scaleX = combinedScale
+          scaleY = combinedScale
+          transformOrigin = TransformOrigin(0.5f, 0.5f)
         }
         .shadow(
           elevation = if (darkTheme) 22.dp else 12.dp,
@@ -362,15 +406,16 @@ fun MiniPlayer(
           if (size.width <= 1f || size.height <= 1f) return@drawBehind
           val pillRadius = 34.dp.toPx().coerceAtMost(size.height * 0.5f)
           val cr = CornerRadius(pillRadius, pillRadius)
-          // Bright inner top specular catch-light
+          val upGlowBoost = (-dragOffsetY.value / swipeUpThresholdPx).coerceIn(0f, 1f)
+          // Bright inner top specular catch-light (boosts softly on upward pull)
           drawRoundRect(
             brush = Brush.verticalGradient(
               colors = listOf(
-                Color.White.copy(alpha = if (darkTheme) 0.25f else 0.60f),
+                Color.White.copy(alpha = (if (darkTheme) 0.25f else 0.60f) + upGlowBoost * 0.16f),
                 Color.Transparent
               ),
               startY = 0f,
-              endY = size.height * 0.44f
+              endY = size.height * 0.46f
             ),
             topLeft = Offset(1.dp.toPx(), 1.dp.toPx()),
             size = Size(
@@ -379,6 +424,22 @@ fun MiniPlayer(
             ),
             cornerRadius = cr
           )
+          // Minimal centered top swipe-up handle bar
+          val handleW = 28.dp.toPx()
+          val handleH = 3.dp.toPx()
+          if (size.width > handleW * 2f) {
+            val handleColor = if (upGlowBoost > 0.85f) {
+              accentColor.copy(alpha = 0.85f)
+            } else {
+              primaryTextColor.copy(alpha = 0.18f + upGlowBoost * 0.42f)
+            }
+            drawRoundRect(
+              color = handleColor,
+              topLeft = Offset((size.width - handleW) * 0.5f, 4.5.dp.toPx()),
+              size = Size(handleW, handleH),
+              cornerRadius = CornerRadius(handleH * 0.5f, handleH * 0.5f)
+            )
+          }
           // Subtle inner bottom reflected edge
           drawRoundRect(
             brush = Brush.verticalGradient(
@@ -400,29 +461,47 @@ fun MiniPlayer(
         }
         .border(width = 1.dp, brush = borderBrush, shape = miniPillShape)
         .pointerInput(song.id, reducedMotion) {
-          var lockedAxis = 0 // 0 = undecided, 1 = horizontal skip, 2 = vertical swipe-up to open
+          var lockedAxis = 0 // 0 = undecided, 1 = horizontal skip, 2 = vertical swipe-up expand
+          var rawDx = 0f
+          var rawDy = 0f
           val velocityTracker = VelocityTracker()
-          val flickHorizontalMinPx = 26.dp.toPx()
-          val flickUpMinPx = 20.dp.toPx()
+          val axisSlopPx = viewConfig.touchSlop.coerceAtLeast(6.dp.toPx())
+          val flickHorizontalMinPx = 20.dp.toPx()
+          val flickUpMinPx = 16.dp.toPx()
           detectDragGestures(
             onDragStart = {
               thresholdCrossed = false
               lockedAxis = 0
+              rawDx = 0f
+              rawDy = 0f
               velocityTracker.resetTracking()
             },
             onDrag = { change, dragAmount ->
               velocityTracker.addPosition(change.uptimeMillis, change.position)
               if (lockedAxis == 0) {
-                if (abs(dragAmount.x) > 4f || abs(dragAmount.y) > 4f) {
-                  lockedAxis = if (abs(dragAmount.x) >= abs(dragAmount.y)) 1 else 2
+                rawDx += dragAmount.x
+                rawDy += dragAmount.y
+                if (hypot(rawDx, rawDy) >= axisSlopPx) {
+                  lockedAxis = if (abs(rawDx) > abs(rawDy) * 1.15f) 1 else 2
+                  // Apply accumulated initial delta smoothly so first frame is never dropped
+                  if (lockedAxis == 1) {
+                    val resistedX = applyMiniPlayerElasticResistance(rawDx, swipeThresholdPx, maxHorizontalTravelPx)
+                    scope.launch { dragOffsetX.snapTo(resistedX) }
+                    thresholdCrossed = abs(resistedX) >= swipeThresholdPx
+                  } else {
+                    val resistedY = if (rawDy < 0f) {
+                      applyMiniPlayerElasticResistance(rawDy, swipeUpThresholdPx, maxVerticalUpTravelPx)
+                    } else {
+                      rawDy.coerceAtMost(maxVerticalDownTravelPx)
+                    }
+                    scope.launch { dragOffsetY.snapTo(resistedY) }
+                    thresholdCrossed = resistedY <= -swipeUpThresholdPx
+                  }
                 }
-              }
-              if (lockedAxis == 1) {
+              } else if (lockedAxis == 1) {
                 change.consume()
-                val nextOffset = (dragOffsetX.value + dragAmount.x).coerceIn(
-                  -swipeThresholdPx * 1.35f,
-                  swipeThresholdPx * 1.35f
-                )
+                rawDx += dragAmount.x
+                val nextOffset = applyMiniPlayerElasticResistance(rawDx, swipeThresholdPx, maxHorizontalTravelPx)
                 scope.launch { dragOffsetX.snapTo(nextOffset) }
                 val crossed = abs(nextOffset) >= swipeThresholdPx
                 if (crossed && !thresholdCrossed) {
@@ -433,7 +512,12 @@ fun MiniPlayer(
                 }
               } else if (lockedAxis == 2) {
                 change.consume()
-                val nextY = (dragOffsetY.value + dragAmount.y).coerceIn(-swipeUpThresholdPx * 1.25f, 8f)
+                rawDy += dragAmount.y
+                val nextY = if (rawDy < 0f) {
+                  applyMiniPlayerElasticResistance(rawDy, swipeUpThresholdPx, maxVerticalUpTravelPx)
+                } else {
+                  rawDy.coerceAtMost(maxVerticalDownTravelPx)
+                }
                 scope.launch { dragOffsetY.snapTo(nextY) }
                 val crossedUp = nextY <= -swipeUpThresholdPx
                 if (crossedUp && !thresholdCrossed) {
@@ -450,52 +534,39 @@ fun MiniPlayer(
               val velocity = velocityTracker.calculateVelocity()
               val vx = velocity.x
               val vy = velocity.y
-              scope.launch {
-                dragOffsetX.animateTo(
-                  targetValue = 0f,
-                  animationSpec = if (reducedMotion) snap() else spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMedium
-                  )
-                )
-              }
-              scope.launch {
-                dragOffsetY.animateTo(
-                  targetValue = 0f,
-                  animationSpec = if (reducedMotion) snap() else spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMedium
-                  )
-                )
-              }
+              val resetSpec = if (reducedMotion) snap<Float>() else spring(
+                dampingRatio = 0.78f,
+                stiffness = 480f
+              )
               if (lockedAxis == 1) {
-                if (releasedX <= -swipeThresholdPx || (vx < -480f && releasedX <= -flickHorizontalMinPx)) {
+                val triggerNext = releasedX <= -swipeThresholdPx || (vx < -420f && releasedX <= -flickHorizontalMinPx)
+                val triggerPrev = releasedX >= swipeThresholdPx || (vx > 420f && releasedX >= flickHorizontalMinPx)
+                if (triggerNext) {
                   pendingSwipeDirection = 1
+                  haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                   onSwipeNext()
-                } else if (releasedX >= swipeThresholdPx || (vx > 480f && releasedX >= flickHorizontalMinPx)) {
+                } else if (triggerPrev) {
                   pendingSwipeDirection = -1
+                  haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                   onSwipePrevious()
                 }
-              } else if (lockedAxis == 2 && (releasedY <= -swipeUpThresholdPx || (vy < -420f && releasedY <= -flickUpMinPx))) {
-                onClick()
+              } else if (lockedAxis == 2 && (releasedY <= -swipeUpThresholdPx || (vy < -380f && releasedY <= -flickUpMinPx))) {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                (onSwipeUpExpand ?: onClick)()
               }
+              scope.launch { dragOffsetX.animateTo(0f, animationSpec = resetSpec) }
+              scope.launch { dragOffsetY.animateTo(0f, animationSpec = resetSpec) }
               lockedAxis = 0
             },
             onDragCancel = {
               lockedAxis = 0
               velocityTracker.resetTracking()
-              scope.launch {
-                dragOffsetX.animateTo(
-                  targetValue = 0f,
-                  animationSpec = if (reducedMotion) snap() else spring(dampingRatio = Spring.DampingRatioMediumBouncy)
-                )
-              }
-              scope.launch {
-                dragOffsetY.animateTo(
-                  targetValue = 0f,
-                  animationSpec = if (reducedMotion) snap() else spring(dampingRatio = Spring.DampingRatioMediumBouncy)
-                )
-              }
+              val resetSpec = if (reducedMotion) snap<Float>() else spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = 440f
+              )
+              scope.launch { dragOffsetX.animateTo(0f, animationSpec = resetSpec) }
+              scope.launch { dragOffsetY.animateTo(0f, animationSpec = resetSpec) }
             }
           )
         }
@@ -504,6 +575,7 @@ fun MiniPlayer(
           indication = ripple(bounded = true),
           onClick = onClick
         )
+        .semantics { stateDescription = gestureDescription }
         .testTag("mini_player_card")
     ) {
       // Foreground Row Content
@@ -513,7 +585,7 @@ fun MiniPlayer(
           .padding(horizontal = 9.dp),
         verticalAlignment = Alignment.CenterVertically
       ) {
-        // Smooth Slide + Fade Enter/Exit Track Transition (clipped cleanly inside the left slot)
+        // Smooth Slide + Scale + Fade Enter/Exit Track Transition with subtle swipe parallax
         AnimatedContent(
           targetState = song,
           contentKey = { it.id },
@@ -521,40 +593,45 @@ fun MiniPlayer(
             if (reducedMotion) {
               fadeIn(snap()) togetherWith fadeOut(snap())
             } else {
-              val enterFade = fadeIn(tween(220, easing = FastOutSlowInEasing))
-              val exitFade = fadeOut(tween(150, easing = FastOutSlowInEasing))
+              val enterFade = fadeIn(tween(210, easing = FastOutSlowInEasing))
+              val exitFade = fadeOut(tween(140, easing = FastOutSlowInEasing))
               when {
                 activeTransitionDirection > 0 -> {
-                  // Next track: slide in from right, slide out to left
                   (slideInHorizontally(
-                    animationSpec = tween(250, easing = FastOutSlowInEasing)
-                  ) { width -> (width * 0.28f).toInt() } + enterFade)
+                    animationSpec = spring(dampingRatio = 0.86f, stiffness = 460f)
+                  ) { width -> (width * 0.34f).toInt() } +
+                    scaleIn(initialScale = 0.94f, animationSpec = tween(220, easing = FastOutSlowInEasing)) +
+                    enterFade)
                     .togetherWith(
                       slideOutHorizontally(
-                        animationSpec = tween(200, easing = FastOutSlowInEasing)
-                      ) { width -> -(width * 0.24f).toInt() } + exitFade
+                        animationSpec = tween(190, easing = FastOutSlowInEasing)
+                      ) { width -> -(width * 0.28f).toInt() } +
+                        scaleOut(targetScale = 0.94f, animationSpec = tween(180, easing = FastOutSlowInEasing)) +
+                        exitFade
                     )
                 }
                 activeTransitionDirection < 0 -> {
-                  // Previous track: slide in from left, slide out to right
                   (slideInHorizontally(
-                    animationSpec = tween(250, easing = FastOutSlowInEasing)
-                  ) { width -> -(width * 0.28f).toInt() } + enterFade)
+                    animationSpec = spring(dampingRatio = 0.86f, stiffness = 460f)
+                  ) { width -> -(width * 0.34f).toInt() } +
+                    scaleIn(initialScale = 0.94f, animationSpec = tween(220, easing = FastOutSlowInEasing)) +
+                    enterFade)
                     .togetherWith(
                       slideOutHorizontally(
-                        animationSpec = tween(200, easing = FastOutSlowInEasing)
-                      ) { width -> (width * 0.24f).toInt() } + exitFade
+                        animationSpec = tween(190, easing = FastOutSlowInEasing)
+                      ) { width -> (width * 0.28f).toInt() } +
+                        scaleOut(targetScale = 0.94f, animationSpec = tween(180, easing = FastOutSlowInEasing)) +
+                        exitFade
                     )
                 }
                 else -> {
-                  // Direct track pick / auto-advance: smooth vertical slide & fade enter/exit
                   (slideInVertically(
-                    animationSpec = tween(250, easing = FastOutSlowInEasing)
-                  ) { height -> (height * 0.45f).toInt() } + enterFade)
+                    animationSpec = tween(240, easing = FastOutSlowInEasing)
+                  ) { height -> (height * 0.42f).toInt() } + enterFade)
                     .togetherWith(
                       slideOutVertically(
-                        animationSpec = tween(190, easing = FastOutSlowInEasing)
-                      ) { height -> -(height * 0.40f).toInt() } + exitFade
+                        animationSpec = tween(180, easing = FastOutSlowInEasing)
+                      ) { height -> -(height * 0.38f).toInt() } + exitFade
                     )
                 }
               }
@@ -564,6 +641,12 @@ fun MiniPlayer(
           modifier = Modifier
             .weight(1f)
             .clipToBounds()
+            .graphicsLayer {
+              val dx = dragOffsetX.value
+              val frac = (abs(dx) / swipeThresholdPx).coerceIn(0f, 1f)
+              translationX = dx * 0.28f
+              alpha = 1f - frac * 0.22f
+            }
         ) { animatedSong ->
           Row(
             modifier = Modifier.fillMaxWidth(),
@@ -572,6 +655,9 @@ fun MiniPlayer(
             Box(
               modifier = Modifier
                 .size(46.dp)
+                .graphicsLayer {
+                  rotationZ = if (reducedMotion) 0f else (dragOffsetX.value * 0.08f).coerceIn(-12f, 12f)
+                }
                 .clip(CircleShape)
                 .border(1.dp, Color.White.copy(alpha = if (darkTheme) 0.34f else 0.88f), CircleShape)
             ) {
@@ -708,55 +794,90 @@ private fun MiniPlayerSwipeCues(
   swipeThresholdPx: Float,
   swipeUpThresholdPx: Float,
   accentColor: Color,
+  darkTheme: Boolean,
   modifier: Modifier = Modifier
 ) {
+  val neutralBg = if (darkTheme) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.86f)
+  val neutralBorder = if (darkTheme) Color.White.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.10f)
   Row(
     modifier = modifier,
     horizontalArrangement = Arrangement.SpaceBetween,
     verticalAlignment = Alignment.CenterVertically
   ) {
-    Icon(
-      imageVector = Icons.Rounded.SkipPrevious,
-      contentDescription = null,
-      tint = accentColor,
+    // Left badge: Previous track (revealed when dragging right)
+    Box(
       modifier = Modifier
-        .size(24.dp)
+        .size(34.dp)
         .graphicsLayer {
-          val frac = (dragOffsetXProvider() / swipeThresholdPx).coerceIn(0f, 1f)
-          alpha = if (frac > 0.04f) frac else 0f
-          val s = 0.85f + 0.25f * frac
+          val frac = (dragOffsetXProvider() / swipeThresholdPx).coerceIn(0f, 1.15f)
+          alpha = if (frac > 0.06f) frac.coerceAtMost(1f) else 0f
+          val s = 0.72f + 0.34f * frac.coerceAtMost(1f)
           scaleX = s
           scaleY = s
+          translationX = (1f - frac.coerceAtMost(1f)) * 12f
         }
-    )
-    Icon(
-      imageVector = Icons.Rounded.KeyboardArrowUp,
-      contentDescription = null,
-      tint = accentColor,
+        .clip(CircleShape)
+        .background(neutralBg)
+        .border(1.dp, accentColor.copy(alpha = 0.55f), CircleShape),
+      contentAlignment = Alignment.Center
+    ) {
+      Icon(
+        imageVector = Icons.Rounded.SkipPrevious,
+        contentDescription = null,
+        tint = accentColor,
+        modifier = Modifier.size(20.dp)
+      )
+    }
+
+    // Center badge: Expand Full Player (rises above capsule when swiping up)
+    Box(
       modifier = Modifier
-        .size(24.dp)
+        .size(32.dp)
         .graphicsLayer {
-          val frac = (-dragOffsetYProvider() / swipeUpThresholdPx).coerceIn(0f, 1f)
-          alpha = if (frac > 0.08f) frac else 0f
-          val s = 0.85f + 0.25f * frac
+          val frac = (-dragOffsetYProvider() / swipeUpThresholdPx).coerceIn(0f, 1.15f)
+          alpha = if (frac > 0.10f) frac.coerceAtMost(1f) else 0f
+          val s = 0.76f + 0.30f * frac.coerceAtMost(1f)
           scaleX = s
           scaleY = s
+          translationY = -28.dp.toPx() * frac.coerceAtMost(1f)
         }
-    )
-    Icon(
-      imageVector = Icons.Rounded.SkipNext,
-      contentDescription = null,
-      tint = accentColor,
+        .clip(CircleShape)
+        .background(neutralBg)
+        .border(1.dp, neutralBorder, CircleShape),
+      contentAlignment = Alignment.Center
+    ) {
+      Icon(
+        imageVector = Icons.Rounded.KeyboardArrowUp,
+        contentDescription = null,
+        tint = accentColor,
+        modifier = Modifier.size(20.dp)
+      )
+    }
+
+    // Right badge: Next track (revealed when dragging left)
+    Box(
       modifier = Modifier
-        .size(24.dp)
+        .size(34.dp)
         .graphicsLayer {
-          val frac = (-dragOffsetXProvider() / swipeThresholdPx).coerceIn(0f, 1f)
-          alpha = if (frac > 0.04f) frac else 0f
-          val s = 0.85f + 0.25f * frac
+          val frac = (-dragOffsetXProvider() / swipeThresholdPx).coerceIn(0f, 1.15f)
+          alpha = if (frac > 0.06f) frac.coerceAtMost(1f) else 0f
+          val s = 0.72f + 0.34f * frac.coerceAtMost(1f)
           scaleX = s
           scaleY = s
+          translationX = -(1f - frac.coerceAtMost(1f)) * 12f
         }
-    )
+        .clip(CircleShape)
+        .background(neutralBg)
+        .border(1.dp, accentColor.copy(alpha = 0.55f), CircleShape),
+      contentAlignment = Alignment.Center
+    ) {
+      Icon(
+        imageVector = Icons.Rounded.SkipNext,
+        contentDescription = null,
+        tint = accentColor,
+        modifier = Modifier.size(20.dp)
+      )
+    }
   }
 }
 

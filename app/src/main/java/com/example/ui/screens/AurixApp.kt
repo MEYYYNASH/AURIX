@@ -699,19 +699,20 @@ private fun AurixMainShell(
 
   // Keep transition animation states un-delegated and read ONLY inside graphicsLayer
   // so opening/closing NowPlayingSheet causes 0 root recompositions at 120Hz.
+  val miniExpandDragProgressState = remember { mutableFloatStateOf(0f) }
   val pageScaleState = animateFloatAsState(
     targetValue = if (isNowPlayingOpen) 0.94f else 1.0f,
-    animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.88f, stiffness = 360f),
+    animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.86f, stiffness = 380f),
     label = "page_scale"
   )
   val pageAlphaState = animateFloatAsState(
     targetValue = if (isNowPlayingOpen) 0.50f else 1.0f,
-    animationSpec = if (reducedMotion) snap() else tween(280, easing = AurixEase),
+    animationSpec = if (reducedMotion) snap() else tween(260, easing = AurixEase),
     label = "page_alpha"
   )
   val pageCornerRadiusState = animateDpAsState(
     targetValue = if (isNowPlayingOpen) 28.dp else 0.dp,
-    animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.88f, stiffness = 360f),
+    animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.86f, stiffness = 380f),
     label = "page_corner"
   )
 
@@ -784,11 +785,12 @@ private fun AurixMainShell(
         modifier = Modifier
           .fillMaxSize()
           .graphicsLayer {
-            val s = pageScaleState.value
+            val dragExpand = if (isNowPlayingOpen || effectiveReducedMotion) 0f else miniExpandDragProgressState.floatValue
+            val s = (pageScaleState.value - dragExpand * 0.032f).coerceIn(0.92f, 1.0f)
             scaleX = s
             scaleY = s
-            alpha = pageAlphaState.value
-            val corner = pageCornerRadiusState.value
+            alpha = (pageAlphaState.value - dragExpand * 0.14f).coerceIn(0.40f, 1.0f)
+            val corner = pageCornerRadiusState.value + (dragExpand * 22f).dp
             if (corner > 0.5.dp) {
               shape = RoundedCornerShape(corner)
               clip = true
@@ -1747,6 +1749,11 @@ private fun AurixMainShell(
                   onFavoriteClick = { miniSong?.let { viewModel.toggleFavorite(it) } },
                   onSwipeNext = { viewModel.nextTrack() },
                   onSwipePrevious = { viewModel.previousTrack() },
+                  onExpandDragProgress = { miniExpandDragProgressState.floatValue = it },
+                  onSwipeUpExpand = {
+                    miniExpandDragProgressState.floatValue = 0f
+                    showNowPlaying = true
+                  },
                   onClick = { showNowPlaying = true }
                 )
                 Spacer(modifier = Modifier.height(8.dp))
@@ -1877,34 +1884,34 @@ private fun AurixMainShell(
         }
       }
 
-      // Now Playing Full-Screen Sheet (120Hz GPU spring-coupled rise with subtle scale-in from the mini-player)
+      // Now Playing Full-Screen Sheet (120Hz GPU spring-coupled rise morphing seamlessly from the lifted Mini-Player)
       AnimatedVisibility(
         visible = isNowPlayingOpen,
         enter = if (reducedMotion) {
           fadeIn(snap())
         } else {
           slideInVertically(
-            animationSpec = spring(dampingRatio = 0.88f, stiffness = 360f)
-          ) { it } +
+            animationSpec = spring(dampingRatio = 0.86f, stiffness = 380f)
+          ) { (it * 0.78f).roundToInt() } +
             scaleIn(
-              initialScale = 0.965f,
-              transformOrigin = TransformOrigin(0.5f, 0.88f),
-              animationSpec = spring(dampingRatio = 0.88f, stiffness = 380f)
+              initialScale = 0.935f,
+              transformOrigin = TransformOrigin(0.5f, 0.90f),
+              animationSpec = spring(dampingRatio = 0.86f, stiffness = 390f)
             ) +
-            fadeIn(tween(180, easing = AurixEase))
+            fadeIn(tween(160, easing = AurixEase))
         },
         exit = if (reducedMotion) {
           fadeOut(snap())
         } else {
           slideOutVertically(
-            animationSpec = tween(260, easing = AurixEase)
-          ) { it } +
+            animationSpec = tween(240, easing = AurixEase)
+          ) { (it * 0.85f).roundToInt() } +
             scaleOut(
-              targetScale = 0.965f,
-              transformOrigin = TransformOrigin(0.5f, 0.88f),
-              animationSpec = tween(230, easing = AurixEase)
+              targetScale = 0.935f,
+              transformOrigin = TransformOrigin(0.5f, 0.90f),
+              animationSpec = tween(220, easing = AurixEase)
             ) +
-            fadeOut(tween(160))
+            fadeOut(tween(150))
         }
       ) {
         retainedSheetSong?.let { song ->
