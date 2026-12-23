@@ -9,6 +9,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -90,6 +91,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -105,10 +107,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -126,6 +132,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -139,6 +146,7 @@ import com.example.ui.theme.AlbumPaletteThemeEngine
 import com.example.ui.theme.AurixFontFamilies
 import com.example.ui.theme.AurixTheme
 import com.example.ui.theme.LocalAurixDesktopStageActive
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 object AlbumDesignTokens {
@@ -156,6 +164,15 @@ object AlbumDesignTokens {
   val CoverGradientEnd = Color(0xFF2D1E69)
   val OutfitFontFamily = FontFamily(Font(R.font.outfit))
 }
+
+internal fun computeAlbumHeroFadeAlpha(collapseFraction: Float): Float =
+  (1f - (collapseFraction.coerceIn(0f, 1f) / 0.42f)).coerceIn(0f, 1f)
+
+internal fun computeAlbumHeroCoverAlpha(collapseFraction: Float): Float =
+  (1f - (collapseFraction.coerceIn(0f, 1f) / 0.52f)).coerceIn(0f, 1f)
+
+internal fun computeAlbumDockedBarProgress(collapseFraction: Float): Float =
+  ((collapseFraction.coerceIn(0f, 1f) - 0.44f) / 0.44f).coerceIn(0f, 1f)
 
 internal data class AlbumResolvedPalette(
   val accent: Color,
@@ -371,8 +388,76 @@ fun AlbumTrackListSection(
   }
   val collapseFraction by remember(bannerHeightPx) {
     derivedStateOf {
-      val triggerPx = (bannerHeightPx * 0.56f).coerceAtLeast(1f)
+      val triggerPx = (bannerHeightPx * 0.54f).coerceAtLeast(1f)
       (scrollOffsetPx / triggerPx).coerceIn(0f, 1f)
+    }
+  }
+
+  // Telegram-style elastic overscroll stretch when pulling down at top of Album
+  val coroutineScope = rememberCoroutineScope()
+  val maxPullPx = with(density) { 112.dp.toPx() }
+  val overScrollPullPx = remember { Animatable(0f) }
+  val pullFractionProvider = remember(maxPullPx, effectiveReducedMotion) {
+    {
+      if (effectiveReducedMotion || maxPullPx <= 0f) 0f
+      else (overScrollPullPx.value / maxPullPx).coerceIn(0f, 1f)
+    }
+  }
+  val pullNestedScrollConnection = remember(maxPullPx, effectiveReducedMotion) {
+    object : NestedScrollConnection {
+      override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (effectiveReducedMotion) return Offset.Zero
+        val current = overScrollPullPx.value
+        if (current > 0f && available.y < 0f) {
+          val consumedY = available.y.coerceAtLeast(-current)
+          coroutineScope.launch {
+            overScrollPullPx.snapTo((current + consumedY).coerceAtLeast(0f))
+          }
+          return Offset(0f, consumedY)
+        }
+        return Offset.Zero
+      }
+
+      override fun onPostScroll(
+        consumed: Offset,
+        available: Offset,
+        source: NestedScrollSource
+      ): Offset {
+        if (effectiveReducedMotion) return Offset.Zero
+        if (source == NestedScrollSource.UserInput && available.y > 0f) {
+          val current = overScrollPullPx.value
+          // Smooth diminishing resistance as pull nears maxPullPx
+          val resistance = (1f - (current / maxPullPx).coerceIn(0f, 0.92f)) * 0.54f
+          val next = (current + available.y * resistance).coerceIn(0f, maxPullPx)
+          coroutineScope.launch { overScrollPullPx.snapTo(next) }
+          return Offset(0f, available.y)
+        }
+        return Offset.Zero
+      }
+
+      override suspend fun onPreFling(available: Velocity): Velocity {
+        if (overScrollPullPx.value > 0.5f) {
+          coroutineScope.launch {
+            overScrollPullPx.animateTo(
+              targetValue = 0f,
+              animationSpec = spring(dampingRatio = 0.56f, stiffness = 310f)
+            )
+          }
+        }
+        return Velocity.Zero
+      }
+
+      override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+        if (overScrollPullPx.value > 0.5f) {
+          coroutineScope.launch {
+            overScrollPullPx.animateTo(
+              targetValue = 0f,
+              animationSpec = spring(dampingRatio = 0.56f, stiffness = 310f)
+            )
+          }
+        }
+        return Velocity.Zero
+      }
     }
   }
 
@@ -406,7 +491,7 @@ fun AlbumTrackListSection(
       .fillMaxSize()
       .background(deepBackground)
   ) {
-    // Full-bleed parallax blurred cover banner + breathing aurora wash
+    // Full-bleed parallax blurred cover banner + Telegram elastic stretch bloom
     AlbumBanner(
       bannerKey = activeBannerArtworkUrl,
       cachedVisual = cachedBanner,
@@ -416,6 +501,7 @@ fun AlbumTrackListSection(
       isAlbumPlaying = isAlbumPlayingNow,
       scrollOffsetPx = scrollOffsetPx,
       bannerHeightPx = bannerHeightPx,
+      pullFractionProvider = pullFractionProvider,
       reducedMotion = effectiveReducedMotion,
       modifier = Modifier
         .fillMaxWidth()
@@ -428,10 +514,11 @@ fun AlbumTrackListSection(
       state = listState,
       modifier = Modifier
         .fillMaxSize()
+        .nestedScroll(pullNestedScrollConnection)
         .padding(horizontal = AlbumDesignTokens.SidePadding),
       horizontalAlignment = Alignment.CenterHorizontally,
       contentPadding = PaddingValues(
-        top = statusTop + if (onBackClick != null) 44.dp else 14.dp,
+        top = statusTop + if (onBackClick != null) 46.dp else 14.dp,
         bottom = dockClearanceBottom
       )
     ) {
@@ -453,6 +540,8 @@ fun AlbumTrackListSection(
           showAlbumMenu = showAlbumMenu,
           canResetCover = effectiveAlbumInfo.customCoverMode != null,
           reducedMotion = effectiveReducedMotion,
+          collapseFractionProvider = { collapseFraction },
+          pullFractionProvider = pullFractionProvider,
           onAddToLibraryClick = onAddToLibraryClick,
           onDownloadClick = onDownloadAlbumClick,
           onAddSongsClick = {
@@ -516,7 +605,11 @@ fun AlbumTrackListSection(
           reducedMotion = effectiveReducedMotion,
           onPlayClick = onPlayClick,
           onShuffleClick = onShuffleClick,
-          modifier = Modifier.widthIn(max = 760.dp)
+          modifier = Modifier
+            .widthIn(max = 760.dp)
+            .graphicsLayer {
+              translationY = pullFractionProvider() * 24.dp.toPx()
+            }
         )
         Spacer(modifier = Modifier.height(14.dp))
       }
@@ -641,6 +734,9 @@ fun AlbumTrackListSection(
             onRemoveFromAlbum = onRemoveTrackFromAlbum?.let { cb -> { cb(song) } },
             modifier = Modifier
               .widthIn(max = 760.dp)
+              .graphicsLayer {
+                translationY = pullFractionProvider() * 28.dp.toPx()
+              }
               .animateItem(
                 fadeInSpec = if (effectiveReducedMotion) snap() else tween(260, easing = FastOutSlowInEasing),
                 placementSpec = if (effectiveReducedMotion) snap() else spring(
@@ -720,27 +816,27 @@ private fun AlbumStickyTopBar(
   onBackClick: (() -> Unit)?,
   modifier: Modifier = Modifier
 ) {
-  val titleAlpha = ((collapseFraction - 0.35f) / 0.55f).coerceIn(0f, 1f)
-  val barBgAlpha = (collapseFraction * 0.90f).coerceIn(0f, 0.92f)
-  if (onBackClick == null && titleAlpha <= 0.02f) return
+  val dockProgress = computeAlbumDockedBarProgress(collapseFraction)
+  val barBgAlpha = (((collapseFraction - 0.24f) / 0.62f).coerceIn(0f, 1f) * 0.96f)
+  if (onBackClick == null && dockProgress <= 0.01f) return
 
-  Box(
+  Column(
     modifier = modifier
       .fillMaxWidth()
       .background(
         Brush.verticalGradient(
-          colors = listOf(
-            backgroundColor.copy(alpha = barBgAlpha),
-            backgroundColor.copy(alpha = barBgAlpha * 0.78f),
-            Color.Transparent
+          colorStops = arrayOf(
+            0.0f to backgroundColor.copy(alpha = barBgAlpha),
+            0.82f to backgroundColor.copy(alpha = (barBgAlpha * 0.95f).coerceIn(0f, 0.94f)),
+            1.0f to backgroundColor.copy(alpha = (barBgAlpha * 0.45f).coerceIn(0f, 0.55f))
           )
         )
       )
-      .padding(top = statusTop + 4.dp, bottom = 6.dp, start = 14.dp, end = 14.dp)
   ) {
     Row(
       modifier = Modifier
         .fillMaxWidth()
+        .padding(top = statusTop + 4.dp, bottom = 6.dp, start = 14.dp, end = 14.dp)
         .height(48.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -750,8 +846,8 @@ private fun AlbumStickyTopBar(
         val backInteraction = remember { MutableInteractionSource() }
         val backPressed by backInteraction.collectIsPressedAsState()
         val backScale by animateFloatAsState(
-          targetValue = if (backPressed) 0.90f else 1f,
-          animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
+          targetValue = if (backPressed) 0.88f else 1f,
+          animationSpec = spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMedium),
           label = "album_back_scale"
         )
         Box(
@@ -774,7 +870,7 @@ private fun AlbumStickyTopBar(
               .size(38.dp)
               .scale(backScale)
               .clip(CircleShape)
-              .background(glassColor.copy(alpha = 0.78f))
+              .background(glassColor.copy(alpha = 0.82f))
               .border(1.dp, AlbumDesignTokens.Border, CircleShape),
             contentAlignment = Alignment.Center
           ) {
@@ -788,18 +884,26 @@ private fun AlbumStickyTopBar(
         }
       }
 
-      if (titleAlpha > 0.02f) {
+      if (dockProgress > 0.01f) {
         Row(
           modifier = Modifier
             .weight(1f)
-            .alpha(titleAlpha)
+            .graphicsLayer {
+              alpha = dockProgress
+              translationY = (1f - dockProgress) * 14.dp.toPx()
+              val barScale = 0.94f + 0.06f * dockProgress
+              scaleX = barScale
+              scaleY = barScale
+              transformOrigin = TransformOrigin(0.12f, 0.5f)
+            }
             .clip(CircleShape)
-            .background(glassColor.copy(alpha = 0.84f))
-            .border(1.dp, accentColor.copy(alpha = 0.24f), CircleShape)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .background(glassColor.copy(alpha = 0.88f))
+            .border(1.dp, accentColor.copy(alpha = 0.28f), CircleShape)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+          val coverMorphScale = 0.64f + 0.36f * dockProgress
           if (!coverUrl.isNullOrBlank() && coverUrl != APP_ICON_ARTWORK) {
             val miniReq = com.example.ui.image.rememberCrispArtworkRequest(model = coverUrl)
             AsyncImage(
@@ -808,14 +912,23 @@ private fun AlbumStickyTopBar(
               contentScale = ContentScale.Crop,
               filterQuality = com.example.ui.image.AurixImagePipeline.ARTWORK_FILTER_QUALITY,
               modifier = Modifier
-                .size(28.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .size(30.dp)
+                .graphicsLayer {
+                  scaleX = coverMorphScale
+                  scaleY = coverMorphScale
+                }
+                .clip(CircleShape)
+                .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
             )
           } else {
             Box(
               modifier = Modifier
-                .size(28.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .size(30.dp)
+                .graphicsLayer {
+                  scaleX = coverMorphScale
+                  scaleY = coverMorphScale
+                }
+                .clip(CircleShape)
                 .background(accentColor.copy(alpha = 0.24f)),
               contentAlignment = Alignment.Center
             ) {
@@ -855,6 +968,26 @@ private fun AlbumStickyTopBar(
         Spacer(modifier = Modifier.weight(1f))
       }
     }
+
+    if (dockProgress > 0.05f) {
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .height(0.8.dp)
+          .graphicsLayer { alpha = dockProgress }
+          .background(
+            Brush.horizontalGradient(
+              colors = listOf(
+                Color.Transparent,
+                Color.White.copy(alpha = 0.14f),
+                accentColor.copy(alpha = 0.24f),
+                Color.White.copy(alpha = 0.14f),
+                Color.Transparent
+              )
+            )
+          )
+      )
+    }
   }
 }
 
@@ -868,6 +1001,7 @@ private fun AlbumBanner(
   isAlbumPlaying: Boolean,
   scrollOffsetPx: Float,
   bannerHeightPx: Float,
+  pullFractionProvider: () -> Float = { 0f },
   reducedMotion: Boolean,
   modifier: Modifier = Modifier
 ) {
@@ -894,7 +1028,11 @@ private fun AlbumBanner(
   Box(
     modifier = modifier
       .graphicsLayer {
+        val pull = pullFractionProvider()
         translationY = parallaxOffsetY
+        scaleY = 1f + pull * 0.16f
+        scaleX = 1f + pull * 0.06f
+        transformOrigin = TransformOrigin(0.5f, 0f)
         alpha = scrollFade
       }
   ) {
@@ -1036,7 +1174,9 @@ fun AlbumHeader(
   isAlbumPlaying: Boolean = false,
   accentColor: Color = AlbumDesignTokens.Accent,
   secondaryAccentColor: Color = AlbumDesignTokens.CoverGradientStart,
-  glassColor: Color = AlbumDesignTokens.GlassFill
+  glassColor: Color = AlbumDesignTokens.GlassFill,
+  collapseFractionProvider: () -> Float = { 0f },
+  pullFractionProvider: () -> Float = { 0f }
 ) {
   val cleanYear = albumYear.trim()
   val metaText = when {
@@ -1058,17 +1198,39 @@ fun AlbumHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(20.dp)
       ) {
-        AlbumCoverVinylShowcase(
-          albumTitle = albumTitle,
-          coverUrl = coverUrl,
-          coverSize = coverSize,
-          isAlbumPlaying = isAlbumPlaying,
-          accentColor = accentColor,
-          secondaryAccentColor = secondaryAccentColor,
-          reducedMotion = reducedMotion
-        )
+        Box(
+          modifier = Modifier.graphicsLayer {
+            val c = collapseFractionProvider()
+            val p = pullFractionProvider()
+            val coverScale = (1f - c * 0.45f) * (1f + p * 0.14f)
+            scaleX = coverScale
+            scaleY = coverScale
+            translationY = -c * 18.dp.toPx() + p * 10.dp.toPx()
+            alpha = computeAlbumHeroCoverAlpha(c)
+          }
+        ) {
+          AlbumCoverVinylShowcase(
+            albumTitle = albumTitle,
+            coverUrl = coverUrl,
+            coverSize = coverSize,
+            isAlbumPlaying = isAlbumPlaying,
+            accentColor = accentColor,
+            secondaryAccentColor = secondaryAccentColor,
+            reducedMotion = reducedMotion
+          )
+        }
         Column(
-          modifier = Modifier.weight(1f),
+          modifier = Modifier
+            .weight(1f)
+            .graphicsLayer {
+              val c = collapseFractionProvider()
+              val p = pullFractionProvider()
+              val textScale = 1f - c * 0.06f
+              scaleX = textScale
+              scaleY = textScale
+              translationY = -c * 12.dp.toPx() + p * 16.dp.toPx()
+              alpha = computeAlbumHeroFadeAlpha(c)
+            },
           verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
           AlbumHeroMetaPill(
@@ -1142,85 +1304,113 @@ fun AlbumHeader(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally
       ) {
-        AlbumCoverVinylShowcase(
-          albumTitle = albumTitle,
-          coverUrl = coverUrl,
-          coverSize = coverSize,
-          isAlbumPlaying = isAlbumPlaying,
-          accentColor = accentColor,
-          secondaryAccentColor = secondaryAccentColor,
-          reducedMotion = reducedMotion
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        AlbumHeroMetaPill(
-          metaText = metaText,
-          durationText = durationChipText,
-          isAlbumPlaying = isAlbumPlaying,
-          accentColor = accentColor,
-          glassColor = glassColor
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-          text = albumTitle.ifBlank { stringResource(id = R.string.album_unknown_title) },
-          style = MaterialTheme.typography.displayLarge.copy(
-            fontFamily = AurixFontFamilies.AurixUiFamily,
-            fontSize = 22.sp,
-            lineHeight = 27.sp,
-            fontWeight = FontWeight.Bold
-          ),
-          color = AlbumDesignTokens.Text,
-          textAlign = TextAlign.Center,
-          maxLines = 2,
-          overflow = TextOverflow.Ellipsis
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-          text = artistName.ifBlank { stringResource(id = R.string.album_unknown_artist) },
-          style = MaterialTheme.typography.bodyLarge.copy(
-            fontFamily = AurixFontFamilies.AurixUiFamily,
-            fontSize = 13.5.sp,
-            lineHeight = 18.sp,
-            fontWeight = FontWeight.SemiBold
-          ),
-          color = accentColor,
-          textAlign = TextAlign.Center,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        ActionButtons(
-          isAddedToLibrary = isAddedToLibrary,
-          isAlbumDownloaded = isAlbumDownloaded,
-          accentColor = accentColor,
-          glassColor = glassColor,
-          reducedMotion = reducedMotion,
-          centered = true,
-          onAddToLibraryClick = onAddToLibraryClick,
-          onDownloadClick = onDownloadClick,
-          onAddSongsClick = onAddSongsClick,
-          onMoreClick = onMoreClick,
-          moreMenuContent = {
-            AlbumMoreGlassMenu(
-              expanded = showAlbumMenu,
-              isAddedToLibrary = isAddedToLibrary,
-              isAlbumDownloaded = isAlbumDownloaded,
-              isShuffleEnabled = isShuffleEnabled,
-              canResetCover = canResetCover,
-              reducedMotion = reducedMotion,
-              onDismissRequest = onDismissMenu,
-              onPlayClick = onPlayClick,
-              onShuffleClick = onShuffleClick,
-              onAddSongsClick = onAddSongsClick,
-              onImportAudioClick = onImportAudioClick,
-              onEditCoverClick = onEditCoverClick,
-              onResetCoverClick = onResetCoverClick,
-              onToggleLibraryClick = onAddToLibraryClick,
-              onDownloadAlbumClick = onDownloadClick,
-              onExportM3uClick = onExportM3uClick,
-              onDeleteAlbumClick = onDeleteAlbumClick
-            )
+        Box(
+          modifier = Modifier.graphicsLayer {
+            val c = collapseFractionProvider()
+            val p = pullFractionProvider()
+            val coverScale = (1f - c * 0.50f) * (1f + p * 0.16f)
+            scaleX = coverScale
+            scaleY = coverScale
+            translationX = -c * 46.dp.toPx()
+            translationY = -c * 24.dp.toPx() + p * 12.dp.toPx()
+            alpha = computeAlbumHeroCoverAlpha(c)
           }
-        )
+        ) {
+          AlbumCoverVinylShowcase(
+            albumTitle = albumTitle,
+            coverUrl = coverUrl,
+            coverSize = coverSize,
+            isAlbumPlaying = isAlbumPlaying,
+            accentColor = accentColor,
+            secondaryAccentColor = secondaryAccentColor,
+            reducedMotion = reducedMotion
+          )
+        }
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+              val c = collapseFractionProvider()
+              val p = pullFractionProvider()
+              val textScale = 1f - c * 0.08f
+              scaleX = textScale
+              scaleY = textScale
+              translationY = -c * 14.dp.toPx() + p * 20.dp.toPx()
+              alpha = computeAlbumHeroFadeAlpha(c)
+            },
+          horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+          Spacer(modifier = Modifier.height(10.dp))
+          AlbumHeroMetaPill(
+            metaText = metaText,
+            durationText = durationChipText,
+            isAlbumPlaying = isAlbumPlaying,
+            accentColor = accentColor,
+            glassColor = glassColor
+          )
+          Spacer(modifier = Modifier.height(6.dp))
+          Text(
+            text = albumTitle.ifBlank { stringResource(id = R.string.album_unknown_title) },
+            style = MaterialTheme.typography.displayLarge.copy(
+              fontFamily = AurixFontFamilies.AurixUiFamily,
+              fontSize = 22.sp,
+              lineHeight = 27.sp,
+              fontWeight = FontWeight.Bold
+            ),
+            color = AlbumDesignTokens.Text,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+          )
+          Spacer(modifier = Modifier.height(2.dp))
+          Text(
+            text = artistName.ifBlank { stringResource(id = R.string.album_unknown_artist) },
+            style = MaterialTheme.typography.bodyLarge.copy(
+              fontFamily = AurixFontFamilies.AurixUiFamily,
+              fontSize = 13.5.sp,
+              lineHeight = 18.sp,
+              fontWeight = FontWeight.SemiBold
+            ),
+            color = accentColor,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+          )
+          Spacer(modifier = Modifier.height(10.dp))
+          ActionButtons(
+            isAddedToLibrary = isAddedToLibrary,
+            isAlbumDownloaded = isAlbumDownloaded,
+            accentColor = accentColor,
+            glassColor = glassColor,
+            reducedMotion = reducedMotion,
+            centered = true,
+            onAddToLibraryClick = onAddToLibraryClick,
+            onDownloadClick = onDownloadClick,
+            onAddSongsClick = onAddSongsClick,
+            onMoreClick = onMoreClick,
+            moreMenuContent = {
+              AlbumMoreGlassMenu(
+                expanded = showAlbumMenu,
+                isAddedToLibrary = isAddedToLibrary,
+                isAlbumDownloaded = isAlbumDownloaded,
+                isShuffleEnabled = isShuffleEnabled,
+                canResetCover = canResetCover,
+                reducedMotion = reducedMotion,
+                onDismissRequest = onDismissMenu,
+                onPlayClick = onPlayClick,
+                onShuffleClick = onShuffleClick,
+                onAddSongsClick = onAddSongsClick,
+                onImportAudioClick = onImportAudioClick,
+                onEditCoverClick = onEditCoverClick,
+                onResetCoverClick = onResetCoverClick,
+                onToggleLibraryClick = onAddToLibraryClick,
+                onDownloadAlbumClick = onDownloadClick,
+                onExportM3uClick = onExportM3uClick,
+                onDeleteAlbumClick = onDeleteAlbumClick
+              )
+            }
+          )
+        }
       }
     }
   }

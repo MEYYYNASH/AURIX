@@ -1,7 +1,9 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -29,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,12 +44,18 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -56,6 +65,7 @@ import com.example.model.FeaturedAlbumItem
 import com.example.model.Song
 import com.example.recommendation.*
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 
 @Composable
 fun MusicInsightsScreen(
@@ -1043,10 +1053,65 @@ fun PlaylistDetailScreen(
   onSaveMix: (() -> Unit)? = null,
   onShareMix: (() -> Unit)? = null
 ) {
+  val density = LocalDensity.current
+  val coroutineScope = rememberCoroutineScope()
+  val maxPullPx = with(density) { 84.dp.toPx() }
+  val overScrollPullPx = remember { Animatable(0f) }
+  val pullConnection = remember(maxPullPx, reducedMotion) {
+    object : NestedScrollConnection {
+      override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (reducedMotion) return Offset.Zero
+        val current = overScrollPullPx.value
+        if (current > 0f && available.y < 0f) {
+          val consumedY = available.y.coerceAtLeast(-current)
+          coroutineScope.launch { overScrollPullPx.snapTo((current + consumedY).coerceAtLeast(0f)) }
+          return Offset(0f, consumedY)
+        }
+        return Offset.Zero
+      }
+
+      override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        if (reducedMotion) return Offset.Zero
+        if (source == NestedScrollSource.UserInput && available.y > 0f) {
+          val current = overScrollPullPx.value
+          val resistance = (1f - (current / maxPullPx).coerceIn(0f, 0.92f)) * 0.48f
+          val next = (current + available.y * resistance).coerceIn(0f, maxPullPx)
+          coroutineScope.launch { overScrollPullPx.snapTo(next) }
+          return Offset(0f, available.y)
+        }
+        return Offset.Zero
+      }
+
+      override suspend fun onPreFling(available: Velocity): Velocity {
+        if (overScrollPullPx.value > 0.5f) {
+          coroutineScope.launch {
+            overScrollPullPx.animateTo(0f, spring(dampingRatio = 0.58f, stiffness = 320f))
+          }
+        }
+        return Velocity.Zero
+      }
+
+      override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+        if (overScrollPullPx.value > 0.5f) {
+          coroutineScope.launch {
+            overScrollPullPx.animateTo(0f, spring(dampingRatio = 0.58f, stiffness = 320f))
+          }
+        }
+        return Velocity.Zero
+      }
+    }
+  }
+
   LazyColumn(
     modifier = Modifier
       .fillMaxSize()
       .windowInsetsPadding(WindowInsets.statusBars)
+      .nestedScroll(pullConnection)
+      .graphicsLayer {
+        if (!reducedMotion && overScrollPullPx.value > 0f) {
+          translationY = overScrollPullPx.value * 0.34f
+        }
+      }
       .padding(horizontal = 20.dp)
       .testTag("playlist_detail_screen"),
     verticalArrangement = Arrangement.spacedBy(8.dp),

@@ -865,20 +865,20 @@ private fun AurixMainShell(
               val isExitingDetail = initialTabIdx < 0 && targetTabIdx >= 0
               when {
                 isEnteringDetail -> {
-                  (fadeIn(tween(300, easing = AurixEase)) +
-                    slideInHorizontally(tween(320, easing = AurixEase)) { it / 6 } +
-                    scaleIn(tween(320, easing = AurixEase), initialScale = 0.94f)) togetherWith
-                    (fadeOut(tween(220, easing = AurixEase)) +
-                      slideOutHorizontally(tween(280, easing = AurixEase)) { -it / 12 } +
-                      scaleOut(tween(280, easing = AurixEase), targetScale = 0.96f))
+                  (fadeIn(tween(190, easing = AurixEase)) +
+                    slideInHorizontally(spring(dampingRatio = 0.88f, stiffness = 420f)) { it / 5 } +
+                    scaleIn(spring(dampingRatio = 0.88f, stiffness = 420f), initialScale = 0.96f)) togetherWith
+                    (fadeOut(tween(160, easing = AurixEase)) +
+                      slideOutHorizontally(tween(240, easing = AurixEase)) { -it / 10 } +
+                      scaleOut(tween(240, easing = AurixEase), targetScale = 0.96f))
                 }
                 isExitingDetail -> {
-                  (fadeIn(tween(280, easing = AurixEase)) +
-                    slideInHorizontally(tween(300, easing = AurixEase)) { -it / 10 } +
-                    scaleIn(tween(300, easing = AurixEase), initialScale = 0.95f)) togetherWith
-                    (fadeOut(tween(220, easing = AurixEase)) +
-                      slideOutHorizontally(tween(280, easing = AurixEase)) { it / 6 } +
-                      scaleOut(tween(260, easing = AurixEase), targetScale = 0.93f))
+                  (fadeIn(tween(190, easing = AurixEase)) +
+                    slideInHorizontally(spring(dampingRatio = 0.88f, stiffness = 420f)) { -it / 10 } +
+                    scaleIn(spring(dampingRatio = 0.88f, stiffness = 420f), initialScale = 0.96f)) togetherWith
+                    (fadeOut(tween(150, easing = AurixEase)) +
+                      slideOutHorizontally(tween(220, easing = AurixEase)) { it / 5 } +
+                      scaleOut(tween(210, easing = AurixEase), targetScale = 0.95f))
                 }
                 initialTabIdx >= 0 && targetTabIdx >= 0 && initialTabIdx != targetTabIdx -> {
                   val direction = if (targetTabIdx > initialTabIdx) 1 else -1
