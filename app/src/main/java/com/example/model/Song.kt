@@ -27,7 +27,12 @@ data class Song(
   val romantic: Float = 0f,
   val hasVocals: Boolean = true,
   val language: String = "en",
-  val hasMoodMetadata: Boolean = false
+  val hasMoodMetadata: Boolean = false,
+  val replayGainTrackDb: Float? = null,
+  val replayGainAlbumDb: Float? = null,
+  val replayGainTrackPeak: Float? = null,
+  val replayGainAlbumPeak: Float? = null,
+  val addedAtMs: Long = 0L
 )
 
 enum class CustomCoverMode(val id: String) {

@@ -148,6 +148,7 @@ import com.example.model.APP_ICON_ARTWORK
 import com.example.model.AlbumInfo
 import com.example.model.Song
 import com.example.model.computeAlbumId
+import com.example.recommendation.SmartPlaylist
 import com.example.recommendation.TrackMetadataClassifier
 import java.util.Locale
 import kotlinx.coroutines.delay
@@ -268,6 +269,10 @@ fun LibraryScreen(
   onPlayNextBatch: (List<Song>) -> Unit = {},
   onFavoriteBatch: (List<Song>) -> Unit = {},
   onRemoveBatch: (List<Song>) -> Unit = {},
+  onBatchEditTags: ((List<Song>) -> Unit)? = null,
+  smartPlaylists: List<SmartPlaylist> = emptyList(),
+  onOpenSmartPlaylist: (SmartPlaylist) -> Unit = {},
+  onCreateSmartRule: () -> Unit = {},
   onSongClick: (Song) -> Unit,
   onFavoriteClick: (Song) -> Unit
 ) {
@@ -1779,6 +1784,15 @@ fun LibraryScreen(
                   multiSelectMode = false
                   selectedAlbumIds = emptySet()
                 },
+                onBatchEditTags = if (onBatchEditTags != null) {
+                  {
+                    if (selectedAlbumTracks.isNotEmpty()) {
+                      onBatchEditTags(selectedAlbumTracks)
+                    }
+                    multiSelectMode = false
+                    selectedAlbumIds = emptySet()
+                  }
+                } else null,
                 onRemoveBatch = {
                   performLightLibraryTap(view, haptic)
                   selectedAlbums.forEach { onDeleteAlbum(it, false) }
@@ -1997,6 +2011,76 @@ fun LibraryScreen(
                   },
                   onClearGenreFilter = { selectedGenre = GENRE_FILTER_ALL }
                 )
+
+                if (smartPlaylists.isNotEmpty() || activeTab == 0) {
+                  Row(
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .horizontalScroll(rememberScrollState())
+                      .padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                  ) {
+                    Surface(
+                      onClick = onCreateSmartRule,
+                      shape = CircleShape,
+                      color = MaterialTheme.colorScheme.primary.copy(alpha = if (darkTheme) 0.22f else 0.12f),
+                      border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                      modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("library_add_smart_rule")
+                    ) {
+                      Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                      ) {
+                        Icon(
+                          imageVector = Icons.Rounded.AutoAwesome,
+                          contentDescription = null,
+                          tint = MaterialTheme.colorScheme.primary,
+                          modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                          text = stringResource(id = R.string.smart_rule_chip_label),
+                          style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                          color = MaterialTheme.colorScheme.primary
+                        )
+                      }
+                    }
+
+                    smartPlaylists.take(6).forEach { sp ->
+                      val chipColor = Color(sp.accentColorHex)
+                      Surface(
+                        onClick = { onOpenSmartPlaylist(sp) },
+                        shape = CircleShape,
+                        color = chipColor.copy(alpha = if (darkTheme) 0.18f else 0.12f),
+                        border = BorderStroke(0.8.dp, chipColor.copy(alpha = 0.40f)),
+                        modifier = Modifier
+                          .defaultMinSize(minHeight = 48.dp)
+                          .testTag("library_smart_pill_${sp.id}")
+                      ) {
+                        Row(
+                          modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                          verticalAlignment = Alignment.CenterVertically,
+                          horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                          Text(
+                            text = sp.title,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1
+                          )
+                          Text(
+                            text = "${sp.tracks.size}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                            color = if (darkTheme) Color.White.copy(alpha = 0.8f) else chipColor
+                          )
+                        }
+                      }
+                    }
+                  }
+                }
 
                 Spacer(modifier = Modifier.height(8.dp))
               }
@@ -2328,6 +2412,16 @@ fun LibraryScreen(
                         showCreateAlbumDialog = true
                       }
                     },
+                    onBatchEditTags = if (onBatchEditTags != null) {
+                      {
+                        if (combinedSelectionSongs.isNotEmpty()) {
+                          onBatchEditTags(combinedSelectionSongs)
+                        }
+                        multiSelectMode = false
+                        selectedSongIds = emptySet()
+                        selectedAlbumIds = emptySet()
+                      }
+                    } else null,
                     onRemoveBatch = {
                       performLightLibraryTap(view, haptic)
                       if (selectedSongs.isNotEmpty()) onRemoveBatch(selectedSongs)

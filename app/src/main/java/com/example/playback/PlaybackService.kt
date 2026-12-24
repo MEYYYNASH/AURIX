@@ -343,13 +343,16 @@ class PlaybackService : MediaSessionService() {
       override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
         runCatching {
           reclaimRecoveryCount = 0
+          val targetVol = AudioEqualizerController.targetPlayerVolume.value.coerceIn(0.08f, 1f)
           if (!isCrossfadingNow && reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) {
             val settings = CrossfadeController.state.value
             if (settings.effectiveDurationSeconds > 0 && settings.fadeOnManualSkip) {
               runManualSkipFadeIn(player)
             } else {
-              player.volume = 1f
+              player.volume = targetVol
             }
+          } else if (!isCrossfadingNow) {
+            player.volume = targetVol
           }
         }
         if (mediaItem != null) {
@@ -552,6 +555,22 @@ class PlaybackService : MediaSessionService() {
         .build()
     }
 
+    serviceScope.launch {
+      CrossfadeController.state.collect { cf ->
+        runCatching {
+          player.skipSilenceEnabled = cf.skipSilenceEnabled
+          player.pauseAtEndOfMediaItems = !cf.gaplessPlaybackEnabled && cf.effectiveDurationSeconds == 0
+        }
+      }
+    }
+    serviceScope.launch {
+      AudioEqualizerController.targetPlayerVolume.collect { targetVol ->
+        if (!isCrossfadingNow) {
+          runCatching { player.volume = targetVol.coerceIn(0.08f, 1f) }
+        }
+      }
+    }
+
     startCrossfadeMonitor()
   }
 
@@ -617,7 +636,7 @@ class PlaybackService : MediaSessionService() {
     skipFadeJob?.cancel()
     crossfadeJob?.cancel()
     releaseCrossfadeOutPlayer()
-    runCatching { player.volume = 1f }
+    runCatching { player.volume = AudioEqualizerController.targetPlayerVolume.value.coerceIn(0.08f, 1f) }
   }
 
   private fun releaseCrossfadeOutPlayer() {
@@ -716,22 +735,23 @@ class PlaybackService : MediaSessionService() {
           while (isActive && elapsed < totalDuration) {
             runCatching {
               if (player.isPlaying) {
+                val targetVol = AudioEqualizerController.targetPlayerVolume.value.coerceIn(0.08f, 1f)
                 val progress = (elapsed.toFloat() / totalDuration.toFloat()).coerceIn(0f, 1f)
                 val (outVol, inVol) = CrossfadeController.equalPowerGains(progress)
                 crossfadeOutPlayer?.volume = (outVol * startVolume).coerceIn(0f, 1f)
-                player.volume = inVol.coerceIn(0.02f, 1f)
+                player.volume = (inVol * targetVol).coerceIn(0.02f, 1f)
               }
             }
             elapsed += stepMs
             delay(stepMs)
           }
         } finally {
-          runCatching { player.volume = 1f }
+          runCatching { player.volume = AudioEqualizerController.targetPlayerVolume.value.coerceIn(0.08f, 1f) }
           releaseCrossfadeOutPlayer()
         }
       }
     }.onFailure {
-      runCatching { player.volume = 1f }
+      runCatching { player.volume = AudioEqualizerController.targetPlayerVolume.value.coerceIn(0.08f, 1f) }
       releaseCrossfadeOutPlayer()
     }
   }
@@ -742,14 +762,16 @@ class PlaybackService : MediaSessionService() {
       val durationMs = 340L
       val stepMs = 24L
       var elapsed = 0L
-      runCatching { player.volume = 0.15f }
+      val targetVol = AudioEqualizerController.targetPlayerVolume.value.coerceIn(0.08f, 1f)
+      runCatching { player.volume = (0.15f * targetVol).coerceIn(0.02f, 1f) }
       while (isActive && elapsed < durationMs) {
         val progress = (elapsed.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-        runCatching { player.volume = (0.15f + 0.85f * progress).coerceIn(0f, 1f) }
+        val curTarget = AudioEqualizerController.targetPlayerVolume.value.coerceIn(0.08f, 1f)
+        runCatching { player.volume = ((0.15f + 0.85f * progress) * curTarget).coerceIn(0f, 1f) }
         delay(stepMs)
         elapsed += stepMs
       }
-      runCatching { player.volume = 1f }
+      runCatching { player.volume = AudioEqualizerController.targetPlayerVolume.value.coerceIn(0.08f, 1f) }
     }
   }
 

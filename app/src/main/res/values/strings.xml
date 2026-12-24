@@ -125,16 +125,16 @@
     <string name="whats_new_title">What\&#39;s New in AURIX v%1$s</string>
     <string name="whats_new_got_it">Got it</string>
     <string name="whats_new_view_updates">Updates</string>
-    <string name="khmer_release_notes_button">Khmer Release Notes (v2.16.0)</string>
-    <string name="khmer_release_notes_pill">ភាសាខ្មែរ · v2.16.0</string>
+    <string name="khmer_release_notes_button">Khmer Release Notes (v2.17.0)</string>
+    <string name="khmer_release_notes_pill">ភាសាខ្មែរ · v2.17.0</string>
     <string name="khmer_release_notes_title">កំណត់ត្រាកំណែថ្មី (ភាសាខ្មែរ)</string>
-    <string name="khmer_release_notes_subtitle">ព័ត៌មានលម្អិតអំពីការអាប់ដេត AURIX v2.16.0</string>
-    <string name="khmer_release_notes_sec1_title">ផ្ទៃខាងក្រោយ Gradient មានចលនាតាមពណ៌គម្របបទ</string>
-    <string name="khmer_release_notes_sec1_body">បន្ថែមផ្ទៃខាងក្រោយ Gradient មានចលនារលូនដោយស្វ័យប្រវត្តិតាមពណ៌គម្របចម្រៀងដែលកំពុងចាក់ និងរក្សាទុកពណ៌ក្នុង Cache ភ្លាមៗដោយគ្មានការភ្លឹបពណ៌ខុស។</string>
-    <string name="khmer_release_notes_sec2_title">កែសម្រួលល្បឿន 120Hz រលូនទូទាំងកម្មវិធី</string>
-    <string name="khmer_release_notes_sec2_body">បំបាត់ការទាក់លើ Home, Search, Library, Settings និងការប្តូរផ្ទាំង ដោយកាត់បន្ថយការគូរកញ្ចក់ព្រិលជាន់គ្នា និងការរៀបចំឡើងវិញរៀងរាល់ហ្វ្រេម។</string>
-    <string name="khmer_release_notes_sec3_title">កម្មវិធីចាក់លឿនរលូន និងស្ថេរភាព v2.15–v2.16</string>
-    <string name="khmer_release_notes_sec3_body">កែសម្រួល Radial Arc, Classic, Liquid Glass និង Vinyl ឱ្យរត់លើ GPU សុទ្ធ រួមជាមួយមុខងារអូសឡើង/ចុះលើ Mini-Player យ៉ាងរលូន។</string>
+    <string name="khmer_release_notes_subtitle">ព័ត៌មានលម្អិតអំពីការអាប់ដេត AURIX v2.17.0</string>
+    <string name="khmer_release_notes_sec1_title">លំនឹងសំឡេង ReplayGain និង Gapless ពិតប្រាកដ</string>
+    <string name="khmer_release_notes_sec1_body">បន្ថែមមុខងារលំនឹងកម្រិតសំឡេង ReplayGain (តាមបទ/អាល់ប៊ុម) ជាមួយ Preamp និង Peak Limit រួមទាំងការចាក់បន្តគ្មានចន្លោះ (Gapless) និងរំលងភាពស្ងាត់។</string>
+    <string name="khmer_release_notes_sec2_title">Home Mixes រូបភាព 2×2 និងស្ដាប់សាកល្បង 15 វិនាទី</string>
+    <string name="khmer_release_notes_sec2_body">កែលម្អកាត Mixes នៅទំព័រដើមដោយបង្ហាញគម្របចម្រៀង 2×2 និងប៊ូតុងស្ដាប់សាកល្បងរហ័ស 15 វិនាទីភ្លាមៗលើបទពេញនិយម។</string>
+    <string name="khmer_release_notes_sec3_title">កែ Tag ជាក្រុម និងបញ្ជីចម្រៀងឆ្លាតវៃ v2.17.0</string>
+    <string name="khmer_release_notes_sec3_body">បន្ថែម Batch Tag Editor សម្រាប់កែព័ត៌មាន និងបង្កប់គម្របក្នុងឯកសារចម្រៀងច្រើនបទម្ដង រួមជាមួយ Smart Auto-Playlists និងការបង្កើតក្បួនផ្ទាល់ខ្លួន។</string>
     <string name="khmer_release_notes_confirm">យល់ព្រម</string>
     <string name="lang_english">English</string>
     <string name="lang_khmer">ភាសាខ្មែរ</string>
@@ -1383,6 +1383,56 @@
     <string name="settings_mini_player_free_scroll_desc">Drag up to expand Full Player, drag down to close Mini-Player, or drag down from Full Player to collapse</string>
     <string name="mini_player_dismissed_label">Player closed · %1$s</string>
     <string name="mini_player_restore_action">Restore</string>
+
+    <!-- v2.16.0+: ReplayGain, True Gapless, Fast Previews, Smart Rules & Batch Tag Editor -->
+    <string name="replaygain_title">ReplayGain Leveling</string>
+    <string name="replaygain_subtitle_off">Off · Plays tracks at original loudness</string>
+    <string name="replaygain_subtitle_active">Active · %1$s leveling</string>
+    <string name="replaygain_mode_off">Off</string>
+    <string name="replaygain_mode_track">Track</string>
+    <string name="replaygain_mode_album">Album</string>
+    <string name="replaygain_preamp_value">Preamp %1$s dB</string>
+    <string name="replaygain_prevent_clipping">Prevent audio clipping (peak limit)</string>
+    <string name="gapless_playback_title">True Gapless Playback</string>
+    <string name="gapless_playback_subtitle">Seamless track transitions with zero pause gap</string>
+    <string name="gapless_short_on">Gapless On</string>
+    <string name="gapless_short_off">Gapless Off</string>
+    <string name="skip_silence_title">Skip Silence</string>
+    <string name="skip_silence_subtitle">Automatically trim silent intros and outros</string>
+
+    <string name="preview_song_cd">Quick 15s preview</string>
+    <string name="preview_active_badge">15s Preview</string>
+    <string name="preview_song_stop_cd">Stop song preview</string>
+
+    <string name="smart_playlists_filter_smart">Smart</string>
+    <string name="smart_rule_chip_label">+ Rule</string>
+    <string name="smart_rule_create_cd">Create custom smart playlist rule</string>
+    <string name="smart_rule_delete_cd">Delete custom smart playlist</string>
+    <string name="smart_rule_dialog_title">New Smart Auto-Playlist</string>
+    <string name="smart_rule_dialog_subtitle">Auto-updates whenever your library changes</string>
+    <string name="smart_rule_name_label">Playlist Name</string>
+    <string name="smart_rule_name_hint">e.g. Late Night Phonk</string>
+    <string name="smart_rule_mood_label">Mood</string>
+    <string name="smart_rule_genre_label">Genre</string>
+    <string name="smart_rule_bpm_label">Tempo (BPM)</string>
+    <string name="smart_rule_bpm_any">Any BPM</string>
+    <string name="smart_rule_favorites_only">Favorites only</string>
+    <string name="smart_rule_save_action">Create Smart Playlist</string>
+
+    <string name="library_batch_tags">Batch Tags</string>
+    <string name="batch_tag_title">Batch Edit %1$d Tracks</string>
+    <string name="batch_tag_subtitle">Only checked fields are updated across selected songs</string>
+    <string name="batch_tag_progress_label">Updating %1$d of %2$d tracks…</string>
+    <string name="batch_tag_clean_titles_title">Clean YouTube Titles</string>
+    <string name="batch_tag_clean_titles_sub">Strip [Official Video], (Lyrics), (4K) noise tags</string>
+    <string name="batch_tag_cover_title">Shared Cover Art</string>
+    <string name="batch_tag_cover_ready">New cover image ready to apply</string>
+    <string name="batch_tag_cover_sub">Pick one cover photo for all selected songs</string>
+    <string name="batch_tag_pick_cover_action">Choose Photo</string>
+    <string name="batch_tag_embed_title">Embed permanently in %1$d local files</string>
+    <string name="batch_tag_apply_action">Apply to %1$d Tracks</string>
+    <string name="batch_tag_done_embedded">Updated %1$d tracks (%2$d files embedded)</string>
+    <string name="batch_tag_done_saved">Updated tags for %1$d tracks</string>
 </resources>
 
 

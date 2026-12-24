@@ -125,16 +125,16 @@
     <string name="whats_new_title">អ្វីដែលថ្មីក្នុង AURIX v%1$s</string>
     <string name="whats_new_got_it">យល់ព្រម</string>
     <string name="whats_new_view_updates">បច្ចុប្បន្នភាព</string>
-    <string name="khmer_release_notes_button">កំណត់ត្រាកំណែជាភាសាខ្មែរ (v2.16.0)</string>
-    <string name="khmer_release_notes_pill">ភាសាខ្មែរ · v2.16.0</string>
+    <string name="khmer_release_notes_button">កំណត់ត្រាកំណែជាភាសាខ្មែរ (v2.17.0)</string>
+    <string name="khmer_release_notes_pill">ភាសាខ្មែរ · v2.17.0</string>
     <string name="khmer_release_notes_title">កំណត់ត្រាកំណែថ្មី (ភាសាខ្មែរ)</string>
-    <string name="khmer_release_notes_subtitle">ព័ត៌មានលម្អិតអំពីការអាប់ដេត AURIX v2.16.0</string>
-    <string name="khmer_release_notes_sec1_title">ផ្ទៃខាងក្រោយ Gradient មានចលនាតាមពណ៌គម្របបទ</string>
-    <string name="khmer_release_notes_sec1_body">បន្ថែមផ្ទៃខាងក្រោយ Gradient មានចលនារលូនដោយស្វ័យប្រវត្តិតាមពណ៌គម្របចម្រៀងដែលកំពុងចាក់ និងរក្សាទុកពណ៌ក្នុង Cache ភ្លាមៗដោយគ្មានការភ្លឹបពណ៌ខុស។</string>
-    <string name="khmer_release_notes_sec2_title">កែសម្រួលល្បឿន 120Hz រលូនទូទាំងកម្មវិធី</string>
-    <string name="khmer_release_notes_sec2_body">បំបាត់ការទាក់លើ Home, Search, Library, Settings និងការប្តូរផ្ទាំង ដោយកាត់បន្ថយការគូរកញ្ចក់ព្រិលជាន់គ្នា និងការរៀបចំឡើងវិញរៀងរាល់ហ្វ្រេម។</string>
-    <string name="khmer_release_notes_sec3_title">កម្មវិធីចាក់លឿនរលូន និងស្ថេរភាព v2.15–v2.16</string>
-    <string name="khmer_release_notes_sec3_body">កែសម្រួល Radial Arc, Classic, Liquid Glass និង Vinyl ឱ្យរត់លើ GPU សុទ្ធ រួមជាមួយមុខងារអូសឡើង/ចុះលើ Mini-Player យ៉ាងរលូន។</string>
+    <string name="khmer_release_notes_subtitle">ព័ត៌មានលម្អិតអំពីការអាប់ដេត AURIX v2.17.0</string>
+    <string name="khmer_release_notes_sec1_title">លំនឹងសំឡេង ReplayGain និង Gapless ពិតប្រាកដ</string>
+    <string name="khmer_release_notes_sec1_body">បន្ថែមមុខងារលំនឹងកម្រិតសំឡេង ReplayGain (តាមបទ/អាល់ប៊ុម) ជាមួយ Preamp និង Peak Limit រួមទាំងការចាក់បន្តគ្មានចន្លោះ (Gapless) និងរំលងភាពស្ងាត់។</string>
+    <string name="khmer_release_notes_sec2_title">Home Mixes រូបភាព 2×2 និងស្ដាប់សាកល្បង 15 វិនាទី</string>
+    <string name="khmer_release_notes_sec2_body">កែលម្អកាត Mixes នៅទំព័រដើមដោយបង្ហាញគម្របចម្រៀង 2×2 និងប៊ូតុងស្ដាប់សាកល្បងរហ័ស 15 វិនាទីភ្លាមៗលើបទពេញនិយម។</string>
+    <string name="khmer_release_notes_sec3_title">កែ Tag ជាក្រុម និងបញ្ជីចម្រៀងឆ្លាតវៃ v2.17.0</string>
+    <string name="khmer_release_notes_sec3_body">បន្ថែម Batch Tag Editor សម្រាប់កែព័ត៌មាន និងបង្កប់គម្របក្នុងឯកសារចម្រៀងច្រើនបទម្ដង រួមជាមួយ Smart Auto-Playlists និងការបង្កើតក្បួនផ្ទាល់ខ្លួន។</string>
     <string name="khmer_release_notes_confirm">យល់ព្រម</string>
     <string name="lang_english">English</string>
     <string name="lang_khmer">ភាសាខ្មែរ</string>
@@ -1267,6 +1267,56 @@
     <string name="settings_mini_player_free_scroll_desc">អូសឡើងលើដើម្បីបើក Full Player អូសចុះក្រោមដើម្បីបិទ Mini-Player ឬអូសចុះពី Full Player</string>
     <string name="mini_player_dismissed_label">បានបិទកម្មវិធីចាក់ · %1$s</string>
     <string name="mini_player_restore_action">បើកវិញ</string>
+
+    <!-- v2.16.0+: ReplayGain, True Gapless, Fast Previews, Smart Rules & Batch Tag Editor -->
+    <string name="replaygain_title">លំនឹងសំឡេង ReplayGain</string>
+    <string name="replaygain_subtitle_off">បិទ · ចាក់តាមកម្រិតសំឡេងដើម</string>
+    <string name="replaygain_subtitle_active">កំពុងបើក · %1$s</string>
+    <string name="replaygain_mode_off">បិទ</string>
+    <string name="replaygain_mode_track">តាមបទ</string>
+    <string name="replaygain_mode_album">តាមអាល់ប៊ុម</string>
+    <string name="replaygain_preamp_value">Preamp %1$s dB</string>
+    <string name="replaygain_prevent_clipping">ការពារសំឡេងបែក (Peak Limit)</string>
+    <string name="gapless_playback_title">ចាក់បន្តគ្មានចន្លោះ (Gapless)</string>
+    <string name="gapless_playback_subtitle">ប្ដូរបទដោយរលូនគ្មានចន្លោះស្ងាត់</string>
+    <string name="gapless_short_on">Gapless បើក</string>
+    <string name="gapless_short_off">Gapless បិទ</string>
+    <string name="skip_silence_title">រំលងភាពស្ងាត់</string>
+    <string name="skip_silence_subtitle">កាត់ផ្នែកស្ងាត់នៅដើម និងចុងបទដោយស្វ័យប្រវត្តិ</string>
+
+    <string name="preview_song_cd">ស្ដាប់សាកល្បង 15 វិនាទី</string>
+    <string name="preview_active_badge">ស្ដាប់សាក 15 វិ</string>
+    <string name="preview_song_stop_cd">បញ្ឈប់ការស្ដាប់សាកល្បង</string>
+
+    <string name="smart_playlists_filter_smart">ឆ្លាតវៃ</string>
+    <string name="smart_rule_chip_label">+ ក្បួនថ្មី</string>
+    <string name="smart_rule_create_cd">បង្កើតក្បួនបញ្ជីចម្រៀងឆ្លាតវៃ</string>
+    <string name="smart_rule_delete_cd">លុបបញ្ជីចម្រៀងឆ្លាតវៃផ្ទាល់ខ្លួន</string>
+    <string name="smart_rule_dialog_title">បញ្ជីចម្រៀងឆ្លាតវៃថ្មី</string>
+    <string name="smart_rule_dialog_subtitle">ធ្វើបច្ចុប្បន្នភាពស្វ័យប្រវត្តិតាមបណ្ណាល័យរបស់អ្នក</string>
+    <string name="smart_rule_name_label">ឈ្មោះបញ្ជីចម្រៀង</string>
+    <string name="smart_rule_name_hint">ឧ. Late Night Phonk</string>
+    <string name="smart_rule_mood_label">អារម្មណ៍</string>
+    <string name="smart_rule_genre_label">ប្រភេទតន្ត្រី</string>
+    <string name="smart_rule_bpm_label">ចង្វាក់ (BPM)</string>
+    <string name="smart_rule_bpm_any">គ្រប់ BPM</string>
+    <string name="smart_rule_favorites_only">តែបទចូលចិត្តប៉ុណ្ណោះ</string>
+    <string name="smart_rule_save_action">បង្កើតបញ្ជីឆ្លាតវៃ</string>
+
+    <string name="library_batch_tags">កែ Tag ជាក្រុម</string>
+    <string name="batch_tag_title">កែសម្រួល %1$d បទជាក្រុម</string>
+    <string name="batch_tag_subtitle">មានតែផ្នែកដែលបានធីកប៉ុណ្ណោះដែលនឹងត្រូវផ្លាស់ប្ដូរ</string>
+    <string name="batch_tag_progress_label">កំពុងអាប់ដេត %1$d / %2$d បទ…</string>
+    <string name="batch_tag_clean_titles_title">សម្អាតចំណងជើង YouTube</string>
+    <string name="batch_tag_clean_titles_sub">ដក [Official Video], (Lyrics), (4K) ចេញពីចំណងជើង</string>
+    <string name="batch_tag_cover_title">គម្របអាល់ប៊ុមរួម</string>
+    <string name="batch_tag_cover_ready">រូបភាពគម្របថ្មីត្រៀមរួចរាល់</string>
+    <string name="batch_tag_cover_sub">ជ្រើសរើសរូបគម្របមួយសម្រាប់បទទាំងអស់</string>
+    <string name="batch_tag_pick_cover_action">ជ្រើសរើសរូប</string>
+    <string name="batch_tag_embed_title">បង្កប់ជាអចិន្ត្រៃយ៍ក្នុងឯកសារ %1$d</string>
+    <string name="batch_tag_apply_action">អនុវត្តលើ %1$d បទ</string>
+    <string name="batch_tag_done_embedded">បានកែ %1$d បទ (បង្កប់ក្នុងឯកសារ %2$d)</string>
+    <string name="batch_tag_done_saved">បានកែ Tag សម្រាប់ %1$d បទ</string>
 </resources>
 
 

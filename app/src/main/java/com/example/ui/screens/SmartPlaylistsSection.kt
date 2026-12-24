@@ -37,11 +37,7 @@ import com.example.R
 import com.example.recommendation.SmartPlaylist
 import com.example.recommendation.SmartPlaylistCategory
 import com.example.ui.glass.GlassSegmented
-import com.example.ui.glass.LocalAurixHazeState
-import com.example.ui.glass.LocalAurixLiquidGlass
 import com.example.ui.glass.SegOption
-import com.example.ui.glass.aurixGlassHazeStyle
-import dev.chrisbanes.haze.hazeChild
 
 @Composable
 fun SmartPlaylistsSection(
@@ -51,36 +47,23 @@ fun SmartPlaylistsSection(
   reducedMotion: Boolean,
   onToggleDjAutoMix: (Boolean) -> Unit,
   onOpenPlaylist: (SmartPlaylist) -> Unit,
-  onStartDjMix: (SmartPlaylist) -> Unit
+  onStartDjMix: (SmartPlaylist) -> Unit,
+  onCreateCustomRule: (() -> Unit)? = null,
+  onDeleteCustomRule: ((String) -> Unit)? = null
 ) {
-  if (playlists.isEmpty()) return
+  if (playlists.isEmpty() && onCreateCustomRule == null) return
 
   var isExpanded by rememberSaveable { mutableStateOf(true) }
   var selectedCategoryIdx by rememberSaveable { mutableIntStateOf(0) }
 
   val filteredPlaylists = remember(playlists, selectedCategoryIdx) {
     when (selectedCategoryIdx) {
-      1 -> playlists.filter { it.category == SmartPlaylistCategory.MOOD }
-      2 -> playlists.filter { it.category == SmartPlaylistCategory.BPM }
-      3 -> playlists.filter { it.category == SmartPlaylistCategory.ARTIST }
+      1 -> playlists.filter { it.category == SmartPlaylistCategory.SMART || it.category == SmartPlaylistCategory.CUSTOM }
+      2 -> playlists.filter { it.category == SmartPlaylistCategory.MOOD }
+      3 -> playlists.filter { it.category == SmartPlaylistCategory.BPM }
+      4 -> playlists.filter { it.category == SmartPlaylistCategory.ARTIST }
       else -> playlists
     }.ifEmpty { playlists }
-  }
-
-  val hazeState = LocalAurixHazeState.current
-  val liquidGlass = LocalAurixLiquidGlass.current
-  val backdropBgColor = MaterialTheme.colorScheme.background
-  val segBackdrop = if (hazeState != null) {
-    Modifier.hazeChild(
-      state = hazeState,
-      style = aurixGlassHazeStyle(
-        darkTheme = darkTheme,
-        backgroundColor = backdropBgColor,
-        blurRadiusDp = liquidGlass.blurRadiusDp
-      )
-    )
-  } else {
-    Modifier
   }
 
   val sectionEnter = remember(reducedMotion) {
@@ -125,6 +108,36 @@ fun SmartPlaylistsSection(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
       ) {
+        if (onCreateCustomRule != null) {
+          Surface(
+            onClick = onCreateCustomRule,
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.primary.copy(alpha = if (darkTheme) 0.20f else 0.12f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+            modifier = Modifier
+              .defaultMinSize(minHeight = 48.dp)
+              .testTag("smart_playlists_add_rule_button")
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.Add,
+                contentDescription = stringResource(id = R.string.smart_rule_create_cd),
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp)
+              )
+              Text(
+                text = stringResource(id = R.string.smart_rule_chip_label),
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.primary
+              )
+            }
+          }
+        }
+
         Surface(
           onClick = { onToggleDjAutoMix(!djAutoMixEnabled) },
           shape = CircleShape,
@@ -184,6 +197,7 @@ fun SmartPlaylistsSection(
       Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val filterOptions = listOf(
           SegOption(stringResource(id = R.string.smart_playlists_filter_all)),
+          SegOption(stringResource(id = R.string.smart_playlists_filter_smart)),
           SegOption(stringResource(id = R.string.smart_playlists_filter_mood)),
           SegOption(stringResource(id = R.string.smart_playlists_filter_bpm)),
           SegOption(stringResource(id = R.string.smart_playlists_filter_artist))
@@ -195,7 +209,7 @@ fun SmartPlaylistsSection(
             onSelect = { selectedCategoryIdx = it },
             fillWidth = false,
             darkTheme = darkTheme,
-            backdrop = segBackdrop,
+            backdrop = Modifier,
             modifier = Modifier.testTag("smart_playlists_category_segmented")
           )
         }
@@ -212,7 +226,10 @@ fun SmartPlaylistsSection(
               djAutoMixEnabled = djAutoMixEnabled,
               darkTheme = darkTheme,
               onClick = { onOpenPlaylist(playlist) },
-              onDjMixClick = { onStartDjMix(playlist) }
+              onDjMixClick = { onStartDjMix(playlist) },
+              onDeleteCustom = if (playlist.category == SmartPlaylistCategory.CUSTOM && onDeleteCustomRule != null) {
+                { onDeleteCustomRule(playlist.id) }
+              } else null
             )
           }
         }
@@ -227,7 +244,8 @@ private fun SmartPlaylistCard(
   djAutoMixEnabled: Boolean,
   darkTheme: Boolean,
   onClick: () -> Unit,
-  onDjMixClick: () -> Unit
+  onDjMixClick: () -> Unit,
+  onDeleteCustom: (() -> Unit)? = null
 ) {
   val accent = Color(playlist.accentColorHex)
   val secondary = Color(playlist.secondaryColorHex)
@@ -284,17 +302,32 @@ private fun SmartPlaylistCard(
           )
         }
 
-        // Overlapping mini album artworks
-        Row(horizontalArrangement = Arrangement.spacedBy((-8).dp)) {
-          playlist.tracks.take(3).forEach { song ->
-            SongArtwork(
-              song = song,
-              modifier = Modifier
-                .size(28.dp)
-                .border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape),
-              cornerRadius = 14.dp,
-              iconSize = 12.dp
+        if (onDeleteCustom != null) {
+          IconButton(
+            onClick = onDeleteCustom,
+            modifier = Modifier
+              .minimumInteractiveComponentSize()
+              .testTag("smart_rule_delete_${playlist.id}")
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.Close,
+              contentDescription = stringResource(id = R.string.smart_rule_delete_cd),
+              tint = Color.White.copy(alpha = 0.78f),
+              modifier = Modifier.size(16.dp)
             )
+          }
+        } else {
+          Row(horizontalArrangement = Arrangement.spacedBy((-8).dp)) {
+            playlist.tracks.take(3).forEach { song ->
+              SongArtwork(
+                song = song,
+                modifier = Modifier
+                  .size(28.dp)
+                  .border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape),
+                cornerRadius = 14.dp,
+                iconSize = 12.dp
+              )
+            }
           }
         }
       }

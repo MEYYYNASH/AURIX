@@ -38,8 +38,13 @@ import com.example.playback.CrossfadeController
 import com.example.playback.CrossfadeSettings
 import com.example.playback.EqPreset
 import com.example.playback.EqualizerUiState
+import com.example.playback.FastPreviewController
+import com.example.playback.FastPreviewState
 import com.example.playback.PlaybackService
 import com.example.recommendation.*
+import com.example.ui.screens.BatchTagHelper
+import com.example.ui.screens.BatchTagProgress
+import com.example.ui.screens.BatchTagRequest
 import com.example.ui.screens.UpdateLogoState
 import com.example.widget.AurixWidgetController
 import com.google.common.util.concurrent.ListenableFuture
@@ -407,6 +412,7 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
   private val youtubeExtractCache = ConcurrentHashMap<String, Pair<Long, ExtractedYoutubeData>>()
   private val retriedPlaybackIds = ConcurrentHashMap.newKeySet<String>()
   private var playResolveJob: Job? = null
+  private var preResolveUpcomingJob: Job? = null
   private var formatSheetJob: Job? = null
   private var youtubeAnalyzeJob: Job? = null
 
@@ -605,7 +611,8 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
         durationSeconds = it.durationSeconds,
         streamUrl = it.streamUrl,
         source = it.source,
-        isFavorite = true
+        isFavorite = true,
+        addedAtMs = it.timestamp
       )
       TrackMetadataClassifier.enrich(effectiveArtworkForSong(base, covers))
     }
@@ -714,7 +721,8 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
           isFavorite = it.id in favs,
           album = it.album.trim().takeUnless { alb -> alb.equals("Unknown Album", ignoreCase = true) }.orEmpty(),
           trackNumber = it.trackNumber,
-          year = it.year
+          year = it.year,
+          addedAtMs = it.addedAt
         )
       )
     }.filter { isTrackVisible(it, hidden, blocked) }
@@ -1423,6 +1431,39 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
   val connectedAudioDevices: StateFlow<List<com.example.playback.AudioOutputDeviceItem>> = AudioOutputRouter.connectedDevices
   val crossfadeSettings: StateFlow<CrossfadeSettings> = CrossfadeController.state
 
+  private val fastPreviewController = FastPreviewController(
+    context = getApplication(),
+    scope = viewModelScope,
+    onRequestPauseMain = {
+      val ctrl = mediaController
+      if (ctrl != null && ctrl.isPlaying) {
+        runCatching { ctrl.pause() }
+        true
+      } else {
+        false
+      }
+    },
+    onRequestResumeMain = {
+      val ctrl = mediaController
+      if (ctrl != null && !ctrl.isPlaying && ctrl.mediaItemCount > 0) {
+        runCatching { ctrl.play() }
+      }
+    }
+  )
+  val fastPreviewState: StateFlow<FastPreviewState> = fastPreviewController.state
+
+  fun toggleSongPreview(song: Song) {
+    fastPreviewController.togglePreview(song)
+  }
+
+  fun stopSongPreview() {
+    fastPreviewController.stop(restoreMain = true)
+  }
+
+  fun prefetchSongPreviews(songs: List<Song>) {
+    fastPreviewController.prefetch(songs)
+  }
+
   val sleepTimerFadeOut: StateFlow<Boolean> = prefsManager.sleepTimerFadeOut
     .catch { emit(true) }
     .stateIn(viewModelScope, SharingStarted.Eagerly, true)
@@ -1435,19 +1476,52 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
     .catch { emit(0) }
     .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
 
-  val smartPlaylists: StateFlow<List<SmartPlaylist>> = combine(
+  val customSmartRules: StateFlow<List<CustomSmartPlaylistRule>> = prefsManager.customSmartRulesJson
+    .map { json -> SmartPlaylistEngine.decodeCustomRules(json) }
+    .catch { emit(emptyList()) }
+    .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+  private val librarySmartPoolFlow: Flow<List<Song>> = combine(
     localSongs,
     favorites,
     featuredTracks,
-    recentlyPlayed,
-    dao.observePlayLogs().catch { emit(emptyList()) }
-  ) { local, favs, featured, recent, logs ->
-    val pool = (local + favs + recent + featured).distinctBy { it.id }
-    SmartPlaylistEngine.generateSmartPlaylists(songs = pool, playLogs = logs)
+    recentlyPlayed
+  ) { local, favs, featured, recent ->
+    (local + favs + recent + featured).distinctBy { it.id }
+  }
+
+  val smartPlaylists: StateFlow<List<SmartPlaylist>> = combine(
+    librarySmartPoolFlow,
+    dao.observePlayLogs().catch { emit(emptyList()) },
+    customSmartRules
+  ) { pool, logs, customRules ->
+    SmartPlaylistEngine.generateSmartPlaylists(
+      songs = pool,
+      playLogs = logs,
+      customRules = customRules
+    )
   }
     .flowOn(Dispatchers.Default)
     .catch { emit(emptyList()) }
     .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+  fun addCustomSmartPlaylistRule(rule: CustomSmartPlaylistRule) {
+    val updated = (listOf(rule) + customSmartRules.value.filterNot { it.id == rule.id }).take(20)
+    safeLaunch(notifyUser = false) {
+      prefsManager.setCustomSmartRulesJson(SmartPlaylistEngine.encodeCustomRules(updated))
+    }
+  }
+
+  fun deleteCustomSmartPlaylistRule(ruleId: String) {
+    val cleanId = ruleId.removePrefix("smart_custom_")
+    val updated = customSmartRules.value.filterNot { it.id == cleanId || it.id == ruleId }
+    safeLaunch(notifyUser = false) {
+      prefsManager.setCustomSmartRulesJson(SmartPlaylistEngine.encodeCustomRules(updated))
+    }
+  }
+
+  private val _batchTagProgress = MutableStateFlow<BatchTagProgress?>(null)
+  val batchTagProgress: StateFlow<BatchTagProgress?> = _batchTagProgress.asStateFlow()
 
   private val _isAppInitialized = MutableStateFlow(true)
   val isAppInitialized: StateFlow<Boolean> = _isAppInitialized
@@ -1670,6 +1744,11 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
         val eqSpkPreset = runCatching { prefsManager.eqSpeakerPreset.first() }.getOrDefault("vocal")
         val loudnessNorm = runCatching { prefsManager.loudnessNormEnabled.first() }.getOrDefault(false)
         val loudnessGainMb = runCatching { prefsManager.loudnessTargetGainMb.first() }.getOrDefault(350)
+        val rgMode = runCatching {
+          com.example.playback.ReplayGainMode.fromId(prefsManager.replayGainMode.first())
+        }.getOrDefault(com.example.playback.ReplayGainMode.OFF)
+        val rgPreamp = runCatching { prefsManager.replayGainPreampDb.first() }.getOrDefault(0f)
+        val rgClipProtect = runCatching { prefsManager.replayGainPreventClipping.first() }.getOrDefault(true)
         runCatching {
           AudioEqualizerController.restoreSettings(
             enabled = eqEnabled,
@@ -1684,17 +1763,24 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
             autoSwitchBluetoothEq = eqAutoBt,
             bluetoothEqPresetId = eqBtPreset,
             headphonesEqPresetId = eqHpPreset,
-            speakerEqPresetId = eqSpkPreset
+            speakerEqPresetId = eqSpkPreset,
+            replayGainMode = rgMode,
+            replayGainPreampDb = rgPreamp,
+            replayGainPreventClipping = rgClipProtect
           )
         }
         val crossfadeSec = runCatching { prefsManager.crossfadeSeconds.first() }.getOrDefault(0)
         val crossfadeManualSkip = runCatching { prefsManager.crossfadeManualSkip.first() }.getOrDefault(true)
         val djAutoMix = runCatching { prefsManager.djAutoMixEnabled.first() }.getOrDefault(false)
+        val gaplessEnabled = runCatching { prefsManager.gaplessPlaybackEnabled.first() }.getOrDefault(true)
+        val skipSilence = runCatching { prefsManager.skipSilenceEnabled.first() }.getOrDefault(false)
         runCatching {
           CrossfadeController.restoreSettings(
             durationSeconds = crossfadeSec,
             fadeOnManualSkip = crossfadeManualSkip,
-            djAutoMixEnabled = djAutoMix
+            djAutoMixEnabled = djAutoMix,
+            gaplessPlaybackEnabled = gaplessEnabled,
+            skipSilenceEnabled = skipSilence
           )
         }
         runCatching { dao.clearAllBadLyrics() }
@@ -2268,7 +2354,27 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
       val isLocalTrack = enriched.id.startsWith("local_") ||
         enriched.streamUrl.startsWith("content://", ignoreCase = true) ||
         enriched.streamUrl.startsWith("file://", ignoreCase = true)
-      AudioEqualizerController.applyTrackLoudnessCompensation(isLocalTrack)
+      val rgCached = com.example.playback.ReplayGainEngine.getCachedMetadata(enriched.id)
+      val withRg = com.example.playback.ReplayGainEngine.enrichSong(enriched, rgCached)
+      AudioEqualizerController.applyTrackLoudnessCompensation(isLocalTrack, withRg)
+      if (isLocalTrack && rgCached == null && withRg.replayGainTrackDb == null && withRg.replayGainAlbumDb == null) {
+        safeLaunch(Dispatchers.IO, notifyUser = false) {
+          val parsed = runCatching {
+            com.example.playback.ReplayGainEngine.parseFromUri(
+              getApplication(),
+              Uri.parse(withRg.streamUrl),
+              withRg.id
+            )
+          }.getOrNull()
+          if (parsed != null && parsed.hasAnyTag && _rawCurrentSong.value?.id == withRg.id) {
+            val refreshed = com.example.playback.ReplayGainEngine.enrichSong(withRg, parsed)
+            AudioEqualizerController.applyTrackLoudnessCompensation(true, refreshed)
+          }
+        }
+      }
+    }
+    if (crossfadeSettings.value.gaplessPlaybackEnabled || crossfadeSettings.value.djAutoMixEnabled) {
+      preResolveUpcomingQueueTracks(enriched)
     }
 
     // Update MoodFlow live match readout for the newly active track
@@ -2301,6 +2407,59 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
       _lyricOffsetMs.value = dao.getLyricOffset(enriched.id) ?: 0L
     }
     fetchLyrics(enriched)
+  }
+
+  private fun preResolveUpcomingQueueTracks(current: Song) {
+    preResolveUpcomingJob?.cancel()
+    preResolveUpcomingJob = viewModelScope.launch {
+      val q = _queue.value
+      val curIdx = q.indexOfFirst { it.id == current.id }
+      if (curIdx < 0) return@launch
+      val upcoming = q.drop(curIdx + 1).take(2)
+      for (candidate in upcoming) {
+        if (!isUnresolvedYoutubeWatchUrl(candidate)) {
+          val controller = mediaController ?: continue
+          val alreadyInTimeline = (0 until controller.mediaItemCount).any {
+            controller.getMediaItemAt(it).mediaId == candidate.id
+          }
+          if (!alreadyInTimeline && candidate.streamUrl.isNotBlank()) {
+            val insertAt = (controller.currentMediaItemIndex + 1).coerceIn(0, controller.mediaItemCount)
+            controller.addMediaItem(insertAt, buildMediaItem(candidate))
+          }
+          continue
+        }
+        val resolved = withContext(Dispatchers.IO) {
+          runCatching {
+            val vid = resolveSongYoutubeVideoId(candidate) ?: return@runCatching null
+            val extracted = getOrExtractYoutubeData(vid) ?: return@runCatching null
+            val bestFmt = pickBestPlayableFormat(extracted.audioFormats) ?: return@runCatching null
+            StreamHeaderRegistry.register(bestFmt.streamUrl, bestFmt.requiredUserAgent)
+            val resolvedDur = extracted.durationSeconds.takeIf { it > 0L }
+              ?: bestFmt.durationSeconds.takeIf { it > 0L }
+              ?: candidate.durationSeconds
+            candidate.copy(
+              streamUrl = bestFmt.streamUrl,
+              durationSeconds = resolvedDur,
+              fullDurationSeconds = resolvedDur
+            )
+          }.getOrNull()
+        } ?: continue
+        _queue.update { list ->
+          list.map { item -> if (item.id == resolved.id) resolved else item }
+        }
+        val controller = mediaController ?: continue
+        val alreadyInTimeline = (0 until controller.mediaItemCount).any {
+          controller.getMediaItemAt(it).mediaId == resolved.id
+        }
+        if (!alreadyInTimeline) {
+          val activeCtrlIdx = controller.currentMediaItemIndex.coerceAtLeast(0)
+          val offsetInQueue = (_queue.value.indexOfFirst { it.id == resolved.id } -
+            _queue.value.indexOfFirst { it.id == (_rawCurrentSong.value?.id ?: current.id) }).coerceAtLeast(1)
+          val insertAt = (activeCtrlIdx + offsetInQueue).coerceIn(0, controller.mediaItemCount)
+          controller.addMediaItem(insertAt, buildMediaItem(resolved))
+        }
+      }
+    }
   }
 
   private fun buildMediaItem(song: Song): MediaItem {
@@ -2378,7 +2537,7 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
     val mediaItems = orderedQueue.map { buildMediaItem(it) }
 
     controller.stop()
-    controller.volume = 1f
+    controller.volume = AudioEqualizerController.targetPlayerVolume.value.coerceIn(0.08f, 1f)
     controller.setMediaItems(mediaItems, startIndex, startPositionMs.coerceAtLeast(0L))
     controller.playbackParameters = PlaybackParameters(_playbackSpeed.value)
     // When MoodFlow is enabled, Aurix orders and selects transitions instead of raw uniform ExoPlayer shuffle
@@ -3354,6 +3513,72 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
     }
   }
 
+  fun applyBatchTagOverrides(songs: List<Song>, request: BatchTagRequest) {
+    if (songs.isEmpty() || !request.hasAnyChange) return
+    safeLaunch(notifyUser = false) {
+      val currentMap = _trackOverrides.value.toMutableMap()
+      val newOverrides = mutableMapOf<String, TrackMetadataOverride>()
+      songs.forEach { song ->
+        val nextOverride = BatchTagHelper.buildOverrideForSong(
+          song = song,
+          existing = currentMap[song.id],
+          request = request
+        )
+        currentMap[song.id] = nextOverride
+        newOverrides[song.id] = nextOverride
+      }
+      _trackOverrides.value = currentMap
+      TrackMetadataOverrideStore.saveAll(getApplication(), currentMap)
+
+      _rawCurrentSong.value?.let { cur ->
+        newOverrides[cur.id]?.let { _rawCurrentSong.value = it.applyTo(cur) }
+      }
+      _queue.update { q ->
+        q.map { item -> newOverrides[item.id]?.applyTo(item) ?: item }
+      }
+
+      var embeddedCount = 0
+      val embedTargets = if (request.embedIntoLocalFiles) {
+        songs.filter { AudioTagWriter.isLocalEditableSong(it) }
+      } else {
+        emptyList()
+      }
+      val localized = localizedAppContext()
+      if (embedTargets.isNotEmpty()) {
+        embedTargets.forEachIndexed { idx, song ->
+          _batchTagProgress.value = BatchTagProgress(
+            completed = idx,
+            total = embedTargets.size,
+            currentTitle = song.title
+          )
+          val ov = newOverrides[song.id]
+          val effective = ov?.applyTo(song) ?: song
+          val res = AudioTagWriter.embedMetadataIntoSongFile(
+            context = localized,
+            song = song,
+            title = ov?.title ?: effective.title,
+            artist = ov?.artist ?: effective.artist,
+            album = ov?.album ?: effective.album,
+            year = ov?.year ?: effective.year,
+            genre = ov?.genre ?: effective.genre,
+            artworkSource = ov?.artworkPath ?: effective.artworkUrl
+          )
+          if (res is AudioTagEmbedResult.Success) embeddedCount++
+        }
+      }
+      _batchTagProgress.value = null
+
+      withContext(Dispatchers.Main.immediate) {
+        val msg = if (embeddedCount > 0) {
+          localized.getString(R.string.batch_tag_done_embedded, songs.size, embeddedCount)
+        } else {
+          localized.getString(R.string.batch_tag_done_saved, songs.size)
+        }
+        Toast.makeText(localized, msg, Toast.LENGTH_SHORT).show()
+      }
+    }
+  }
+
   private fun todayDateKey(): String {
     return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
   }
@@ -4088,6 +4313,7 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
     newQueue: List<Song> = _rawFeatured.value.ifEmpty { listOf(song) },
     startPositionMs: Long = 0L
   ) {
+    fastPreviewController.stopForMainPlayback()
     _dismissedPlayerSnapshot.value = null
     if (song.streamUrl.isBlank()) {
       runCatching {
@@ -4718,6 +4944,7 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
       if (controller.isPlaying) {
         controller.pause()
       } else {
+        fastPreviewController.stopForMainPlayback()
         if (_sleepRemainingSeconds.value == 0L || _sleepRemainingSeconds.value > 8L) {
           controller.volume = 1f
         }
@@ -6822,6 +7049,21 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
     }
   }
 
+  fun setReplayGainMode(mode: com.example.playback.ReplayGainMode) {
+    AudioEqualizerController.setReplayGainMode(mode)
+    safeLaunch(notifyUser = false) { prefsManager.setReplayGainMode(mode.id) }
+  }
+
+  fun setReplayGainPreampDb(preampDb: Float) {
+    val updated = AudioEqualizerController.setReplayGainPreampDb(preampDb)
+    safeLaunch(notifyUser = false) { prefsManager.setReplayGainPreampDb(updated.replayGainPreampDb) }
+  }
+
+  fun setReplayGainPreventClipping(preventClipping: Boolean) {
+    AudioEqualizerController.setReplayGainPreventClipping(preventClipping)
+    safeLaunch(notifyUser = false) { prefsManager.setReplayGainPreventClipping(preventClipping) }
+  }
+
   fun setAutoSwitchBluetoothEq(enabled: Boolean) {
     val updated = AudioEqualizerController.setAutoSwitchBluetoothEq(enabled)
     safeLaunch(notifyUser = false) { prefsManager.setEqAutoBtSwitch(enabled) }
@@ -6854,6 +7096,16 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
   fun setCrossfadeManualSkip(enabled: Boolean) {
     val updated = CrossfadeController.setFadeOnManualSkip(enabled)
     persistCrossfadeSettings(updated)
+  }
+
+  fun setGaplessPlaybackEnabled(enabled: Boolean) {
+    CrossfadeController.setGaplessPlaybackEnabled(enabled)
+    safeLaunch(notifyUser = false) { prefsManager.setGaplessPlaybackEnabled(enabled) }
+  }
+
+  fun setSkipSilenceEnabled(enabled: Boolean) {
+    CrossfadeController.setSkipSilenceEnabled(enabled)
+    safeLaunch(notifyUser = false) { prefsManager.setSkipSilenceEnabled(enabled) }
   }
 
   private fun persistCrossfadeSettings(settings: CrossfadeSettings) {
@@ -7479,6 +7731,7 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
       }
     }
     super.onCleared()
+    runCatching { fastPreviewController.release() }
     runCatching { AudioOutputRouter.stop(getApplication()) }
     runCatching { mediaController?.removeListener(playerListener) }
     runCatching { controllerFuture?.let { MediaController.releaseFuture(it) } }

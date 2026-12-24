@@ -53,7 +53,13 @@ data class EqualizerUiState(
   val activeOutputName: String = "",
   val bluetoothEqPresetId: String = EqPreset.BASS_BOOST.id,
   val headphonesEqPresetId: String = EqPreset.POP.id,
-  val speakerEqPresetId: String = EqPreset.VOCAL.id
+  val speakerEqPresetId: String = EqPreset.VOCAL.id,
+  val replayGainMode: ReplayGainMode = ReplayGainMode.OFF,
+  val replayGainPreampDb: Float = 0f,
+  val replayGainPreventClipping: Boolean = true,
+  val activeReplayGainDb: Float = 0f,
+  val activeReplayGainVolume: Float = 1f,
+  val activeReplayGainClipProtected: Boolean = false
 )
 
 object AudioEqualizerController {
@@ -64,9 +70,13 @@ object AudioEqualizerController {
   private var loudnessEnhancer: LoudnessEnhancer? = null
   private var currentSessionId: Int = 0
   private var currentTrackIsLocal: Boolean = false
+  private var currentTrackSong: com.example.model.Song? = null
 
   private val _state = MutableStateFlow(EqualizerUiState())
   val state: StateFlow<EqualizerUiState> = _state.asStateFlow()
+
+  private val _targetPlayerVolume = MutableStateFlow(1f)
+  val targetPlayerVolume: StateFlow<Float> = _targetPlayerVolume.asStateFlow()
 
   fun restoreSettings(
     enabled: Boolean,
@@ -264,7 +274,10 @@ object AudioEqualizerController {
     autoSwitchBluetoothEq: Boolean,
     bluetoothEqPresetId: String,
     headphonesEqPresetId: String,
-    speakerEqPresetId: String
+    speakerEqPresetId: String,
+    replayGainMode: ReplayGainMode = ReplayGainMode.OFF,
+    replayGainPreampDb: Float = 0f,
+    replayGainPreventClipping: Boolean = true
   ) {
     synchronized(lock) {
       _state.update {
@@ -274,7 +287,10 @@ object AudioEqualizerController {
           autoSwitchBluetoothEq = autoSwitchBluetoothEq,
           bluetoothEqPresetId = EqPreset.fromId(bluetoothEqPresetId).id,
           headphonesEqPresetId = EqPreset.fromId(headphonesEqPresetId).id,
-          speakerEqPresetId = EqPreset.fromId(speakerEqPresetId).id
+          speakerEqPresetId = EqPreset.fromId(speakerEqPresetId).id,
+          replayGainMode = replayGainMode,
+          replayGainPreampDb = replayGainPreampDb.coerceIn(-12f, 12f),
+          replayGainPreventClipping = replayGainPreventClipping
         )
       }
       if (autoSwitchBluetoothEq) {
@@ -345,9 +361,36 @@ object AudioEqualizerController {
     }
   }
 
-  fun applyTrackLoudnessCompensation(isLocalFile: Boolean) {
+  fun setReplayGainMode(mode: ReplayGainMode): EqualizerUiState {
+    synchronized(lock) {
+      _state.update { it.copy(replayGainMode = mode) }
+      applyToHardwareLocked()
+      return _state.value
+    }
+  }
+
+  fun setReplayGainPreampDb(preampDb: Float): EqualizerUiState {
+    synchronized(lock) {
+      _state.update { it.copy(replayGainPreampDb = preampDb.coerceIn(-12f, 12f)) }
+      applyToHardwareLocked()
+      return _state.value
+    }
+  }
+
+  fun setReplayGainPreventClipping(preventClipping: Boolean): EqualizerUiState {
+    synchronized(lock) {
+      _state.update { it.copy(replayGainPreventClipping = preventClipping) }
+      applyToHardwareLocked()
+      return _state.value
+    }
+  }
+
+  fun applyTrackLoudnessCompensation(isLocalFile: Boolean, song: com.example.model.Song? = null) {
     synchronized(lock) {
       currentTrackIsLocal = isLocalFile
+      if (song != null) {
+        currentTrackSong = song
+      }
       applyToHardwareLocked()
     }
   }
@@ -406,18 +449,42 @@ object AudioEqualizerController {
         virt.enabled = st.enabled && st.virtualizerStrength > 0
       }
     }
+    val rgAdj = ReplayGainEngine.computeAdjustment(
+      song = currentTrackSong,
+      settings = ReplayGainSettings(
+        mode = st.replayGainMode,
+        preampDb = st.replayGainPreampDb,
+        preventClipping = st.replayGainPreventClipping
+      ),
+      isLocalFile = currentTrackIsLocal
+    )
+    _targetPlayerVolume.value = rgAdj.playerVolume
+    if (
+      st.activeReplayGainDb != rgAdj.appliedDb ||
+      st.activeReplayGainVolume != rgAdj.playerVolume ||
+      st.activeReplayGainClipProtected != rgAdj.clippingProtected
+    ) {
+      _state.update {
+        it.copy(
+          activeReplayGainDb = rgAdj.appliedDb,
+          activeReplayGainVolume = rgAdj.playerVolume,
+          activeReplayGainClipProtected = rgAdj.clippingProtected
+        )
+      }
+    }
+
     runCatching {
       loudnessEnhancer?.let { le ->
-        // YouTube streams are typically normalized around -14 LUFS while local files vary more;
-        // add slight +100 mB lift for local files so streaming and offline tracks match smoothly.
+        // Combine ReplayGain positive headroom boost with optional Loudness Normalization gain.
         val sourceDelta = if (currentTrackIsLocal) 100 else 0
-        val effectiveGain = if (st.loudnessNormEnabled) {
+        val manualGain = if (st.loudnessNormEnabled) {
           (st.loudnessTargetGainMb + sourceDelta).coerceIn(0, 1000)
         } else {
           0
         }
+        val effectiveGain = (manualGain + rgAdj.boosterGainMb).coerceIn(0, 1200)
         le.setTargetGain(effectiveGain)
-        le.enabled = st.loudnessNormEnabled && effectiveGain > 0
+        le.enabled = effectiveGain > 0
       }
     }
   }

@@ -33,7 +33,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.material3.minimumInteractiveComponentSize
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.model.APP_ICON_ARTWORK
 import com.example.model.Song
+import com.example.playback.FastPreviewState
 import com.example.recommendation.DiscoverWeeklyPlaylist
 import com.example.recommendation.MusicDnaProfile
 import com.example.recommendation.PersonalMix
@@ -268,6 +270,7 @@ fun HomeLiquidMixesStrip(
   myMixes: List<PersonalMix>,
   smartPlaylists: List<SmartPlaylist>,
   musicDna: MusicDnaProfile?,
+  fastPreviewState: FastPreviewState = FastPreviewState(),
   darkTheme: Boolean,
   onOpenDailyDiscovery: () -> Unit,
   onOpenDiscoverWeekly: () -> Unit,
@@ -276,6 +279,7 @@ fun HomeLiquidMixesStrip(
   onOpenSmartPlaylist: (SmartPlaylist) -> Unit,
   onOpenInsights: () -> Unit,
   onPlayTracks: (List<Song>) -> Unit,
+  onPreviewSong: (Song) -> Unit = {},
   onSeeAllMixes: () -> Unit,
   modifier: Modifier = Modifier
 ) {
@@ -342,49 +346,66 @@ fun HomeLiquidMixesStrip(
         .horizontalScroll(rememberScrollState()),
       horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+      val dailyTracks = dailyDiscovery?.tracks.orEmpty()
+      val dailyLead = dailyTracks.firstOrNull()
       HomeCompactMixGlassTile(
         title = stringResource(id = R.string.home_daily_discovery_title),
-        subtitle = if (dailyDiscovery != null && dailyDiscovery.tracks.isNotEmpty()) {
-          "${dailyDiscovery.tracks.size} tracks"
+        subtitle = if (dailyTracks.isNotEmpty()) {
+          formatMixSummary(dailyTracks, dailyDiscovery?.badgeLabel)
         } else {
           dailyDiscovery?.subtitle ?: stringResource(id = R.string.mix_empty_loading)
         },
         icon = Icons.Rounded.Explore,
         accentColor = accent,
-        artworkUrl = dailyDiscovery?.tracks?.firstOrNull()?.artworkUrl,
+        artworkUrls = distinctMixArtworks(dailyTracks),
         darkTheme = darkTheme,
-        canQuickPlay = !dailyDiscovery?.tracks.isNullOrEmpty(),
-        onQuickPlay = { dailyDiscovery?.tracks?.let(onPlayTracks) },
+        canQuickPlay = dailyTracks.isNotEmpty(),
+        isPreviewing = dailyLead != null && fastPreviewState.songId == dailyLead.id &&
+          (fastPreviewState.isPlaying || fastPreviewState.isLoading),
+        isPreviewLoading = dailyLead != null && fastPreviewState.songId == dailyLead.id && fastPreviewState.isLoading,
+        onQuickPreview = dailyLead?.let { lead -> { onPreviewSong(lead) } },
+        onQuickPlay = { if (dailyTracks.isNotEmpty()) onPlayTracks(dailyTracks) },
         onClick = onOpenDailyDiscovery,
         modifier = Modifier.testTag("home_mix_pill_daily")
       )
 
+      val dwTracks = discoverWeekly?.tracks.orEmpty()
+      val dwLead = dwTracks.firstOrNull()
       HomeCompactMixGlassTile(
         title = stringResource(id = R.string.home_discover_weekly_title),
-        subtitle = if (discoverWeekly != null && discoverWeekly.tracks.isNotEmpty()) {
-          "${discoverWeekly.tracks.size} picks · ${discoverWeekly.weekKey}"
+        subtitle = if (discoverWeekly != null && dwTracks.isNotEmpty()) {
+          "${dwTracks.size} picks · ${discoverWeekly.weekKey}"
         } else {
           stringResource(id = R.string.home_discover_weekly_empty)
         },
         icon = Icons.Rounded.AutoAwesome,
         accentColor = Color(0xFFA47BFF),
-        artworkUrl = discoverWeekly?.tracks?.firstOrNull()?.artworkUrl,
+        artworkUrls = distinctMixArtworks(dwTracks),
         darkTheme = darkTheme,
-        canQuickPlay = !discoverWeekly?.tracks.isNullOrEmpty(),
-        onQuickPlay = { discoverWeekly?.tracks?.let(onPlayTracks) },
+        canQuickPlay = dwTracks.isNotEmpty(),
+        isPreviewing = dwLead != null && fastPreviewState.songId == dwLead.id &&
+          (fastPreviewState.isPlaying || fastPreviewState.isLoading),
+        isPreviewLoading = dwLead != null && fastPreviewState.songId == dwLead.id && fastPreviewState.isLoading,
+        onQuickPreview = dwLead?.let { lead -> { onPreviewSong(lead) } },
+        onQuickPlay = { if (dwTracks.isNotEmpty()) onPlayTracks(dwTracks) },
         onClick = onOpenDiscoverWeekly,
         modifier = Modifier.testTag("home_mix_pill_weekly")
       )
 
       if (favoritesMix != null && favoritesMix.tracks.isNotEmpty()) {
+        val favLead = favoritesMix.tracks.firstOrNull()
         HomeCompactMixGlassTile(
           title = stringResource(id = R.string.home_favorites_mix_title),
-          subtitle = "${favoritesMix.tracks.size} favorites",
+          subtitle = formatMixSummary(favoritesMix.tracks, stringResource(id = R.string.home_favorites)),
           icon = Icons.Rounded.Favorite,
           accentColor = HeartRed,
-          artworkUrl = favoritesMix.tracks.firstOrNull()?.artworkUrl,
+          artworkUrls = distinctMixArtworks(favoritesMix.tracks),
           darkTheme = darkTheme,
           canQuickPlay = true,
+          isPreviewing = favLead != null && fastPreviewState.songId == favLead.id &&
+            (fastPreviewState.isPlaying || fastPreviewState.isLoading),
+          isPreviewLoading = favLead != null && fastPreviewState.songId == favLead.id && fastPreviewState.isLoading,
+          onQuickPreview = favLead?.let { lead -> { onPreviewSong(lead) } },
           onQuickPlay = { onPlayTracks(favoritesMix.tracks) },
           onClick = onOpenFavoritesMix,
           modifier = Modifier.testTag("home_mix_pill_favorites")
@@ -393,35 +414,49 @@ fun HomeLiquidMixesStrip(
 
       myMixes.take(3).forEach { mix ->
         val mixTint = parseHexColor(mix.accentHex, darkTheme)
+        val mixLead = mix.tracks.firstOrNull()
+        val artworks = if (mix.artworkUrl.isNotBlank() && mix.artworkUrl != APP_ICON_ARTWORK) {
+          (listOf(mix.artworkUrl) + distinctMixArtworks(mix.tracks)).distinct().take(4)
+        } else {
+          distinctMixArtworks(mix.tracks)
+        }
         HomeCompactMixGlassTile(
           title = mix.title,
-          subtitle = "${mix.tracks.size} tracks",
+          subtitle = formatMixSummary(mix.tracks, mix.badgeLabel),
           icon = Icons.Rounded.QueueMusic,
           accentColor = mixTint,
-          artworkUrl = mix.artworkUrl.takeIf { it.isNotBlank() } ?: mix.tracks.firstOrNull()?.artworkUrl,
+          artworkUrls = artworks,
           darkTheme = darkTheme,
           canQuickPlay = mix.tracks.isNotEmpty(),
+          isPreviewing = mixLead != null && fastPreviewState.songId == mixLead.id &&
+            (fastPreviewState.isPlaying || fastPreviewState.isLoading),
+          isPreviewLoading = mixLead != null && fastPreviewState.songId == mixLead.id && fastPreviewState.isLoading,
+          onQuickPreview = mixLead?.let { lead -> { onPreviewSong(lead) } },
           onQuickPlay = { onPlayTracks(mix.tracks) },
           onClick = { onOpenPersonalMix(mix) },
           modifier = Modifier.testTag("home_mix_pill_${mix.id}")
         )
       }
 
-      if (myMixes.isEmpty()) {
-        smartPlaylists.take(2).forEach { sp ->
-          HomeCompactMixGlassTile(
-            title = sp.title,
-            subtitle = "${sp.tracks.size} tracks",
-            icon = Icons.Rounded.GraphicEq,
-            accentColor = AurixTealAccent,
-            artworkUrl = sp.tracks.firstOrNull()?.artworkUrl,
-            darkTheme = darkTheme,
-            canQuickPlay = sp.tracks.isNotEmpty(),
-            onQuickPlay = { onPlayTracks(sp.tracks) },
-            onClick = { onOpenSmartPlaylist(sp) },
-            modifier = Modifier.testTag("home_smart_pill_${sp.id}")
-          )
-        }
+      // Always surface top smart playlists on Home alongside personal mixes
+      smartPlaylists.take(3).forEach { sp ->
+        val spLead = sp.tracks.firstOrNull()
+        HomeCompactMixGlassTile(
+          title = sp.title,
+          subtitle = "${sp.tracks.size} · ${sp.bpmRangeLabel}",
+          icon = Icons.Rounded.GraphicEq,
+          accentColor = AurixTealAccent,
+          artworkUrls = distinctMixArtworks(sp.tracks),
+          darkTheme = darkTheme,
+          canQuickPlay = sp.tracks.isNotEmpty(),
+          isPreviewing = spLead != null && fastPreviewState.songId == spLead.id &&
+            (fastPreviewState.isPlaying || fastPreviewState.isLoading),
+          isPreviewLoading = spLead != null && fastPreviewState.songId == spLead.id && fastPreviewState.isLoading,
+          onQuickPreview = spLead?.let { lead -> { onPreviewSong(lead) } },
+          onQuickPlay = { onPlayTracks(sp.tracks) },
+          onClick = { onOpenSmartPlaylist(sp) },
+          modifier = Modifier.testTag("home_smart_pill_${sp.id}")
+        )
       }
 
       HomeCompactMixGlassTile(
@@ -430,13 +465,119 @@ fun HomeLiquidMixesStrip(
           ?: stringResource(id = R.string.insights_pill_sub),
         icon = Icons.Rounded.Insights,
         accentColor = MaterialTheme.colorScheme.secondary,
-        artworkUrl = null,
+        artworkUrls = emptyList(),
         darkTheme = darkTheme,
         canQuickPlay = false,
+        isPreviewing = false,
+        isPreviewLoading = false,
+        onQuickPreview = null,
         onQuickPlay = {},
         onClick = onOpenInsights,
         modifier = Modifier.testTag("home_mix_pill_insights")
       )
+    }
+  }
+}
+
+private fun distinctMixArtworks(tracks: List<Song>): List<String> {
+  return tracks.mapNotNull { t ->
+    t.artworkUrl.takeIf { it.isNotBlank() && it != APP_ICON_ARTWORK }
+  }.distinct().take(4)
+}
+
+private fun formatMixSummary(tracks: List<Song>, tag: String?): String {
+  val totalMin = (tracks.sumOf { it.durationSeconds.coerceAtLeast(0L) } / 60L).toInt()
+  val durPart = if (totalMin > 0) " · ${totalMin}m" else ""
+  val tagPart = tag?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""
+  return "${tracks.size} tracks$durPart$tagPart"
+}
+
+@Composable
+internal fun MixMosaicArtwork(
+  artworkUrls: List<String>,
+  title: String,
+  icon: ImageVector,
+  accentColor: Color,
+  darkTheme: Boolean,
+  modifier: Modifier = Modifier
+) {
+  val borderColor = Color.White.copy(alpha = if (darkTheme) 0.24f else 0.72f)
+  Box(
+    contentAlignment = Alignment.Center,
+    modifier = modifier
+      .clip(RoundedCornerShape(13.dp))
+      .background(
+        Brush.linearGradient(
+          listOf(accentColor.copy(alpha = 0.38f), accentColor.copy(alpha = 0.14f))
+        )
+      )
+      .border(0.75.dp, borderColor, RoundedCornerShape(13.dp))
+  ) {
+    when {
+      artworkUrls.size >= 4 -> {
+        Column(modifier = Modifier.fillMaxSize()) {
+          Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            AsyncImage(
+              model = artworkUrls[0],
+              contentDescription = title,
+              contentScale = ContentScale.Crop,
+              modifier = Modifier.weight(1f).fillMaxHeight()
+            )
+            AsyncImage(
+              model = artworkUrls[1],
+              contentDescription = null,
+              contentScale = ContentScale.Crop,
+              modifier = Modifier.weight(1f).fillMaxHeight()
+            )
+          }
+          Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            AsyncImage(
+              model = artworkUrls[2],
+              contentDescription = null,
+              contentScale = ContentScale.Crop,
+              modifier = Modifier.weight(1f).fillMaxHeight()
+            )
+            AsyncImage(
+              model = artworkUrls[3],
+              contentDescription = null,
+              contentScale = ContentScale.Crop,
+              modifier = Modifier.weight(1f).fillMaxHeight()
+            )
+          }
+        }
+      }
+      artworkUrls.size >= 2 -> {
+        Row(modifier = Modifier.fillMaxSize()) {
+          AsyncImage(
+            model = artworkUrls[0],
+            contentDescription = title,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+          )
+          AsyncImage(
+            model = artworkUrls[1],
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.weight(1f).fillMaxHeight()
+          )
+        }
+      }
+      artworkUrls.isNotEmpty() -> {
+        AsyncImage(
+          model = artworkUrls.first(),
+          contentDescription = title,
+          contentScale = ContentScale.Crop,
+          modifier = Modifier.fillMaxSize()
+        )
+      }
+      else -> {
+        Icon(
+          imageVector = icon,
+          contentDescription = null,
+          tint = if (darkTheme) Color.White else accentColor,
+          modifier = Modifier.size(20.dp)
+        )
+      }
     }
   }
 }
@@ -447,16 +588,19 @@ private fun HomeCompactMixGlassTile(
   subtitle: String,
   icon: ImageVector,
   accentColor: Color,
-  artworkUrl: String?,
+  artworkUrls: List<String>,
   darkTheme: Boolean,
   canQuickPlay: Boolean,
+  isPreviewing: Boolean,
+  isPreviewLoading: Boolean,
+  onQuickPreview: (() -> Unit)?,
   onQuickPlay: () -> Unit,
   onClick: () -> Unit,
   modifier: Modifier = Modifier
 ) {
   Box(
     modifier = modifier
-      .width(164.dp)
+      .width(176.dp)
       .aurixCrystalGlassButton(
         shape = RoundedCornerShape(20.dp),
         darkTheme = darkTheme,
@@ -472,59 +616,88 @@ private fun HomeCompactMixGlassTile(
       modifier = Modifier
         .fillMaxWidth()
         .padding(11.dp),
-      verticalArrangement = Arrangement.spacedBy(9.dp)
+      verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
       ) {
-        Box(
-          contentAlignment = Alignment.Center,
-          modifier = Modifier
-            .size(40.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(
-              Brush.linearGradient(
-                listOf(accentColor.copy(alpha = 0.34f), accentColor.copy(alpha = 0.14f))
-              )
-            )
-            .border(0.75.dp, Color.White.copy(alpha = if (darkTheme) 0.24f else 0.72f), RoundedCornerShape(12.dp))
-        ) {
-          if (!artworkUrl.isNullOrBlank()) {
-            AsyncImage(
-              model = artworkUrl,
-              contentDescription = title,
-              contentScale = ContentScale.Crop,
-              modifier = Modifier.fillMaxSize()
-            )
-          } else {
-            Icon(
-              imageVector = icon,
-              contentDescription = null,
-              tint = if (darkTheme) Color.White else accentColor,
-              modifier = Modifier.size(20.dp)
-            )
-          }
-        }
+        MixMosaicArtwork(
+          artworkUrls = artworkUrls,
+          title = title,
+          icon = icon,
+          accentColor = accentColor,
+          darkTheme = darkTheme,
+          modifier = Modifier.size(46.dp)
+        )
 
-        if (canQuickPlay) {
-          Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-              .minimumInteractiveComponentSize()
-              .size(32.dp)
-              .clip(CircleShape)
-              .background(accentColor.copy(alpha = if (darkTheme) 0.26f else 0.16f))
-              .border(0.75.dp, accentColor.copy(alpha = 0.45f), CircleShape)
-              .clickable(onClick = onQuickPlay)
-          ) {
-            Icon(
-              imageVector = Icons.Rounded.PlayArrow,
-              contentDescription = stringResource(id = R.string.album_action_play),
-              tint = if (darkTheme) Color.White else accentColor,
-              modifier = Modifier.size(17.dp)
-            )
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(0.dp)
+        ) {
+          if (onQuickPreview != null) {
+            IconButton(
+              onClick = onQuickPreview,
+              modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .testTag("home_mix_preview_btn_${title.lowercase().replace(" ", "_")}")
+            ) {
+              Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                  .size(30.dp)
+                  .clip(CircleShape)
+                  .background(
+                    if (isPreviewing) accentColor else Color.Transparent
+                  )
+                  .border(
+                    0.75.dp,
+                    accentColor.copy(alpha = if (isPreviewing) 0.9f else 0.35f),
+                    CircleShape
+                  )
+              ) {
+                if (isPreviewLoading) {
+                  CircularProgressIndicator(
+                    modifier = Modifier.size(14.dp),
+                    strokeWidth = 2.dp,
+                    color = Color.White
+                  )
+                } else {
+                  Icon(
+                    imageVector = if (isPreviewing) Icons.Rounded.Stop else Icons.Rounded.Hearing,
+                    contentDescription = stringResource(id = R.string.preview_song_cd),
+                    tint = if (isPreviewing) Color.White else if (darkTheme) Color.White else accentColor,
+                    modifier = Modifier.size(15.dp)
+                  )
+                }
+              }
+            }
+          }
+
+          if (canQuickPlay) {
+            IconButton(
+              onClick = onQuickPlay,
+              modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .testTag("home_mix_play_btn_${title.lowercase().replace(" ", "_")}")
+            ) {
+              Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                  .size(32.dp)
+                  .clip(CircleShape)
+                  .background(accentColor.copy(alpha = if (darkTheme) 0.28f else 0.16f))
+                  .border(0.75.dp, accentColor.copy(alpha = 0.45f), CircleShape)
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.PlayArrow,
+                  contentDescription = stringResource(id = R.string.album_action_play),
+                  tint = if (darkTheme) Color.White else accentColor,
+                  modifier = Modifier.size(17.dp)
+                )
+              }
+            }
           }
         }
       }
@@ -891,10 +1064,12 @@ fun VideoRankedTrendingChartSection(
   selectedFeed: DailyFeedCategory,
   currentSongId: String?,
   isPlaying: Boolean,
+  fastPreviewState: FastPreviewState = FastPreviewState(),
   darkTheme: Boolean,
   onSelectFeed: (DailyFeedCategory) -> Unit,
   onRefresh: () -> Unit,
   onSongClick: (Song, List<Song>) -> Unit,
+  onPreviewClick: (Song) -> Unit = {},
   onFavoriteClick: (Song) -> Unit,
   modifier: Modifier = Modifier
 ) {
@@ -1104,13 +1279,61 @@ fun VideoRankedTrendingChartSection(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                   )
+                  val metaSuffix = buildString {
+                    if (song.genre.isNotBlank()) append(" · ${song.genre}")
+                    if (song.durationSeconds > 0L) {
+                      val mins = song.durationSeconds / 60L
+                      val secs = song.durationSeconds % 60L
+                      append(" · %d:%02d".format(mins, secs))
+                    }
+                  }
                   Text(
-                    text = song.artist,
+                    text = "${song.artist}$metaSuffix",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                   )
+                }
+
+                val isThisPreview = fastPreviewState.songId == song.id &&
+                  (fastPreviewState.isPlaying || fastPreviewState.isLoading)
+                val previewInteraction = remember(song.id) { MutableInteractionSource() }
+                IconButton(
+                  onClick = { onPreviewClick(song) },
+                  interactionSource = previewInteraction,
+                  modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .aurixLiquidTouch(
+                      interactionSource = previewInteraction,
+                      pressedScale = 0.86f,
+                      glowShape = CircleShape
+                    )
+                    .testTag("home_trending_preview_${idx + 1}")
+                ) {
+                  Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.size(30.dp)
+                  ) {
+                    if (isThisPreview) {
+                      CircularProgressIndicator(
+                        progress = {
+                          if (fastPreviewState.isLoading) 0.35f
+                          else fastPreviewState.progress.coerceIn(0.05f, 1f)
+                        },
+                        modifier = Modifier.size(28.dp),
+                        strokeWidth = 2.dp,
+                        color = accent,
+                        trackColor = accent.copy(alpha = 0.22f)
+                      )
+                    }
+                    Icon(
+                      imageVector = if (isThisPreview) Icons.Rounded.Stop else Icons.Rounded.Hearing,
+                      contentDescription = stringResource(id = R.string.preview_song_cd),
+                      tint = if (isThisPreview) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                      modifier = Modifier.size(17.dp)
+                    )
+                  }
                 }
 
                 val favInteraction = remember(song.id) { MutableInteractionSource() }

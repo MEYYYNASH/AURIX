@@ -160,6 +160,14 @@ class PreferencesManager(private val context: Context) {
     // Mini-Player Free Vertical Scroll (drag up to expand, drag down to dismiss)
     val MINI_PLAYER_FREE_SCROLL_ENABLED = booleanPreferencesKey("mini_player_free_scroll_enabled")
 
+    // ReplayGain & Gapless / Skip Silence (v2.17.0)
+    val REPLAY_GAIN_MODE = stringPreferencesKey("replay_gain_mode")
+    val REPLAY_GAIN_PREAMP_DB = floatPreferencesKey("replay_gain_preamp_db")
+    val REPLAY_GAIN_PREVENT_CLIPPING = booleanPreferencesKey("replay_gain_prevent_clipping")
+    val GAPLESS_PLAYBACK_ENABLED = booleanPreferencesKey("gapless_playback_enabled")
+    val SKIP_SILENCE_ENABLED = booleanPreferencesKey("skip_silence_enabled")
+    val CUSTOM_SMART_RULES_JSON = stringPreferencesKey("custom_smart_rules_json")
+
     fun decodeRecentSearches(raw: String?): List<String> {
       if (raw.isNullOrBlank()) return emptyList()
       return raw.split(RECENT_SEARCH_DELIMITER)
@@ -308,6 +316,24 @@ class PreferencesManager(private val context: Context) {
   }
   val miniPlayerFreeScrollEnabled: Flow<Boolean> = safeDataFlow.map { prefs ->
     prefs[MINI_PLAYER_FREE_SCROLL_ENABLED] ?: true
+  }
+  val replayGainMode: Flow<String> = safeDataFlow.map { prefs ->
+    prefs[REPLAY_GAIN_MODE] ?: com.example.playback.ReplayGainMode.OFF.id
+  }
+  val replayGainPreampDb: Flow<Float> = safeDataFlow.map { prefs ->
+    (prefs[REPLAY_GAIN_PREAMP_DB] ?: 0f).coerceIn(-12f, 12f)
+  }
+  val replayGainPreventClipping: Flow<Boolean> = safeDataFlow.map { prefs ->
+    prefs[REPLAY_GAIN_PREVENT_CLIPPING] ?: true
+  }
+  val gaplessPlaybackEnabled: Flow<Boolean> = safeDataFlow.map { prefs ->
+    prefs[GAPLESS_PLAYBACK_ENABLED] ?: true
+  }
+  val skipSilenceEnabled: Flow<Boolean> = safeDataFlow.map { prefs ->
+    prefs[SKIP_SILENCE_ENABLED] ?: false
+  }
+  val customSmartRulesJson: Flow<String> = safeDataFlow.map { prefs ->
+    prefs[CUSTOM_SMART_RULES_JSON] ?: ""
   }
 
   val widgetCustomizerConfig: Flow<com.example.widget.WidgetCustomizerConfig> = safeDataFlow.map { prefs ->
@@ -674,5 +700,30 @@ class PreferencesManager(private val context: Context) {
 
   suspend fun setMiniPlayerFreeScrollEnabled(enabled: Boolean) {
     context.dataStore.edit { prefs -> prefs[MINI_PLAYER_FREE_SCROLL_ENABLED] = enabled }
+  }
+
+  suspend fun setReplayGainMode(modeId: String) {
+    val norm = com.example.playback.ReplayGainMode.fromId(modeId).id
+    context.dataStore.edit { prefs -> prefs[REPLAY_GAIN_MODE] = norm }
+  }
+
+  suspend fun setReplayGainPreampDb(preampDb: Float) {
+    context.dataStore.edit { prefs -> prefs[REPLAY_GAIN_PREAMP_DB] = preampDb.coerceIn(-12f, 12f) }
+  }
+
+  suspend fun setReplayGainPreventClipping(preventClipping: Boolean) {
+    context.dataStore.edit { prefs -> prefs[REPLAY_GAIN_PREVENT_CLIPPING] = preventClipping }
+  }
+
+  suspend fun setGaplessPlaybackEnabled(enabled: Boolean) {
+    context.dataStore.edit { prefs -> prefs[GAPLESS_PLAYBACK_ENABLED] = enabled }
+  }
+
+  suspend fun setSkipSilenceEnabled(enabled: Boolean) {
+    context.dataStore.edit { prefs -> prefs[SKIP_SILENCE_ENABLED] = enabled }
+  }
+
+  suspend fun setCustomSmartRulesJson(json: String) {
+    context.dataStore.edit { prefs -> prefs[CUSTOM_SMART_RULES_JSON] = json }
   }
 }

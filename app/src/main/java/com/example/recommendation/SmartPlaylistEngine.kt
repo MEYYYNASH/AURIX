@@ -3,13 +3,29 @@ package com.example.recommendation
 import com.example.data.PlayLogEntity
 import com.example.model.Song
 import com.example.playback.CrossfadeController
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlin.math.abs
 
 enum class SmartPlaylistCategory(val id: String) {
+  SMART("smart"),
   MOOD("mood"),
   BPM("bpm"),
-  ARTIST("artist")
+  ARTIST("artist"),
+  CUSTOM("custom")
 }
+
+data class CustomSmartPlaylistRule(
+  val id: String,
+  val name: String,
+  val moodFilter: String? = null,
+  val genreFilter: String? = null,
+  val minBpm: Int = 0,
+  val maxBpm: Int = 240,
+  val favoritesOnly: Boolean = false,
+  val minDurationSec: Int = 0,
+  val createdAtMs: Long = System.currentTimeMillis()
+)
 
 data class SmartPlaylist(
   val id: String,
@@ -33,17 +49,113 @@ data class DjTransitionInfo(
 
 /**
  * Deterministic auto-playlist generator and DJ Auto-Mix BPM sequencer.
- * Groups tracks from the user's real library + catalog + play logs by Mood, BPM tempo band,
- * and Top Artists, and orders tracks to minimize harmonic BPM jumps during beatfade transitions.
+ * Groups tracks from the user's real library + catalog + play logs by listening behavior,
+ * Mood, BPM tempo band, Top Artists, and custom user rules.
  */
 object SmartPlaylistEngine {
 
   private const val MIN_TRACKS_PER_PLAYLIST = 2
   private const val MAX_TRACKS_PER_PLAYLIST = 25
 
+  fun encodeCustomRules(rules: List<CustomSmartPlaylistRule>): String {
+    val array = JSONArray()
+    rules.forEach { r ->
+      array.put(
+        JSONObject().apply {
+          put("id", r.id)
+          put("name", r.name)
+          r.moodFilter?.let { put("moodFilter", it) }
+          r.genreFilter?.let { put("genreFilter", it) }
+          put("minBpm", r.minBpm)
+          put("maxBpm", r.maxBpm)
+          put("favoritesOnly", r.favoritesOnly)
+          put("minDurationSec", r.minDurationSec)
+          put("createdAtMs", r.createdAtMs)
+        }
+      )
+    }
+    return array.toString()
+  }
+
+  fun decodeCustomRules(json: String): List<CustomSmartPlaylistRule> {
+    if (json.isBlank()) return emptyList()
+    return runCatching {
+      val array = JSONArray(json)
+      buildList {
+        for (i in 0 until array.length()) {
+          val obj = array.optJSONObject(i) ?: continue
+          val id = obj.optString("id").trim()
+          val name = obj.optString("name").trim()
+          if (id.isBlank() || name.isBlank()) continue
+          add(
+            CustomSmartPlaylistRule(
+              id = id,
+              name = name,
+              moodFilter = obj.optString("moodFilter").takeIf { it.isNotBlank() },
+              genreFilter = obj.optString("genreFilter").takeIf { it.isNotBlank() },
+              minBpm = obj.optInt("minBpm", 0),
+              maxBpm = obj.optInt("maxBpm", 240),
+              favoritesOnly = obj.optBoolean("favoritesOnly", false),
+              minDurationSec = obj.optInt("minDurationSec", 0),
+              createdAtMs = obj.optLong("createdAtMs", 0L)
+            )
+          )
+        }
+      }
+    }.getOrDefault(emptyList())
+  }
+
+  fun generateCustomPlaylist(
+    rule: CustomSmartPlaylistRule,
+    songs: List<Song>,
+    playCountBySongId: Map<String, Int> = emptyMap()
+  ): SmartPlaylist {
+    val enriched = songs.distinctBy { it.id }.map { song ->
+      if (song.bpm > 0 && song.hasMoodMetadata) song else TrackMetadataClassifier.enrich(song)
+    }
+    val matches = enriched.filter { song ->
+      val moodOk = rule.moodFilter.isNullOrBlank() ||
+        song.mood.equals(rule.moodFilter, ignoreCase = true) ||
+        when (rule.moodFilter.lowercase()) {
+          "chill" -> song.chill >= 0.55f || song.calm >= 0.55f
+          "energetic" -> song.energetic >= 0.55f || song.energy >= 0.60f
+          "focus" -> song.calm >= 0.55f || !song.hasVocals
+          "romantic" -> song.romantic >= 0.50f || song.sad >= 0.50f
+          else -> false
+        }
+      val genreOk = rule.genreFilter.isNullOrBlank() ||
+        song.genre.contains(rule.genreFilter, ignoreCase = true)
+      val bpm = song.bpm.takeIf { it > 0 } ?: 105
+      val bpmOk = bpm in rule.minBpm.coerceAtLeast(0)..rule.maxBpm.coerceAtLeast(rule.minBpm)
+      val favOk = !rule.favoritesOnly || song.isFavorite
+      val durOk = rule.minDurationSec <= 0 || song.durationSeconds >= rule.minDurationSec.toLong()
+      moodOk && genreOk && bpmOk && favOk && durOk
+    }.sortedByDescending { (playCountBySongId[it.id] ?: 0) * 2 + if (it.isFavorite) 3 else 0 }
+      .take(MAX_TRACKS_PER_PLAYLIST)
+
+    val ruleDescParts = buildList {
+      rule.moodFilter?.takeIf { it.isNotBlank() }?.let { add(it) }
+      rule.genreFilter?.takeIf { it.isNotBlank() }?.let { add(it) }
+      if (rule.minBpm > 0 || rule.maxBpm < 240) add("${rule.minBpm}–${rule.maxBpm} BPM")
+      if (rule.favoritesOnly) add("Favorites")
+    }
+    val subtitle = if (ruleDescParts.isEmpty()) "Custom smart rule" else ruleDescParts.joinToString(" · ")
+    return buildPlaylist(
+      id = "smart_custom_${rule.id}",
+      title = rule.name,
+      subtitle = subtitle,
+      category = SmartPlaylistCategory.CUSTOM,
+      badgeLabel = "CUSTOM",
+      tracks = orderForDjAutoMix(matches),
+      accentColorHex = 0xFF00C2A8,
+      secondaryColorHex = 0xFF6366F1
+    )
+  }
+
   fun generateSmartPlaylists(
     songs: List<Song>,
-    playLogs: List<PlayLogEntity> = emptyList()
+    playLogs: List<PlayLogEntity> = emptyList(),
+    customRules: List<CustomSmartPlaylistRule> = emptyList()
   ): List<SmartPlaylist> {
     if (songs.isEmpty()) return emptyList()
 
@@ -66,6 +178,63 @@ object SmartPlaylistEngine {
     }
 
     val playlists = mutableListOf<SmartPlaylist>()
+
+    // 0. USER CUSTOM RULES
+    customRules.forEach { rule ->
+      playlists += generateCustomPlaylist(rule, enriched, playCountBySongId)
+    }
+
+    // 0.5 BEHAVIORAL SMART AUTO-PLAYLISTS
+    val heavyRotation = enriched
+      .filter { (playCountBySongId[it.id] ?: 0) >= 2 }
+      .sortedByDescending { (playCountBySongId[it.id] ?: 0) * 10 + if (it.isFavorite) 3 else 0 }
+      .take(MAX_TRACKS_PER_PLAYLIST)
+    if (heavyRotation.size >= MIN_TRACKS_PER_PLAYLIST) {
+      playlists += buildPlaylist(
+        id = "smart_auto_heavy_rotation",
+        title = "Heavy Rotation",
+        subtitle = "Your most replayed tracks right now",
+        category = SmartPlaylistCategory.SMART,
+        badgeLabel = "SMART",
+        tracks = orderForDjAutoMix(heavyRotation),
+        accentColorHex = 0xFFFF6B35,
+        secondaryColorHex = 0xFFF59E0B
+      )
+    }
+
+    val recentLibraryAdds = enriched
+      .filter { it.addedAtMs > 0L }
+      .sortedByDescending { it.addedAtMs }
+      .take(MAX_TRACKS_PER_PLAYLIST)
+    if (recentLibraryAdds.size >= MIN_TRACKS_PER_PLAYLIST) {
+      playlists += buildPlaylist(
+        id = "smart_auto_recent_adds",
+        title = "Fresh Imports",
+        subtitle = "Newest additions to your library",
+        category = SmartPlaylistCategory.SMART,
+        badgeLabel = "SMART",
+        tracks = orderForDjAutoMix(recentLibraryAdds),
+        accentColorHex = 0xFF10B981,
+        secondaryColorHex = 0xFF06B6D4
+      )
+    }
+
+    val unheardFavorites = enriched
+      .filter { it.isFavorite && (playCountBySongId[it.id] ?: 0) <= 1 }
+      .sortedByDescending { it.addedAtMs }
+      .take(MAX_TRACKS_PER_PLAYLIST)
+    if (unheardFavorites.size >= MIN_TRACKS_PER_PLAYLIST) {
+      playlists += buildPlaylist(
+        id = "smart_auto_unheard_favs",
+        title = "Unheard Favorites",
+        subtitle = "Liked songs ready for another spin",
+        category = SmartPlaylistCategory.SMART,
+        badgeLabel = "SMART",
+        tracks = orderForDjAutoMix(unheardFavorites),
+        accentColorHex = 0xFFEC4899,
+        secondaryColorHex = 0xFF8B5CF6
+      )
+    }
 
     // 1. MOOD SMART PLAYLISTS
     val chillTracks = enriched

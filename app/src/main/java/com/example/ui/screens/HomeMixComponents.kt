@@ -400,25 +400,26 @@ fun ArtistMixCard(
             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
           )
         }
-        Surface(
-          shape = CircleShape,
-          color = AurixTealAccent,
+        IconButton(
+          onClick = onPlayMix,
           modifier = Modifier
             .align(Alignment.BottomEnd)
-            .padding(6.dp)
             .minimumInteractiveComponentSize()
-            .size(36.dp)
-            .clip(CircleShape)
-            .clickable { onPlayMix() }
             .testTag("artist_mix_play_${mix.id}")
         ) {
-          Box(contentAlignment = Alignment.Center) {
-            Icon(
-              imageVector = Icons.Rounded.PlayArrow,
-              contentDescription = stringResource(id = R.string.album_action_play),
-              tint = Color(0xFF06201C),
-              modifier = Modifier.size(20.dp)
-            )
+          Surface(
+            shape = CircleShape,
+            color = AurixTealAccent,
+            modifier = Modifier.size(36.dp)
+          ) {
+            Box(contentAlignment = Alignment.Center) {
+              Icon(
+                imageVector = Icons.Rounded.PlayArrow,
+                contentDescription = stringResource(id = R.string.album_action_play),
+                tint = Color(0xFF06201C),
+                modifier = Modifier.size(20.dp)
+              )
+            }
           }
         }
       }
@@ -508,6 +509,9 @@ fun PersonalMixCard(
           )
       ) {
         val coverTrack = mix.tracks.firstOrNull()
+        val collageUrls = mix.tracks.mapNotNull { t ->
+          t.artworkUrl.takeIf { it.isNotBlank() && it != APP_ICON_ARTWORK }
+        }.distinct().take(4)
         if (mix.artworkUrl.isNotBlank() && mix.artworkUrl != APP_ICON_ARTWORK) {
           val mixCoverReq = com.example.ui.image.rememberCrispArtworkRequest(model = mix.artworkUrl)
           AsyncImage(
@@ -515,6 +519,15 @@ fun PersonalMixCard(
             contentDescription = mix.title,
             contentScale = ContentScale.Crop,
             filterQuality = com.example.ui.image.AurixImagePipeline.ARTWORK_FILTER_QUALITY,
+            modifier = Modifier.fillMaxSize()
+          )
+        } else if (collageUrls.size >= 2) {
+          MixMosaicArtwork(
+            artworkUrls = collageUrls,
+            title = mix.title,
+            icon = Icons.Rounded.QueueMusic,
+            accentColor = accentColor,
+            darkTheme = darkTheme,
             modifier = Modifier.fillMaxSize()
           )
         } else if (coverTrack != null) {
@@ -563,23 +576,25 @@ fun PersonalMixCard(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
           )
-          Surface(
-            shape = CircleShape,
-            color = Color.White,
+          IconButton(
+            onClick = onPlayMix,
             modifier = Modifier
               .minimumInteractiveComponentSize()
-              .size(34.dp)
-              .clip(CircleShape)
-              .clickable { onPlayMix() }
               .testTag("personal_mix_play_${mix.id}")
           ) {
-            Box(contentAlignment = Alignment.Center) {
-              Icon(
-                imageVector = Icons.Rounded.PlayArrow,
-                contentDescription = stringResource(id = R.string.album_action_play),
-                tint = Color(0xFF0A0E1A),
-                modifier = Modifier.size(20.dp)
-              )
+            Surface(
+              shape = CircleShape,
+              color = Color.White,
+              modifier = Modifier.size(34.dp)
+            ) {
+              Box(contentAlignment = Alignment.Center) {
+                Icon(
+                  imageVector = Icons.Rounded.PlayArrow,
+                  contentDescription = stringResource(id = R.string.album_action_play),
+                  tint = Color(0xFF0A0E1A),
+                  modifier = Modifier.size(20.dp)
+                )
+              }
             }
           }
         }

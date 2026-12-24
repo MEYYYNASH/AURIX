@@ -154,11 +154,16 @@ fun SettingsScreen(
   onResetEq: () -> Unit = {},
   onToggleLoudnessNorm: (Boolean) -> Unit = {},
   onLoudnessTargetGainChanged: (Int) -> Unit = {},
+  onReplayGainModeChanged: (com.example.playback.ReplayGainMode) -> Unit = {},
+  onReplayGainPreampChanged: (Float) -> Unit = {},
+  onReplayGainPreventClippingChanged: (Boolean) -> Unit = {},
   onToggleAutoBtEq: (Boolean) -> Unit = {},
   onSelectRoutePreset: (AudioOutputRoute, EqPreset) -> Unit = { _, _ -> },
   crossfadeSettings: CrossfadeSettings = CrossfadeSettings(),
   onCrossfadeSecondsChanged: (Int) -> Unit = {},
   onCrossfadeManualSkipChanged: (Boolean) -> Unit = {},
+  onGaplessPlaybackChanged: (Boolean) -> Unit = {},
+  onSkipSilenceChanged: (Boolean) -> Unit = {},
   hiddenSongsCount: Int = 0,
   blockedArtistsCount: Int = 0,
   onClearHiddenAndBlocked: () -> Unit = {},
@@ -2180,20 +2185,58 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium, lineHeight = 22.sp),
                 color = MaterialTheme.colorScheme.onSurface
               )
+              val gaplessLabel = if (crossfadeSettings.gaplessPlaybackEnabled) {
+                stringResource(id = R.string.gapless_short_on)
+              } else {
+                stringResource(id = R.string.gapless_short_off)
+              }
               Text(
                 text = if (crossfadeActive) {
-                  stringResource(id = R.string.crossfade_seconds_active, crossfadeSettings.durationSeconds)
+                  "${stringResource(id = R.string.crossfade_seconds_active, crossfadeSettings.durationSeconds)} · $gaplessLabel"
                 } else {
-                  stringResource(id = R.string.crossfade_off)
+                  "${stringResource(id = R.string.crossfade_off)} · $gaplessLabel"
                 },
                 style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
-                color = if (crossfadeActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                color = if (crossfadeActive || crossfadeSettings.gaplessPlaybackEnabled) {
+                  MaterialTheme.colorScheme.primary
+                } else {
+                  MaterialTheme.colorScheme.onSurfaceVariant
+                }
               )
             }
             Icon(
               imageVector = Icons.Rounded.GraphicEq,
               contentDescription = null,
               tint = if (crossfadeActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+          }
+
+          HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .clickable { onGaplessPlaybackChanged(!crossfadeSettings.gaplessPlaybackEnabled) }
+              .padding(horizontal = 18.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = stringResource(id = R.string.gapless_playback_title),
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium, lineHeight = 22.sp),
+                color = MaterialTheme.colorScheme.onSurface
+              )
+              Text(
+                text = stringResource(id = R.string.gapless_playback_subtitle),
+                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+              )
+            }
+            Switch(
+              checked = crossfadeSettings.gaplessPlaybackEnabled,
+              onCheckedChange = onGaplessPlaybackChanged,
+              modifier = Modifier.testTag("settings_gapless_toggle")
             )
           }
 
@@ -2969,6 +3012,9 @@ fun SettingsScreen(
       onReset = onResetEq,
       onToggleLoudnessNorm = onToggleLoudnessNorm,
       onLoudnessTargetGainChanged = onLoudnessTargetGainChanged,
+      onReplayGainModeChanged = onReplayGainModeChanged,
+      onReplayGainPreampChanged = onReplayGainPreampChanged,
+      onReplayGainPreventClippingChanged = onReplayGainPreventClippingChanged,
       onToggleAutoBtEq = onToggleAutoBtEq,
       onSelectRoutePreset = onSelectRoutePreset,
       onDismiss = { showEqualizerSheet = false }
@@ -2981,6 +3027,8 @@ fun SettingsScreen(
       reducedMotion = reducedMotion,
       onDurationChanged = onCrossfadeSecondsChanged,
       onManualSkipChanged = onCrossfadeManualSkipChanged,
+      onGaplessChanged = onGaplessPlaybackChanged,
+      onSkipSilenceChanged = onSkipSilenceChanged,
       onDismiss = { showCrossfadeSheet = false }
     )
   }

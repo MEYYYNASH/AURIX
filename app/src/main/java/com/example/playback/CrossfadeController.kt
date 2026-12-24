@@ -16,7 +16,9 @@ data class CrossfadeSettings(
   val isCrossfading: Boolean = false,
   val djAutoMixEnabled: Boolean = false,
   val activeBeatfadeSeconds: Int = 0,
-  val activeBpmMatchPercent: Int = 0
+  val activeBpmMatchPercent: Int = 0,
+  val gaplessPlaybackEnabled: Boolean = true,
+  val skipSilenceEnabled: Boolean = false
 ) {
   /**
    * Effective transition duration used by PlaybackService:
@@ -42,7 +44,9 @@ object CrossfadeController {
   fun restoreSettings(
     durationSeconds: Int,
     fadeOnManualSkip: Boolean,
-    djAutoMixEnabled: Boolean = false
+    djAutoMixEnabled: Boolean = false,
+    gaplessPlaybackEnabled: Boolean = true,
+    skipSilenceEnabled: Boolean = false
   ) {
     _state.value = CrossfadeSettings(
       durationSeconds = durationSeconds.coerceIn(MIN_SECONDS, MAX_SECONDS),
@@ -50,7 +54,9 @@ object CrossfadeController {
       isCrossfading = false,
       djAutoMixEnabled = djAutoMixEnabled,
       activeBeatfadeSeconds = if (djAutoMixEnabled) DEFAULT_DJ_BEATFADE_SECONDS else 0,
-      activeBpmMatchPercent = if (djAutoMixEnabled) 100 else 0
+      activeBpmMatchPercent = if (djAutoMixEnabled) 100 else 0,
+      gaplessPlaybackEnabled = gaplessPlaybackEnabled,
+      skipSilenceEnabled = skipSilenceEnabled
     )
   }
 
@@ -62,6 +68,16 @@ object CrossfadeController {
 
   fun setFadeOnManualSkip(enabled: Boolean): CrossfadeSettings {
     _state.update { it.copy(fadeOnManualSkip = enabled) }
+    return _state.value
+  }
+
+  fun setGaplessPlaybackEnabled(enabled: Boolean): CrossfadeSettings {
+    _state.update { it.copy(gaplessPlaybackEnabled = enabled) }
+    return _state.value
+  }
+
+  fun setSkipSilenceEnabled(enabled: Boolean): CrossfadeSettings {
+    _state.update { it.copy(skipSilenceEnabled = enabled) }
     return _state.value
   }
 

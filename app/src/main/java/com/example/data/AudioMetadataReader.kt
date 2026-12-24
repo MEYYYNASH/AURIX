@@ -22,7 +22,11 @@ data class ExtractedAudioMetadata(
   val trackNumber: Int,
   val year: String,
   val durationSeconds: Long,
-  val embeddedArtworkUri: String
+  val embeddedArtworkUri: String,
+  val replayGainTrackDb: Float? = null,
+  val replayGainAlbumDb: Float? = null,
+  val replayGainTrackPeak: Float? = null,
+  val replayGainAlbumPeak: Float? = null
 )
 
 object AudioMetadataReader {
@@ -86,6 +90,9 @@ object AudioMetadataReader {
     var year = ""
     var durationSec = 0L
     var embeddedArtworkUri = ""
+    val replayGain = runCatching {
+      com.example.playback.ReplayGainEngine.parseFromUri(context, uri, songId)
+    }.getOrNull()
 
     val retriever = MediaMetadataRetriever()
     try {
@@ -125,7 +132,11 @@ object AudioMetadataReader {
       trackNumber = trackNumber,
       year = year,
       durationSeconds = durationSec,
-      embeddedArtworkUri = embeddedArtworkUri
+      embeddedArtworkUri = embeddedArtworkUri,
+      replayGainTrackDb = replayGain?.trackGainDb,
+      replayGainAlbumDb = replayGain?.albumGainDb,
+      replayGainTrackPeak = replayGain?.trackPeak,
+      replayGainAlbumPeak = replayGain?.albumPeak
     )
   }
 

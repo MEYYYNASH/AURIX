@@ -29,12 +29,14 @@ data class TrackMetadataOverride(
   fun applyTo(song: Song): Song {
     val nextTitle = title?.takeIf { it.isNotBlank() } ?: song.title
     val nextArtist = artist?.takeIf { it.isNotBlank() } ?: song.artist
+    val nextAlbum = album?.takeIf { it.isNotBlank() } ?: song.album
     val nextYear = year?.takeIf { it.isNotBlank() } ?: song.year
     val nextGenre = genre?.takeIf { it.isNotBlank() } ?: song.genre
     val nextArtwork = artworkPath?.takeIf { it.isNotBlank() } ?: song.artworkUrl
     return song.copy(
       title = nextTitle,
       artist = nextArtist,
+      album = nextAlbum,
       year = nextYear,
       genre = nextGenre,
       artworkUrl = nextArtwork

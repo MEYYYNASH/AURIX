@@ -63,6 +63,9 @@ fun EqualizerSheet(
   onVirtualizerChanged: (Int) -> Unit = {},
   onToggleLoudnessNorm: (Boolean) -> Unit = {},
   onLoudnessTargetGainChanged: (Int) -> Unit = {},
+  onReplayGainModeChanged: (com.example.playback.ReplayGainMode) -> Unit = {},
+  onReplayGainPreampChanged: (Float) -> Unit = {},
+  onReplayGainPreventClippingChanged: (Boolean) -> Unit = {},
   onToggleAutoBtEq: (Boolean) -> Unit = {},
   onSelectRoutePreset: (com.example.playback.AudioOutputRoute, EqPreset) -> Unit = { _, _ -> },
   onReset: () -> Unit,
@@ -746,6 +749,147 @@ fun EqualizerSheet(
                   .weight(1f)
                   .testTag("eq_loudness_gain_slider")
               )
+            }
+          }
+
+          HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+
+          // ReplayGain Volume Leveling (Off / Track / Album + Preamp + Anti-Clipping)
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f)
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.GraphicEq,
+                  contentDescription = null,
+                  tint = if (state.replayGainMode != com.example.playback.ReplayGainMode.OFF) {
+                    accent
+                  } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                  },
+                  modifier = Modifier.size(18.dp)
+                )
+                Column {
+                  Text(
+                    text = stringResource(id = R.string.replaygain_title),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface
+                  )
+                  Text(
+                    text = if (state.replayGainMode == com.example.playback.ReplayGainMode.OFF) {
+                      stringResource(id = R.string.replaygain_subtitle_off)
+                    } else {
+                      val activeSign = if (state.activeReplayGainDb >= 0f) "+" else ""
+                      stringResource(
+                        id = R.string.replaygain_subtitle_active,
+                        "$activeSign${String.format("%.1f", state.activeReplayGainDb)} dB"
+                      )
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (state.replayGainMode != com.example.playback.ReplayGainMode.OFF) {
+                      accent
+                    } else {
+                      MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                  )
+                }
+              }
+            }
+
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+              listOf(
+                com.example.playback.ReplayGainMode.OFF to stringResource(id = R.string.replaygain_mode_off),
+                com.example.playback.ReplayGainMode.TRACK to stringResource(id = R.string.replaygain_mode_track),
+                com.example.playback.ReplayGainMode.ALBUM to stringResource(id = R.string.replaygain_mode_album)
+              ).forEach { (mode, label) ->
+                val selected = state.replayGainMode == mode
+                Surface(
+                  onClick = { onReplayGainModeChanged(mode) },
+                  shape = CircleShape,
+                  color = if (selected) accent.copy(alpha = if (isDark) 0.24f else 0.14f) else Color.White.copy(alpha = if (isDark) 0.05f else 0.55f),
+                  border = BorderStroke(
+                    1.dp,
+                    if (selected) accent.copy(alpha = 0.65f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
+                  ),
+                  modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("eq_replaygain_mode_${mode.id}")
+                ) {
+                  Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                    Text(
+                      text = label,
+                      style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                      ),
+                      color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis
+                    )
+                  }
+                }
+              }
+            }
+
+            if (state.replayGainMode != com.example.playback.ReplayGainMode.OFF) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+              ) {
+                val sign = if (state.replayGainPreampDb > 0f) "+" else ""
+                Text(
+                  text = stringResource(
+                    id = R.string.replaygain_preamp_value,
+                    "$sign${String.format("%.1f", state.replayGainPreampDb)}"
+                  ),
+                  style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                  color = accent,
+                  modifier = Modifier.width(88.dp)
+                )
+                Slider(
+                  value = state.replayGainPreampDb,
+                  onValueChange = { raw ->
+                    val stepped = (raw * 2f).roundToInt() / 2f
+                    onReplayGainPreampChanged(stepped.coerceIn(-12f, 12f))
+                  },
+                  valueRange = -12f..12f,
+                  modifier = Modifier
+                    .weight(1f)
+                    .testTag("eq_replaygain_preamp_slider")
+                )
+              }
+
+              Row(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .clickable { onReplayGainPreventClippingChanged(!state.replayGainPreventClipping) }
+                  .padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+              ) {
+                Text(
+                  text = stringResource(id = R.string.replaygain_prevent_clipping),
+                  style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  modifier = Modifier.weight(1f)
+                )
+                Switch(
+                  checked = state.replayGainPreventClipping,
+                  onCheckedChange = onReplayGainPreventClippingChanged,
+                  modifier = Modifier.testTag("eq_replaygain_clipping_switch")
+                )
+              }
             }
           }
         }

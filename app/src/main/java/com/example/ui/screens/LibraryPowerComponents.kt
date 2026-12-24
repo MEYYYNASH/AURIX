@@ -616,6 +616,7 @@ fun LibraryMultiSelectActionBar(
   onPlayNextBatch: () -> Unit,
   onFavoriteBatch: () -> Unit,
   onAddToAlbumBatch: () -> Unit,
+  onBatchEditTags: (() -> Unit)? = null,
   onRemoveBatch: () -> Unit,
   onCancel: () -> Unit,
   modifier: Modifier = Modifier
@@ -902,6 +903,19 @@ fun LibraryMultiSelectActionBar(
           modifier = Modifier.weight(1f).testTag("multiselect_add_album"),
           onClick = onAddToAlbumBatch
         )
+        if (onBatchEditTags != null) {
+          MultiSelectChipAction(
+            icon = Icons.Rounded.EditNote,
+            label = stringResource(id = R.string.library_batch_tags),
+            enabled = hasSelection,
+            revealed = revealActionChips,
+            staggerDelayMs = 140,
+            tint = Color(0xFF14B8A6),
+            darkTheme = darkTheme,
+            modifier = Modifier.weight(1f).testTag("multiselect_batch_tags"),
+            onClick = onBatchEditTags
+          )
+        }
         MultiSelectChipAction(
           icon = Icons.Rounded.DeleteOutline,
           label = stringResource(id = R.string.library_batch_remove),

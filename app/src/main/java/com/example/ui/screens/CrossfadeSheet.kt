@@ -59,6 +59,8 @@ fun CrossfadeSheet(
   reducedMotion: Boolean = false,
   onDurationChanged: (Int) -> Unit,
   onManualSkipChanged: (Boolean) -> Unit,
+  onGaplessChanged: (Boolean) -> Unit = {},
+  onSkipSilenceChanged: (Boolean) -> Unit = {},
   onDismiss: () -> Unit
 ) {
   val surfaceColor = MaterialTheme.colorScheme.surface
@@ -652,6 +654,82 @@ fun CrossfadeSheet(
             checked = settings.fadeOnManualSkip,
             onCheckedChange = onManualSkipChanged,
             modifier = Modifier.testTag("crossfade_manual_skip_switch")
+          )
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+        HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // True Gapless Playback toggle
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onGaplessChanged(!settings.gaplessPlaybackEnabled) }
+            .padding(vertical = 4.dp),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(
+              text = stringResource(id = R.string.gapless_playback_title),
+              style = MaterialTheme.typography.bodyMedium.copy(
+                fontSize = 14.5.sp,
+                lineHeight = 20.sp,
+                fontWeight = FontWeight.SemiBold
+              ),
+              color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+              text = stringResource(id = R.string.gapless_playback_subtitle),
+              style = MaterialTheme.typography.bodySmall.copy(
+                fontSize = 12.5.sp,
+                lineHeight = 18.sp
+              ),
+              color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+          }
+          Switch(
+            checked = settings.gaplessPlaybackEnabled,
+            onCheckedChange = onGaplessChanged,
+            modifier = Modifier.testTag("crossfade_gapless_switch")
+          )
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Skip Silence toggle
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onSkipSilenceChanged(!settings.skipSilenceEnabled) }
+            .padding(vertical = 4.dp),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(
+              text = stringResource(id = R.string.skip_silence_title),
+              style = MaterialTheme.typography.bodyMedium.copy(
+                fontSize = 14.5.sp,
+                lineHeight = 20.sp,
+                fontWeight = FontWeight.SemiBold
+              ),
+              color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+              text = stringResource(id = R.string.skip_silence_subtitle),
+              style = MaterialTheme.typography.bodySmall.copy(
+                fontSize = 12.5.sp,
+                lineHeight = 18.sp
+              ),
+              color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+          }
+          Switch(
+            checked = settings.skipSilenceEnabled,
+            onCheckedChange = onSkipSilenceChanged,
+            modifier = Modifier.testTag("crossfade_skip_silence_switch")
           )
         }
       }

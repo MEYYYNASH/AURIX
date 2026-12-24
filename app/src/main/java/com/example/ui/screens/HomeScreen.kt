@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.model.Song
+import com.example.playback.FastPreviewState
 import com.example.recommendation.*
 import com.example.ui.glass.AurixCrystalTone
 import com.example.ui.glass.GlassSegmented
@@ -164,9 +165,14 @@ fun HomeScreen(
   onToggleDjAutoMix: (Boolean) -> Unit = {},
   onOpenSmartPlaylist: (SmartPlaylist) -> Unit = {},
   onStartDjMix: (SmartPlaylist) -> Unit = {},
+  onCreateSmartRule: () -> Unit = {},
+  onDeleteCustomSmartRule: (String) -> Unit = {},
   activePlayerSkinId: String = AurixPlayerSkin.POP.id,
   onSelectPlayerSkin: (String) -> Unit = {},
   onApplyVideoThemePreset: (VideoThemePreset) -> Unit = {},
+  fastPreviewState: FastPreviewState = FastPreviewState(),
+  onPreviewClick: (Song) -> Unit = {},
+  onPrefetchPreviews: (List<Song>) -> Unit = {},
   onSongClick: (Song, List<Song>) -> Unit,
   onFavoriteClick: (Song) -> Unit
 ) {
@@ -186,6 +192,12 @@ fun HomeScreen(
       (tiktokViralChartSongs + featuredTracks).distinctBy { it.id }
     } else {
       featuredTracks
+    }
+  }
+
+  LaunchedEffect(trendingSongs.take(8)) {
+    if (trendingSongs.isNotEmpty()) {
+      onPrefetchPreviews(trendingSongs.take(8))
     }
   }
 
@@ -419,6 +431,7 @@ fun HomeScreen(
             myMixes = myMixes,
             smartPlaylists = smartPlaylists,
             musicDna = musicDna,
+            fastPreviewState = fastPreviewState,
             darkTheme = darkTheme,
             onOpenDailyDiscovery = onOpenDailyDiscovery,
             onOpenDiscoverWeekly = onOpenDiscoverWeekly,
@@ -427,6 +440,7 @@ fun HomeScreen(
             onOpenSmartPlaylist = onOpenSmartPlaylist,
             onOpenInsights = onOpenInsights,
             onPlayTracks = onPlayTracks,
+            onPreviewSong = onPreviewClick,
             onSeeAllMixes = { homeVideoTab = 1 }
           )
         }
@@ -439,10 +453,12 @@ fun HomeScreen(
             selectedFeed = selectedFeed,
             currentSongId = currentSong?.id,
             isPlaying = isPlaying,
+            fastPreviewState = fastPreviewState,
             darkTheme = darkTheme,
             onSelectFeed = onSelectFeed,
             onRefresh = onRefreshDailyFeed,
             onSongClick = onSongClick,
+            onPreviewClick = onPreviewClick,
             onFavoriteClick = onFavoriteClick
           )
         }
@@ -529,7 +545,9 @@ fun HomeScreen(
               reducedMotion = reducedMotion,
               onToggleDjAutoMix = onToggleDjAutoMix,
               onOpenPlaylist = onOpenSmartPlaylist,
-              onStartDjMix = onStartDjMix
+              onStartDjMix = onStartDjMix,
+              onCreateCustomRule = onCreateSmartRule,
+              onDeleteCustomRule = onDeleteCustomSmartRule
             )
           }
         }

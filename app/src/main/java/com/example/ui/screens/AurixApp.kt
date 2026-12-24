@@ -33,6 +33,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -56,6 +57,7 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -75,6 +77,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
@@ -492,6 +496,7 @@ private fun AurixMainShell(
   val batchLyricsProgress by viewModel.batchLyricsProgress.collectAsStateWithLifecycle()
   val equalizerState by viewModel.equalizerState.collectAsStateWithLifecycle()
   val crossfadeSettings by viewModel.crossfadeSettings.collectAsStateWithLifecycle()
+  val fastPreviewState by viewModel.fastPreviewState.collectAsStateWithLifecycle()
   val hiddenSongIds by viewModel.hiddenSongIds.collectAsStateWithLifecycle()
   val blockedArtists by viewModel.blockedArtists.collectAsStateWithLifecycle()
   val albumTracks by viewModel.albumTracks.collectAsStateWithLifecycle()
@@ -534,6 +539,9 @@ private fun AurixMainShell(
   val downloadStorageCapMb by viewModel.downloadStorageCapMb.collectAsStateWithLifecycle()
   val trackOverrides by viewModel.trackOverrides.collectAsStateWithLifecycle()
   val smartPlaylists by viewModel.smartPlaylists.collectAsStateWithLifecycle()
+  val batchTagProgress by viewModel.batchTagProgress.collectAsStateWithLifecycle()
+  var batchTagSongs by remember { mutableStateOf<List<com.example.model.Song>?>(null) }
+  var showSmartRuleBuilder by remember { mutableStateOf(false) }
   var orbiMoodOverride by remember { mutableStateOf<OrbiMood?>(null) }
   var isLibraryCreateAlbumOpen by remember { mutableStateOf(false) }
   val developerModeUnlocked by viewModel.developerModeUnlocked.collectAsStateWithLifecycle()
@@ -1031,6 +1039,8 @@ private fun AurixMainShell(
               onToggleDjAutoMix = { enabled -> viewModel.setDjAutoMixEnabled(enabled) },
               onOpenSmartPlaylist = { sp -> currentScreen = Screen.PlaylistDetail(sp.id) },
               onStartDjMix = { sp -> viewModel.playSmartPlaylist(sp, enableDjMix = true) },
+              onCreateSmartRule = { showSmartRuleBuilder = true },
+              onDeleteCustomSmartRule = { ruleId -> viewModel.deleteCustomSmartPlaylistRule(ruleId) },
               activePlayerSkinId = playerSkinId,
               onSelectPlayerSkin = { viewModel.setPlayerSkin(it) },
               onApplyVideoThemePreset = { preset ->
@@ -1040,6 +1050,9 @@ private fun AurixMainShell(
                 viewModel.setAccentColor(preset.accentHex)
                 viewModel.setPlayerSkin(preset.playerSkinId)
               },
+              fastPreviewState = fastPreviewState,
+              onPreviewClick = { viewModel.toggleSongPreview(it) },
+              onPrefetchPreviews = { viewModel.prefetchSongPreviews(it) },
               onSongClick = { song, queue -> viewModel.playSong(song, queue) },
               onFavoriteClick = { viewModel.toggleFavorite(it) }
             )
@@ -1534,6 +1547,10 @@ private fun AurixMainShell(
               onPlayNextBatch = { songs -> viewModel.playNextBatch(songs) },
               onFavoriteBatch = { songs -> viewModel.favoriteBatch(songs) },
               onRemoveBatch = { songs -> viewModel.removeSongsBatch(songs) },
+              onBatchEditTags = { songs -> batchTagSongs = songs },
+              smartPlaylists = smartPlaylists,
+              onOpenSmartPlaylist = { sp -> currentScreen = Screen.PlaylistDetail(sp.id) },
+              onCreateSmartRule = { showSmartRuleBuilder = true },
               onSongClick = { song ->
                 val listQueue = when (libraryTab) {
                   0 -> localSongs
@@ -1726,6 +1743,73 @@ private fun AurixMainShell(
               .padding(bottom = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
           ) {
+            val showPreviewBanner = fastPreviewState.songId != null &&
+              (fastPreviewState.isPlaying || fastPreviewState.isLoading)
+            AnimatedVisibility(
+              visible = showPreviewBanner,
+              enter = if (reducedMotion) fadeIn(snap()) else fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 2 },
+              exit = if (reducedMotion) fadeOut(snap()) else fadeOut(tween(150)) + slideOutVertically(tween(180)) { it / 2 }
+            ) {
+              Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surface.copy(alpha = if (darkTheme) 0.94f else 0.96f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                shadowElevation = 6.dp,
+                modifier = Modifier
+                  .padding(horizontal = 24.dp, vertical = 6.dp)
+                  .testTag("fast_preview_banner")
+              ) {
+                Row(
+                  modifier = Modifier.padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                  if (fastPreviewState.isLoading) {
+                    CircularProgressIndicator(
+                      modifier = Modifier.size(18.dp),
+                      strokeWidth = 2.dp,
+                      color = MaterialTheme.colorScheme.primary
+                    )
+                  } else {
+                    CircularProgressIndicator(
+                      progress = { fastPreviewState.progress.coerceIn(0.04f, 1f) },
+                      modifier = Modifier.size(18.dp),
+                      strokeWidth = 2.dp,
+                      color = MaterialTheme.colorScheme.primary,
+                      trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
+                    )
+                  }
+                  Column(modifier = Modifier.weight(1f, fill = false)) {
+                    Text(
+                      text = stringResource(id = R.string.preview_active_badge),
+                      style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, fontSize = 10.sp),
+                      color = MaterialTheme.colorScheme.primary,
+                      maxLines = 1
+                    )
+                    Text(
+                      text = "${fastPreviewState.title} · ${fastPreviewState.artist}",
+                      style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                      color = MaterialTheme.colorScheme.onSurface,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis
+                    )
+                  }
+                  IconButton(
+                    onClick = { viewModel.stopSongPreview() },
+                    modifier = Modifier
+                      .minimumInteractiveComponentSize()
+                      .testTag("fast_preview_banner_stop")
+                  ) {
+                    Icon(
+                      imageVector = Icons.Rounded.Stop,
+                      contentDescription = stringResource(id = R.string.preview_song_stop_cd),
+                      tint = MaterialTheme.colorScheme.primary,
+                      modifier = Modifier.size(18.dp)
+                    )
+                  }
+                }
+              }
+            }
             val showTopFloatingMiniPlayer = currentSong != null
 
             // Pure GPU-composited slide-up + scale-in (no expandVertically/shrinkVertically layout thrash at 120Hz)
@@ -2103,6 +2187,9 @@ private fun AurixMainShell(
             onResetEq = { viewModel.resetEqualizer() },
             onToggleLoudnessNorm = { viewModel.setLoudnessNormEnabled(it) },
             onLoudnessTargetGainChanged = { viewModel.setLoudnessTargetGainMb(it) },
+            onReplayGainModeChanged = { viewModel.setReplayGainMode(it) },
+            onReplayGainPreampChanged = { viewModel.setReplayGainPreampDb(it) },
+            onReplayGainPreventClippingChanged = { viewModel.setReplayGainPreventClipping(it) },
             onToggleAutoBtEq = { viewModel.setAutoSwitchBluetoothEq(it) },
             onSelectRoutePreset = { route, preset -> viewModel.setEqRoutePreset(route, preset) },
             queue = queue,
@@ -2296,6 +2383,9 @@ private fun AurixMainShell(
           onVirtualizerChanged = { viewModel.setVirtualizerStrength(it) },
           onToggleLoudnessNorm = { viewModel.setLoudnessNormEnabled(it) },
           onLoudnessTargetGainChanged = { viewModel.setLoudnessTargetGainMb(it) },
+          onReplayGainModeChanged = { viewModel.setReplayGainMode(it) },
+          onReplayGainPreampChanged = { viewModel.setReplayGainPreampDb(it) },
+          onReplayGainPreventClippingChanged = { viewModel.setReplayGainPreventClipping(it) },
           onToggleAutoBtEq = { viewModel.setAutoSwitchBluetoothEq(it) },
           onSelectRoutePreset = { route, preset -> viewModel.setEqRoutePreset(route, preset) },
           onReset = { viewModel.resetEqualizer() },
@@ -2587,6 +2677,24 @@ private fun AurixMainShell(
             showOfficialCoverFinderSheet = true
           },
           onDismiss = { editingTrackInfoSong = null }
+        )
+      }
+
+      batchTagSongs?.let { targetSongs ->
+        BatchTagEditorSheet(
+          songs = targetSongs,
+          batchTagProgress = batchTagProgress,
+          reducedMotion = reducedMotion,
+          onApplyBatchTags = { songs, req -> viewModel.applyBatchTagOverrides(songs, req) },
+          onDismiss = { batchTagSongs = null }
+        )
+      }
+
+      if (showSmartRuleBuilder) {
+        SmartRuleBuilderDialog(
+          reducedMotion = reducedMotion,
+          onSaveRule = { rule -> viewModel.addCustomSmartPlaylistRule(rule) },
+          onDismiss = { showSmartRuleBuilder = false }
         )
       }
 
@@ -2965,11 +3073,16 @@ private fun AurixSettingsScreenDestination(
     onResetEq = { viewModel.resetEqualizer() },
     onToggleLoudnessNorm = { viewModel.setLoudnessNormEnabled(it) },
     onLoudnessTargetGainChanged = { viewModel.setLoudnessTargetGainMb(it) },
+    onReplayGainModeChanged = { viewModel.setReplayGainMode(it) },
+    onReplayGainPreampChanged = { viewModel.setReplayGainPreampDb(it) },
+    onReplayGainPreventClippingChanged = { viewModel.setReplayGainPreventClipping(it) },
     onToggleAutoBtEq = { viewModel.setAutoSwitchBluetoothEq(it) },
     onSelectRoutePreset = { route, preset -> viewModel.setEqRoutePreset(route, preset) },
     crossfadeSettings = crossfadeSettings,
     onCrossfadeSecondsChanged = { viewModel.setCrossfadeSeconds(it) },
     onCrossfadeManualSkipChanged = { viewModel.setCrossfadeManualSkip(it) },
+    onGaplessPlaybackChanged = { viewModel.setGaplessPlaybackEnabled(it) },
+    onSkipSilenceChanged = { viewModel.setSkipSilenceEnabled(it) },
     hiddenSongsCount = hiddenSongsCount,
     blockedArtistsCount = blockedArtistsCount,
     onClearHiddenAndBlocked = { viewModel.clearHiddenAndBlocked() },

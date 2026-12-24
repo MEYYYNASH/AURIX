@@ -1,12 +1,13 @@
 {
-  "versionName": "2.16.0",
-  "versionCode": 21600,
-  "releaseDate": "2026-12-23",
-  "releaseTimestampMs": 1798081249000,
-  "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.16.0/AURIX-v2.16.0.apk",
-  "sha256": "0b99d20b9acdd312a9684635abcabd547c96ea95ed88b69833f888fd3901ec4c",
+  "versionName": "2.17.0",
+  "versionCode": 21700,
+  "releaseDate": "2026-12-24",
+  "releaseTimestampMs": 1798192800000,
+  "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.17.0/AURIX-v2.17.0.apk",
+  "sha256": "",
   "mandatory": false,
   "notes": [
+    "ReplayGain Leveling, True Gapless Playback, Fast Song Previews, Smart Auto-Playlists & Batch Tag Editor (v2.17.0): Added Track/Album ReplayGain volume leveling with ±12 dB preamp, anti-clipping peak limiter, and local ID3/FLAC/MP4 tag parsing alongside True Gapless playback and Skip Silence in Equalizer, Crossfade & Settings; upgraded Home Mixes with 2×2 mosaic covers, track/duration stats, and instant 15-second chorus song previews across Mixes and Trending charts; and introduced the Multi-Select Batch Tag Editor (artist, album, year, genre, YouTube title cleaning, shared Photo Picker cover art & permanent file embedding) plus behavioral Smart Auto-Playlists (Heavy Rotation, Fresh Imports, Unheard Favorites) and a Custom Smart Rule Builder",
     "Dynamic Animated Artwork Gradients & App-Wide 120Hz Smoothness Overhaul (v2.16.0): Upgraded the player interface across Radial Arc, Classic Glass, Liquid Glass, and Vinyl Turntable with silky GPU-accelerated animated background gradients derived from cached multi-stop album artwork palettes (eliminating wrong-color startup flashes); eliminated app-wide stutter across Home, Search, Library, Settings, and tab switches by removing per-frame glass shimmer recompositions and redundant real-time blur passes on scrolling cards; and isolated player clocks, arc scrubbers, and sound bars to pure draw-phase rendering for locked 120fps motion",
     "Free Vertical Scroll Mini-Player, Drag-Down Collapse & Settings Toggle (v2.15.0): Upgraded the Mini-Player with free bidirectional vertical scroll — smoothly glide up 1:1 to expand Full Player or freely scroll down to close the Mini-Player with an instant 4-second Crystal Liquid Glass Restore pill; added matching free drag-down collapse from Full Player back to Mini-Player across all skins; and added an ON/OFF toggle button in Settings > Playback & Motion",
     "Permanent Audio Cover & Tag Embedding, Shared Cover Expand & App-Wide Telegram Spring Motion (v2.14.0): Permanently embed HD album covers and ID3v2.3 / M4A / FLAC metadata tags (Title, Artist, Album, Year, Genre) directly inside local & downloaded audio files from Edit Track Info and Official Cover Finder while keeping raw audio bitstreams untouched; added Telegram-style elastic overscroll pull-to-stretch and frosted sticky headers on Home and Search; added a GPU-composited Shared Cover Art Expand morph between Mini-Player and Full Player; and added smooth spring entrance & pop-in animations across sheets and dialogs",
@@ -65,5 +66,5 @@
     "Proportional Widget Lyrics & Reliable Release Verification (v2.1.6): Calibrated Home Screen Lyrics widget text sizes and launcher column widths for balanced 1:1 proportions across Small, Wide, and Large widgets (plus live preview); fixed OTA release APK SHA-256 verification against GitHub Release checksum assets",
     "Bundled Full-Unicode Khmer Fonts & Redesigned Glass Widgets (v2.1.5): Real full-Unicode Khmer & Latin .ttf fonts (Dangrek, Kantumruy Pro, Koulen, Noto Sans Khmer, Outfit, Inter) across app & widgets, fixed Khmer line-height clipping, and redesigned AURIX cosmic glass widgets"
   ],
-  "releasePageUrl": "https://github.com/MEYYYNASH/AURIX/releases/tag/v2.16.0"
+  "releasePageUrl": "https://github.com/MEYYYNASH/AURIX/releases/tag/v2.17.0"
 }
