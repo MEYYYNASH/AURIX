@@ -246,7 +246,9 @@ fun SettingsScreen(
   isBatchDownloadingLyrics: Boolean = false,
   batchLyricsProgress: Pair<Int, Int>? = null,
   localSongsCount: Int = 0,
-  onDownloadAllLyricsOffline: () -> Unit = {}
+  onDownloadAllLyricsOffline: () -> Unit = {},
+  miniPlayerFreeScrollEnabled: Boolean = true,
+  onMiniPlayerFreeScrollChanged: (Boolean) -> Unit = {}
 ) {
   val context = LocalContext.current
   val exportBackupLauncher = rememberLauncherForActivityResult(
@@ -306,7 +308,7 @@ fun SettingsScreen(
   val showBackupSection = categoryAllows(SettingsCategory.WIDGETS) &&
     matchesSection("studio widget aurix backup export import restore playlist m3u គាំទ្រ បម្រុងទុក")
   val showAudioSection = categoryAllows(SettingsCategory.AUDIO) &&
-    matchesSection("audio pro eq equalizer bluetooth headphones speaker loudness normalization bass boost virtualizer crossfade dj visualizer navigation bar dynamic background blur dim glass motion youtube clean hidden blocked playback សំឡេង តុល្យភាព ប៊្លូធូស លំនឹង")
+    matchesSection("audio pro eq equalizer bluetooth headphones speaker loudness normalization bass boost virtualizer crossfade dj visualizer navigation bar dynamic background blur dim glass motion mini player free scroll swipe gesture up down dismiss expand youtube clean hidden blocked playback សំឡេង តុល្យភាព ប៊្លូធូស លំនឹង អូស")
   val showLyricsSection = categoryAllows(SettingsCategory.LYRICS) &&
     matchesSection("lyrics animation khmer font dangrek kantumruy koulen noto sync translate translation language offline batch cache ទំនុកច្រៀង អក្សរ ខ្មែរ បកប្រែ ភាសា")
   val showWidgetsSection = categoryAllows(SettingsCategory.WIDGETS) &&
@@ -2010,6 +2012,35 @@ fun SettingsScreen(
                 )
               }
             }
+          }
+
+          HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .clickable { onMiniPlayerFreeScrollChanged(!miniPlayerFreeScrollEnabled) }
+              .padding(horizontal = 18.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = stringResource(id = R.string.settings_mini_player_free_scroll_title),
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium, lineHeight = 22.sp),
+                color = MaterialTheme.colorScheme.onSurface
+              )
+              Text(
+                text = stringResource(id = R.string.settings_mini_player_free_scroll_desc),
+                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+              )
+            }
+            Switch(
+              checked = miniPlayerFreeScrollEnabled,
+              onCheckedChange = onMiniPlayerFreeScrollChanged,
+              modifier = Modifier.testTag("mini_player_free_scroll_toggle")
+            )
           }
 
           HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))

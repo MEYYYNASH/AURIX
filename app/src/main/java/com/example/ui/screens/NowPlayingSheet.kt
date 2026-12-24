@@ -5,6 +5,7 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -25,6 +26,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -52,8 +55,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -63,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import kotlinx.coroutines.launch
 import com.example.R
 import com.example.model.LyricsResult
 import com.example.model.Song
@@ -188,7 +199,8 @@ fun NowPlayingSheet(
   onToggleKhmerTranslation: () -> Unit = {},
   onRetryKhmerTranslation: () -> Unit = {},
   currentLanguage: String = "en",
-  onSetLanguage: (String) -> Unit = {}
+  onSetLanguage: (String) -> Unit = {},
+  freeScrollCollapseEnabled: Boolean = true
 ) {
   BackHandler { onClose() }
   LaunchedEffect(song.id) {
@@ -232,10 +244,96 @@ fun NowPlayingSheet(
   )
 
   val rootInteraction = remember { MutableInteractionSource() }
+  val sheetDensity = LocalDensity.current
+  val sheetViewConfig = LocalViewConfiguration.current
+  val sheetHaptic = LocalHapticFeedback.current
+  val sheetScope = rememberCoroutineScope()
+  val sheetDragOffsetY = remember { Animatable(0f) }
+  val sheetDismissThresholdPx = with(sheetDensity) { 92.dp.toPx() }
+  LaunchedEffect(song.id) {
+    sheetDragOffsetY.snapTo(0f)
+  }
+
   BoxWithConstraints(
     modifier = Modifier
       .fillMaxSize()
+      .graphicsLayer {
+        val dy = sheetDragOffsetY.value
+        if (dy > 0.5f) {
+          val frac = (dy / sheetDismissThresholdPx).coerceIn(0f, 1.4f)
+          translationY = dy
+          val s = if (reducedMotion) 1f else (1f - frac.coerceAtMost(1.2f) * 0.055f)
+          scaleX = s
+          scaleY = s
+          alpha = (1f - frac * 0.22f).coerceIn(0.65f, 1f)
+          val radiusPx = (28.dp.toPx() * frac.coerceAtMost(1f))
+          if (radiusPx > 1f) {
+            shape = RoundedCornerShape(radiusPx)
+            clip = true
+          }
+        }
+      }
       .background(Color(0xFF0C0F16))
+      .pointerInput(freeScrollCollapseEnabled, isStudioFourSkin, reducedMotion) {
+        if (!freeScrollCollapseEnabled || isStudioFourSkin) return@pointerInput
+        val slopPx = sheetViewConfig.touchSlop.coerceAtLeast(8.dp.toPx())
+        awaitEachGesture {
+          val down = awaitFirstDown(requireUnconsumed = false)
+          val tracker = VelocityTracker()
+          tracker.addPosition(down.uptimeMillis, down.position)
+          var totalDx = 0f
+          var totalDy = 0f
+          var activeDrag = false
+          var abortedForChild = false
+
+          while (true) {
+            val event = awaitPointerEvent()
+            val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull() ?: break
+            if (!change.pressed) break
+            if (change.isConsumed && !activeDrag) {
+              abortedForChild = true
+              break
+            }
+            tracker.addPosition(change.uptimeMillis, change.position)
+            val delta = change.positionChange()
+            if (!activeDrag) {
+              totalDx += delta.x
+              totalDy += delta.y
+              if (abs(totalDx) > slopPx && abs(totalDx) > abs(totalDy) * 1.15f) {
+                abortedForChild = true
+                break
+              }
+              if (totalDy > slopPx && totalDy > abs(totalDx) * 1.25f) {
+                activeDrag = true
+                change.consume()
+                val nextY = (totalDy - slopPx).coerceAtLeast(0f)
+                sheetScope.launch { sheetDragOffsetY.snapTo(nextY) }
+              }
+            } else {
+              change.consume()
+              val nextY = (sheetDragOffsetY.value + delta.y).coerceAtLeast(0f)
+              sheetScope.launch { sheetDragOffsetY.snapTo(nextY) }
+            }
+          }
+
+          if (activeDrag && !abortedForChild) {
+            val vy = tracker.calculateVelocity().y
+            val currentY = sheetDragOffsetY.value
+            val shouldClose = currentY >= sheetDismissThresholdPx || (vy > 480f && currentY >= 24.dp.toPx())
+            if (shouldClose) {
+              sheetHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
+              onClose()
+            } else {
+              sheetScope.launch {
+                sheetDragOffsetY.animateTo(
+                  targetValue = 0f,
+                  animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.82f, stiffness = 420f)
+                )
+              }
+            }
+          }
+        }
+      }
       .clickable(interactionSource = rootInteraction, indication = null) {}
   ) {
     val maxDetailsSheetHeight = (maxHeight * 0.55f).coerceAtLeast(300.dp)
@@ -322,7 +420,8 @@ fun NowPlayingSheet(
         onOpenAllSkins = { showSkinPicker = true },
         onClose = onClose,
         equalizerState = equalizerState,
-        queue = queue
+        queue = queue,
+        freeScrollCollapseEnabled = freeScrollCollapseEnabled
       )
     } else if (activeSkin == AurixPlayerSkin.POP) {
       PopNeoBrutalistPlayerStage(

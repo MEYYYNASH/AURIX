@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
@@ -130,6 +131,8 @@ fun MiniPlayer(
   onExpandDragProgress: (Float) -> Unit = {},
   onArtworkBoundsChanged: ((Rect) -> Unit)? = null,
   onSwipeUpExpand: (() -> Unit)? = null,
+  onSwipeDownDismiss: (() -> Unit)? = null,
+  freeScrollEnabled: Boolean = true,
   onClick: () -> Unit
 ) {
   if (song == null) return
@@ -206,11 +209,19 @@ fun MiniPlayer(
   val dragOffsetY = remember { Animatable(0f) }
   val swipeThresholdPx = with(density) { 56.dp.toPx() }
   val maxHorizontalTravelPx = with(density) { 96.dp.toPx() }
-  val swipeUpThresholdPx = with(density) { 42.dp.toPx() }
-  val maxVerticalUpTravelPx = with(density) { 80.dp.toPx() }
-  val maxVerticalDownTravelPx = with(density) { 10.dp.toPx() }
+  val swipeUpThresholdPx = with(density) { 58.dp.toPx() }
+  val swipeDownThresholdPx = with(density) { 52.dp.toPx() }
+  val verticalUpLinearCapPx = with(density) { 105.dp.toPx() }
+  val verticalDownLinearCapPx = with(density) { 72.dp.toPx() }
+  val maxVerticalUpTravelPx = with(density) { 210.dp.toPx() }
+  val maxVerticalDownTravelPx = with(density) { 126.dp.toPx() }
   val haptic = LocalHapticFeedback.current
-  var thresholdCrossed by remember { mutableStateOf(false) }
+  var thresholdZone by remember { mutableIntStateOf(0) } // -1 = up/left threshold, 0 = neutral, +1 = down/right threshold
+
+  LaunchedEffect(song.id) {
+    dragOffsetX.snapTo(0f)
+    dragOffsetY.snapTo(0f)
+  }
 
   // Report live expand drag progress back to AurixApp (0f -> 1f) without triggering recomposition
   LaunchedEffect(Unit) {
@@ -358,12 +369,14 @@ fun MiniPlayer(
       },
     contentAlignment = Alignment.Center
   ) {
-    // Edge-mounted Crystal Liquid Glass directional skip & swipe-up cues (pure graphicsLayer, 0 recomposition)
+    // Edge-mounted Crystal Liquid Glass directional skip & vertical expand/dismiss cues (pure graphicsLayer, 0 recomposition)
     MiniPlayerSwipeCues(
       dragOffsetXProvider = { dragOffsetX.value },
       dragOffsetYProvider = { dragOffsetY.value },
       swipeThresholdPx = swipeThresholdPx,
       swipeUpThresholdPx = swipeUpThresholdPx,
+      swipeDownThresholdPx = swipeDownThresholdPx,
+      allowSwipeDownDismiss = onSwipeDownDismiss != null,
       accentColor = accentColor,
       darkTheme = darkTheme,
       modifier = Modifier
@@ -378,16 +391,27 @@ fun MiniPlayer(
         .graphicsLayer {
           val dx = dragOffsetX.value
           val dy = dragOffsetY.value
-          val upFrac = (-dy / swipeUpThresholdPx).coerceIn(0f, 1.3f)
+          val upFrac = (-dy / swipeUpThresholdPx).coerceIn(0f, 1.6f)
+          val downFrac = (dy / swipeDownThresholdPx).coerceIn(0f, 1.5f)
           val dragFrac = (abs(dx) / swipeThresholdPx).coerceIn(0f, 1.3f)
           translationX = dx * 0.62f
-          translationY = dy * 0.90f
+          translationY = if (dy < 0f) dy * 0.94f else dy * 0.92f
           rotationZ = if (reducedMotion) 0f else (dx / swipeThresholdPx).coerceIn(-1.2f, 1.2f) * 1.6f
-          val upExpandScale = if (reducedMotion) 1f else (1f + upFrac.coerceAtMost(1f) * 0.036f)
+          val upExpandScale = if (reducedMotion) 1f else (1f + upFrac.coerceAtMost(1.2f) * 0.045f)
+          val downTuckScale = if (reducedMotion || onSwipeDownDismiss == null) {
+            1f
+          } else {
+            (1f - downFrac.coerceAtMost(1.2f) * 0.075f)
+          }
           val horizCompress = if (reducedMotion) 1f else (1f - dragFrac.coerceAtMost(1f) * 0.016f)
-          val combinedScale = upExpandScale * horizCompress
+          val combinedScale = upExpandScale * downTuckScale * horizCompress
           scaleX = combinedScale
           scaleY = combinedScale
+          alpha = if (dy > 0f && onSwipeDownDismiss != null) {
+            (1f - (downFrac - 0.18f).coerceAtLeast(0f) * 0.48f).coerceIn(0.36f, 1f)
+          } else {
+            1f
+          }
           transformOrigin = TransformOrigin(0.5f, 0.5f)
         }
         .shadow(
@@ -411,11 +435,15 @@ fun MiniPlayer(
           val pillRadius = 34.dp.toPx().coerceAtMost(size.height * 0.5f)
           val cr = CornerRadius(pillRadius, pillRadius)
           val upGlowBoost = (-dragOffsetY.value / swipeUpThresholdPx).coerceIn(0f, 1f)
-          // Bright inner top specular catch-light (boosts softly on upward pull)
+          val downDimBoost = (dragOffsetY.value / swipeDownThresholdPx).coerceIn(0f, 1f)
+          // Bright inner top specular catch-light (boosts softly on upward pull, dims on downward dismiss)
           drawRoundRect(
             brush = Brush.verticalGradient(
               colors = listOf(
-                Color.White.copy(alpha = (if (darkTheme) 0.25f else 0.60f) + upGlowBoost * 0.16f),
+                Color.White.copy(
+                  alpha = ((if (darkTheme) 0.25f else 0.60f) + upGlowBoost * 0.18f - downDimBoost * 0.14f)
+                    .coerceIn(0.06f, 0.85f)
+                ),
                 Color.Transparent
               ),
               startY = 0f,
@@ -428,21 +456,24 @@ fun MiniPlayer(
             ),
             cornerRadius = cr
           )
-          // Minimal centered top swipe-up handle bar
-          val handleW = 28.dp.toPx()
-          val handleH = 3.dp.toPx()
-          if (size.width > handleW * 2f) {
-            val handleColor = if (upGlowBoost > 0.85f) {
-              accentColor.copy(alpha = 0.85f)
-            } else {
-              primaryTextColor.copy(alpha = 0.18f + upGlowBoost * 0.42f)
+          // Minimal centered top scroll handle bar (expands cleanly while scrolling up/down when free scroll is ON)
+          if (freeScrollEnabled) {
+            val handleW = (28.dp.toPx() + upGlowBoost * 10.dp.toPx() - downDimBoost * 4.dp.toPx())
+              .coerceAtLeast(18.dp.toPx())
+            val handleH = 3.dp.toPx()
+            if (size.width > handleW * 2f) {
+              val handleColor = when {
+                upGlowBoost > 0.85f -> accentColor.copy(alpha = 0.88f)
+                downDimBoost > 0.85f && onSwipeDownDismiss != null -> Color(0xFFFB7185).copy(alpha = 0.88f)
+                else -> primaryTextColor.copy(alpha = 0.18f + upGlowBoost * 0.42f + downDimBoost * 0.24f)
+              }
+              drawRoundRect(
+                color = handleColor,
+                topLeft = Offset((size.width - handleW) * 0.5f, 4.5.dp.toPx()),
+                size = Size(handleW, handleH),
+                cornerRadius = CornerRadius(handleH * 0.5f, handleH * 0.5f)
+              )
             }
-            drawRoundRect(
-              color = handleColor,
-              topLeft = Offset((size.width - handleW) * 0.5f, 4.5.dp.toPx()),
-              size = Size(handleW, handleH),
-              cornerRadius = CornerRadius(handleH * 0.5f, handleH * 0.5f)
-            )
           }
           // Subtle inner bottom reflected edge
           drawRoundRect(
@@ -464,17 +495,26 @@ fun MiniPlayer(
           )
         }
         .border(width = 1.dp, brush = borderBrush, shape = miniPillShape)
-        .pointerInput(song.id, reducedMotion) {
-          var lockedAxis = 0 // 0 = undecided, 1 = horizontal skip, 2 = vertical swipe-up expand
+        .pointerInput(song.id, reducedMotion, freeScrollEnabled, onSwipeDownDismiss != null) {
+          var lockedAxis = 0 // 0 = undecided, 1 = horizontal skip, 2 = free vertical scroll (up = expand, down = dismiss)
           var rawDx = 0f
           var rawDy = 0f
           val velocityTracker = VelocityTracker()
           val axisSlopPx = viewConfig.touchSlop.coerceAtLeast(6.dp.toPx())
           val flickHorizontalMinPx = 20.dp.toPx()
-          val flickUpMinPx = 16.dp.toPx()
+          val flickVerticalMinPx = 18.dp.toPx()
+          fun computeFreeVerticalOffset(rawY: Float): Float {
+            return if (rawY < 0f) {
+              applyMiniPlayerElasticResistance(rawY, verticalUpLinearCapPx, maxVerticalUpTravelPx)
+            } else if (onSwipeDownDismiss != null) {
+              applyMiniPlayerElasticResistance(rawY, verticalDownLinearCapPx, maxVerticalDownTravelPx)
+            } else {
+              applyMiniPlayerElasticResistance(rawY, 18.dp.toPx(), 42.dp.toPx())
+            }
+          }
           detectDragGestures(
             onDragStart = {
-              thresholdCrossed = false
+              thresholdZone = 0
               lockedAxis = 0
               rawDx = 0f
               rawDy = 0f
@@ -486,20 +526,30 @@ fun MiniPlayer(
                 rawDx += dragAmount.x
                 rawDy += dragAmount.y
                 if (hypot(rawDx, rawDy) >= axisSlopPx) {
-                  lockedAxis = if (abs(rawDx) > abs(rawDy) * 1.15f) 1 else 2
-                  // Apply accumulated initial delta smoothly so first frame is never dropped
+                  val wantsHorizontal = abs(rawDx) > abs(rawDy) * 1.15f
+                  if (!wantsHorizontal && !freeScrollEnabled) {
+                    // Let parent vertical containers or tap handling behave normally when free scroll is OFF
+                    lockedAxis = -1
+                    return@detectDragGestures
+                  }
+                  change.consume()
+                  lockedAxis = if (wantsHorizontal) 1 else 2
                   if (lockedAxis == 1) {
                     val resistedX = applyMiniPlayerElasticResistance(rawDx, swipeThresholdPx, maxHorizontalTravelPx)
                     scope.launch { dragOffsetX.snapTo(resistedX) }
-                    thresholdCrossed = abs(resistedX) >= swipeThresholdPx
-                  } else {
-                    val resistedY = if (rawDy < 0f) {
-                      applyMiniPlayerElasticResistance(rawDy, swipeUpThresholdPx, maxVerticalUpTravelPx)
-                    } else {
-                      rawDy.coerceAtMost(maxVerticalDownTravelPx)
+                    thresholdZone = when {
+                      resistedX <= -swipeThresholdPx -> -1
+                      resistedX >= swipeThresholdPx -> 1
+                      else -> 0
                     }
-                    scope.launch { dragOffsetY.snapTo(resistedY) }
-                    thresholdCrossed = resistedY <= -swipeUpThresholdPx
+                  } else {
+                    val nextY = computeFreeVerticalOffset(rawDy)
+                    scope.launch { dragOffsetY.snapTo(nextY) }
+                    thresholdZone = when {
+                      nextY <= -swipeUpThresholdPx -> -1
+                      onSwipeDownDismiss != null && nextY >= swipeDownThresholdPx -> 1
+                      else -> 0
+                    }
                   }
                 }
               } else if (lockedAxis == 1) {
@@ -507,29 +557,29 @@ fun MiniPlayer(
                 rawDx += dragAmount.x
                 val nextOffset = applyMiniPlayerElasticResistance(rawDx, swipeThresholdPx, maxHorizontalTravelPx)
                 scope.launch { dragOffsetX.snapTo(nextOffset) }
-                val crossed = abs(nextOffset) >= swipeThresholdPx
-                if (crossed && !thresholdCrossed) {
-                  thresholdCrossed = true
-                  haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                } else if (!crossed) {
-                  thresholdCrossed = false
+                val nextZone = when {
+                  nextOffset <= -swipeThresholdPx -> -1
+                  nextOffset >= swipeThresholdPx -> 1
+                  else -> 0
                 }
+                if (nextZone != 0 && nextZone != thresholdZone) {
+                  haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+                thresholdZone = nextZone
               } else if (lockedAxis == 2) {
                 change.consume()
                 rawDy += dragAmount.y
-                val nextY = if (rawDy < 0f) {
-                  applyMiniPlayerElasticResistance(rawDy, swipeUpThresholdPx, maxVerticalUpTravelPx)
-                } else {
-                  rawDy.coerceAtMost(maxVerticalDownTravelPx)
-                }
+                val nextY = computeFreeVerticalOffset(rawDy)
                 scope.launch { dragOffsetY.snapTo(nextY) }
-                val crossedUp = nextY <= -swipeUpThresholdPx
-                if (crossedUp && !thresholdCrossed) {
-                  thresholdCrossed = true
-                  haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                } else if (!crossedUp) {
-                  thresholdCrossed = false
+                val nextZone = when {
+                  nextY <= -swipeUpThresholdPx -> -1
+                  onSwipeDownDismiss != null && nextY >= swipeDownThresholdPx -> 1
+                  else -> 0
                 }
+                if (nextZone != 0 && nextZone != thresholdZone) {
+                  haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+                thresholdZone = nextZone
               }
             },
             onDragEnd = {
@@ -540,8 +590,9 @@ fun MiniPlayer(
               val vy = velocity.y
               val resetSpec = if (reducedMotion) snap<Float>() else spring(
                 dampingRatio = 0.78f,
-                stiffness = 480f
+                stiffness = 440f
               )
+              var dismissingDown = false
               if (lockedAxis == 1) {
                 val triggerNext = releasedX <= -swipeThresholdPx || (vx < -420f && releasedX <= -flickHorizontalMinPx)
                 val triggerPrev = releasedX >= swipeThresholdPx || (vx > 420f && releasedX >= flickHorizontalMinPx)
@@ -554,16 +605,36 @@ fun MiniPlayer(
                   haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                   onSwipePrevious()
                 }
-              } else if (lockedAxis == 2 && (releasedY <= -swipeUpThresholdPx || (vy < -380f && releasedY <= -flickUpMinPx))) {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                (onSwipeUpExpand ?: onClick)()
+              } else if (lockedAxis == 2) {
+                val triggerExpandUp = releasedY <= -swipeUpThresholdPx || (vy < -340f && releasedY <= -flickVerticalMinPx)
+                val triggerDismissDown = onSwipeDownDismiss != null &&
+                  (releasedY >= swipeDownThresholdPx || (vy > 340f && releasedY >= flickVerticalMinPx))
+                if (triggerExpandUp) {
+                  haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                  (onSwipeUpExpand ?: onClick)()
+                } else if (triggerDismissDown) {
+                  dismissingDown = true
+                  haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                  onSwipeDownDismiss?.invoke()
+                }
               }
               scope.launch { dragOffsetX.animateTo(0f, animationSpec = resetSpec) }
-              scope.launch { dragOffsetY.animateTo(0f, animationSpec = resetSpec) }
+              if (dismissingDown) {
+                scope.launch {
+                  dragOffsetY.animateTo(
+                    targetValue = swipeDownThresholdPx * 1.45f,
+                    animationSpec = if (reducedMotion) snap() else tween(180, easing = FastOutSlowInEasing)
+                  )
+                }
+              } else {
+                scope.launch { dragOffsetY.animateTo(0f, animationSpec = resetSpec) }
+              }
               lockedAxis = 0
+              thresholdZone = 0
             },
             onDragCancel = {
               lockedAxis = 0
+              thresholdZone = 0
               velocityTracker.resetTracking()
               val resetSpec = if (reducedMotion) snap<Float>() else spring(
                 dampingRatio = Spring.DampingRatioMediumBouncy,
@@ -663,8 +734,18 @@ fun MiniPlayer(
                   onArtworkBoundsChanged?.invoke(coords.boundsInRoot())
                 }
                 .graphicsLayer {
-                  val upFrac = (-dragOffsetY.value / swipeUpThresholdPx).coerceIn(0f, 1f)
-                  val artScale = if (reducedMotion) 1f else (1f + upFrac * 0.08f)
+                  val dy = dragOffsetY.value
+                  val upFrac = (-dy / swipeUpThresholdPx).coerceIn(0f, 1.4f)
+                  val downFrac = (dy / swipeDownThresholdPx).coerceIn(0f, 1f)
+                  val artScale = if (reducedMotion) {
+                    1f
+                  } else if (dy < 0f) {
+                    1f + upFrac.coerceAtMost(1.2f) * 0.14f
+                  } else if (onSwipeDownDismiss != null) {
+                    1f - downFrac * 0.06f
+                  } else {
+                    1f
+                  }
                   scaleX = artScale
                   scaleY = artScale
                   alpha = if (isExpandingToFullPlayer) 0.12f else 1f
@@ -805,12 +886,15 @@ private fun MiniPlayerSwipeCues(
   dragOffsetYProvider: () -> Float,
   swipeThresholdPx: Float,
   swipeUpThresholdPx: Float,
+  swipeDownThresholdPx: Float,
+  allowSwipeDownDismiss: Boolean,
   accentColor: Color,
   darkTheme: Boolean,
   modifier: Modifier = Modifier
 ) {
   val neutralBg = if (darkTheme) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.86f)
   val neutralBorder = if (darkTheme) Color.White.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.10f)
+  val dismissRose = Color(0xFFFB7185)
   Row(
     modifier = modifier,
     horizontalArrangement = Arrangement.SpaceBetween,
@@ -841,29 +925,61 @@ private fun MiniPlayerSwipeCues(
       )
     }
 
-    // Center badge: Expand Full Player (rises above capsule when swiping up)
-    Box(
-      modifier = Modifier
-        .size(32.dp)
-        .graphicsLayer {
-          val frac = (-dragOffsetYProvider() / swipeUpThresholdPx).coerceIn(0f, 1.15f)
-          alpha = if (frac > 0.10f) frac.coerceAtMost(1f) else 0f
-          val s = 0.76f + 0.30f * frac.coerceAtMost(1f)
-          scaleX = s
-          scaleY = s
-          translationY = -28.dp.toPx() * frac.coerceAtMost(1f)
+    // Center floating vertical cues (Expand Full Player on scroll up, Dismiss on scroll down)
+    Box(contentAlignment = Alignment.Center) {
+      // Up cue: rises above the capsule when scrolling up freely
+      Box(
+        modifier = Modifier
+          .size(34.dp)
+          .graphicsLayer {
+            val dy = dragOffsetYProvider()
+            val frac = (-dy / swipeUpThresholdPx).coerceIn(0f, 1.35f)
+            alpha = if (dy < -4f && frac > 0.08f) frac.coerceAtMost(1f) else 0f
+            val s = 0.74f + 0.34f * frac.coerceAtMost(1.1f)
+            scaleX = s
+            scaleY = s
+            translationY = (dy * 0.94f) - 42.dp.toPx() - 10.dp.toPx() * frac.coerceAtMost(1f)
+          }
+          .clip(CircleShape)
+          .background(neutralBg)
+          .border(1.dp, accentColor.copy(alpha = 0.62f), CircleShape),
+        contentAlignment = Alignment.Center
+      ) {
+        Icon(
+          imageVector = Icons.Rounded.KeyboardArrowUp,
+          contentDescription = null,
+          tint = accentColor,
+          modifier = Modifier.size(21.dp)
+        )
+      }
+
+      // Down cue: appears cleanly above the sinking capsule when scrolling down to dismiss
+      if (allowSwipeDownDismiss) {
+        Box(
+          modifier = Modifier
+            .size(34.dp)
+            .graphicsLayer {
+              val dy = dragOffsetYProvider()
+              val frac = (dy / swipeDownThresholdPx).coerceIn(0f, 1.25f)
+              alpha = if (dy > 4f && frac > 0.10f) frac.coerceAtMost(1f) else 0f
+              val s = 0.74f + 0.32f * frac.coerceAtMost(1.05f)
+              scaleX = s
+              scaleY = s
+              translationY = (-30.dp.toPx() + (dy * 0.32f)).coerceAtMost(4.dp.toPx())
+            }
+            .clip(CircleShape)
+            .background(neutralBg)
+            .border(1.dp, dismissRose.copy(alpha = 0.65f), CircleShape),
+          contentAlignment = Alignment.Center
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.Close,
+            contentDescription = null,
+            tint = dismissRose,
+            modifier = Modifier.size(18.dp)
+          )
         }
-        .clip(CircleShape)
-        .background(neutralBg)
-        .border(1.dp, neutralBorder, CircleShape),
-      contentAlignment = Alignment.Center
-    ) {
-      Icon(
-        imageVector = Icons.Rounded.KeyboardArrowUp,
-        contentDescription = null,
-        tint = accentColor,
-        modifier = Modifier.size(20.dp)
-      )
+      }
     }
 
     // Right badge: Next track (revealed when dragging left)

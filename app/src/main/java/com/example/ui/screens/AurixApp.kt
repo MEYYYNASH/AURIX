@@ -29,6 +29,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -41,6 +42,7 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DesktopWindows
 import androidx.compose.material.icons.rounded.DownloadForOffline
@@ -51,6 +53,7 @@ import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Widgets
@@ -93,12 +96,14 @@ import com.example.ui.glass.LocalAurixHazeState
 import com.example.ui.glass.LocalAurixLiquidGlass
 import com.example.ui.glass.LocalAurixOverlayHazeState
 import com.example.ui.glass.LocalAurixReducedMotion
+import com.example.ui.glass.aurixCrystalGlass
 import com.example.ui.glass.aurixGlassHazeStyle
 import com.example.ui.theme.*
 import com.example.viewmodel.AurixViewModel
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.LocalHazeStyle
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 import dev.chrisbanes.haze.haze
 
 sealed class Screen(val route: String, val title: String, val icon: ImageVector) {
@@ -512,6 +517,14 @@ private fun AurixMainShell(
   var officialCoverFinderSingleSong by remember { mutableStateOf<com.example.model.Song?>(null) }
   var officialCoverFinderPreselectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
   val performanceMode by viewModel.performanceMode.collectAsStateWithLifecycle()
+  val miniPlayerFreeScrollEnabled by viewModel.miniPlayerFreeScrollEnabled.collectAsStateWithLifecycle()
+  val dismissedPlayerSnapshot by viewModel.dismissedPlayerSnapshot.collectAsStateWithLifecycle()
+  LaunchedEffect(dismissedPlayerSnapshot?.song?.id) {
+    if (dismissedPlayerSnapshot != null) {
+      delay(4200L)
+      viewModel.clearDismissedPlayerBanner()
+    }
+  }
   val abLoopState by viewModel.abLoopState.collectAsStateWithLifecycle()
   val monthlyRecap by viewModel.monthlyRecap.collectAsStateWithLifecycle()
   val audioOutputInfo by viewModel.audioOutputInfo.collectAsStateWithLifecycle()
@@ -1787,9 +1800,80 @@ private fun AurixMainShell(
                     miniExpandDragProgressState.floatValue = 0f
                     showNowPlaying = true
                   },
+                  onSwipeDownDismiss = {
+                    miniExpandDragProgressState.floatValue = 0f
+                    viewModel.dismissMiniPlayer()
+                  },
+                  freeScrollEnabled = miniPlayerFreeScrollEnabled,
                   onClick = { showNowPlaying = true }
                 )
                 Spacer(modifier = Modifier.height(8.dp))
+              }
+            }
+
+            AnimatedVisibility(
+              visible = currentSong == null && dismissedPlayerSnapshot != null,
+              enter = if (reducedMotion) fadeIn(snap()) else slideInVertically { it / 2 } + fadeIn(tween(200)),
+              exit = if (reducedMotion) fadeOut(snap()) else slideOutVertically { it / 2 } + fadeOut(tween(160))
+            ) {
+              val dismissed = dismissedPlayerSnapshot
+              if (dismissed != null) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                  Row(
+                    modifier = Modifier
+                      .padding(horizontal = 20.dp)
+                      .widthIn(max = 380.dp)
+                      .aurixCrystalGlass(
+                        shape = RoundedCornerShape(999.dp),
+                        darkTheme = darkTheme,
+                        hazeStateOverride = dockHazeState,
+                        isOverlay = true
+                      )
+                      .padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp)
+                      .testTag("mini_player_restore_pill"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                  ) {
+                    Text(
+                      text = stringResource(id = R.string.mini_player_dismissed_label, dismissed.song.title),
+                      style = MaterialTheme.typography.bodySmall,
+                      maxLines = 1,
+                      overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                      color = if (darkTheme) Color.White.copy(alpha = 0.90f) else Color(0xFF0F172A),
+                      modifier = Modifier.weight(1f, fill = false)
+                    )
+                    TextButton(
+                      onClick = { viewModel.restoreDismissedMiniPlayer() },
+                      modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("mini_player_restore_button"),
+                      contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                      Icon(
+                        imageVector = Icons.Rounded.Restore,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                      )
+                      Spacer(modifier = Modifier.width(4.dp))
+                      Text(
+                        text = stringResource(id = R.string.mini_player_restore_action),
+                        style = MaterialTheme.typography.labelMedium
+                      )
+                    }
+                    IconButton(
+                      onClick = { viewModel.clearDismissedPlayerBanner() },
+                      modifier = Modifier.minimumInteractiveComponentSize()
+                    ) {
+                      Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Dismiss",
+                        tint = if (darkTheme) Color.White.copy(alpha = 0.65f) else Color(0xFF475569),
+                        modifier = Modifier.size(16.dp)
+                      )
+                    }
+                  }
+                  Spacer(modifier = Modifier.height(8.dp))
+                }
               }
             }
 
@@ -2109,7 +2193,8 @@ private fun AurixMainShell(
             onToggleKhmerTranslation = { viewModel.toggleLyricsKhmerTranslation() },
             onRetryKhmerTranslation = { viewModel.retryLyricsKhmerTranslation() },
             currentLanguage = currentLanguage,
-            onSetLanguage = { viewModel.setLanguage(it) }
+            onSetLanguage = { viewModel.setLanguage(it) },
+            freeScrollCollapseEnabled = miniPlayerFreeScrollEnabled
           )
         }
       }
@@ -2850,6 +2935,7 @@ private fun AurixSettingsScreenDestination(
   val glassTint by viewModel.glassTint.collectAsStateWithLifecycle()
   val performanceMode by viewModel.performanceMode.collectAsStateWithLifecycle()
   val lyricsKhmerTranslationEnabled by viewModel.lyricsKhmerTranslationEnabled.collectAsStateWithLifecycle()
+  val miniPlayerFreeScrollEnabled by viewModel.miniPlayerFreeScrollEnabled.collectAsStateWithLifecycle()
   val backupBusy by viewModel.backupBusy.collectAsStateWithLifecycle()
   val backupStatusMessage by viewModel.backupStatusMessage.collectAsStateWithLifecycle()
 
@@ -2983,6 +3069,8 @@ private fun AurixSettingsScreenDestination(
     isBatchDownloadingLyrics = isBatchDownloadingLyrics,
     batchLyricsProgress = batchLyricsProgress,
     localSongsCount = localSongsCount,
-    onDownloadAllLyricsOffline = onDownloadAllLyricsOffline
+    onDownloadAllLyricsOffline = onDownloadAllLyricsOffline,
+    miniPlayerFreeScrollEnabled = miniPlayerFreeScrollEnabled,
+    onMiniPlayerFreeScrollChanged = { viewModel.setMiniPlayerFreeScrollEnabled(it) }
   )
 }

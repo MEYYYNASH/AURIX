@@ -9,6 +9,10 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
@@ -60,11 +64,13 @@ class MiniPlayerGestureTest {
   }
 
   @Test
-  fun miniPlayer_swipeLeftRightUpAndTap_dispatchExpectedActions() {
+  fun miniPlayer_swipeLeftRightUpDownAndToggleOff_dispatchExpectedActions() {
     var nextCount = 0
     var prevCount = 0
     var swipeExpandCount = 0
+    var swipeDismissCount = 0
     var tapCount = 0
+    var freeScrollEnabled by mutableStateOf(true)
 
     composeTestRule.setContent {
       Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
@@ -75,11 +81,13 @@ class MiniPlayerGestureTest {
           durationMs = 210_000L,
           darkTheme = true,
           reducedMotion = true,
+          freeScrollEnabled = freeScrollEnabled,
           onPlayPauseClick = {},
           onFavoriteClick = {},
           onSwipeNext = { nextCount++ },
           onSwipePrevious = { prevCount++ },
           onSwipeUpExpand = { swipeExpandCount++ },
+          onSwipeDownDismiss = { swipeDismissCount++ },
           onClick = { tapCount++ }
         )
       }
@@ -102,14 +110,32 @@ class MiniPlayerGestureTest {
     composeTestRule.waitForIdle()
     assertEquals("Swipe right must trigger previous track", 1, prevCount)
 
-    // 3. Swipe up -> Expand Full Player
+    // 3. Scroll up -> Expand Full Player
     composeTestRule.onNodeWithTag("mini_player_card").performTouchInput {
-      swipeUp(startY = height * 0.75f, endY = -height * 1.4f, durationMillis = 120L)
+      swipeUp(startY = height * 0.75f, endY = -height * 1.6f, durationMillis = 120L)
     }
     composeTestRule.waitForIdle()
-    assertEquals("Swipe up must expand Full Player", 1, swipeExpandCount)
+    assertEquals("Scroll up must expand Full Player", 1, swipeExpandCount)
 
-    // 4. Tap -> Expand Full Player
+    // 4. Scroll down -> Dismiss Mini-Player
+    composeTestRule.onNodeWithTag("mini_player_card").performTouchInput {
+      swipeDown(startY = height * 0.25f, endY = height * 2.4f, durationMillis = 120L)
+    }
+    composeTestRule.waitForIdle()
+    assertEquals("Scroll down must dismiss Mini-Player", 1, swipeDismissCount)
+
+    // 5. Turn free scroll OFF -> vertical up/down do nothing, tap & horizontal swipes still work
+    freeScrollEnabled = false
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("mini_player_card").performTouchInput {
+      swipeUp(startY = height * 0.75f, endY = -height * 1.6f, durationMillis = 120L)
+      swipeDown(startY = height * 0.25f, endY = height * 2.4f, durationMillis = 120L)
+    }
+    composeTestRule.waitForIdle()
+    assertEquals("Vertical scroll up must be ignored when free scroll toggle is OFF", 1, swipeExpandCount)
+    assertEquals("Vertical scroll down must be ignored when free scroll toggle is OFF", 1, swipeDismissCount)
+
+    // 6. Tap -> Expand Full Player
     composeTestRule.onNodeWithTag("mini_player_card").performClick()
     composeTestRule.waitForIdle()
     assertEquals("Tap must trigger onClick to open Full Player", 1, tapCount)

@@ -157,6 +157,9 @@ class PreferencesManager(private val context: Context) {
     // Performance Mode (reduces backdrop blur & heavy ambient animations for low/mid-tier devices)
     val PERFORMANCE_MODE = booleanPreferencesKey("performance_mode_enabled")
 
+    // Mini-Player Free Vertical Scroll (drag up to expand, drag down to dismiss)
+    val MINI_PLAYER_FREE_SCROLL_ENABLED = booleanPreferencesKey("mini_player_free_scroll_enabled")
+
     fun decodeRecentSearches(raw: String?): List<String> {
       if (raw.isNullOrBlank()) return emptyList()
       return raw.split(RECENT_SEARCH_DELIMITER)
@@ -302,6 +305,9 @@ class PreferencesManager(private val context: Context) {
   }
   val performanceMode: Flow<Boolean> = safeDataFlow.map { prefs ->
     prefs[PERFORMANCE_MODE] ?: false
+  }
+  val miniPlayerFreeScrollEnabled: Flow<Boolean> = safeDataFlow.map { prefs ->
+    prefs[MINI_PLAYER_FREE_SCROLL_ENABLED] ?: true
   }
 
   val widgetCustomizerConfig: Flow<com.example.widget.WidgetCustomizerConfig> = safeDataFlow.map { prefs ->
@@ -664,5 +670,9 @@ class PreferencesManager(private val context: Context) {
 
   suspend fun setLyricsKhmerTranslationEnabled(enabled: Boolean) {
     context.dataStore.edit { prefs -> prefs[LYRICS_KHMER_TRANSLATION_ENABLED] = enabled }
+  }
+
+  suspend fun setMiniPlayerFreeScrollEnabled(enabled: Boolean) {
+    context.dataStore.edit { prefs -> prefs[MINI_PLAYER_FREE_SCROLL_ENABLED] = enabled }
   }
 }

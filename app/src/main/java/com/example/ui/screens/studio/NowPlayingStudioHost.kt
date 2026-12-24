@@ -96,6 +96,7 @@ fun NowPlayingStudioHost(
   onClose: () -> Unit,
   equalizerState: EqualizerUiState = EqualizerUiState(),
   queue: List<Song> = emptyList(),
+  freeScrollCollapseEnabled: Boolean = true,
   modifier: Modifier = Modifier
 ) {
   val context = LocalContext.current
@@ -270,8 +271,8 @@ fun NowPlayingStudioHost(
         val frac = (animatedOffsetPx / dismissThresholdPx).coerceIn(0f, 1f)
         alpha = 1f - (frac * 0.25f)
       }
-      .pointerInput(dismissThresholdPx, showLyricsTab) {
-        if (!showLyricsTab) {
+      .pointerInput(dismissThresholdPx, showLyricsTab, freeScrollCollapseEnabled) {
+        if (!showLyricsTab && freeScrollCollapseEnabled) {
           detectVerticalDragGestures(
             onVerticalDrag = { _, dragAmount ->
               if (dragOffsetPx + dragAmount >= 0f) {

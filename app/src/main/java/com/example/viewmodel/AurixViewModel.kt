@@ -93,6 +93,18 @@ data class AppErrorNotice(
   val details: String? = null
 )
 
+data class DismissedPlayerSnapshot(
+  val song: Song,
+  val queue: List<Song>,
+  val positionMs: Long
+)
+
+private data class PendingPlayRequest(
+  val song: Song,
+  val queue: List<Song>,
+  val startPositionMs: Long = 0L
+)
+
 object AlbumGroupingPolicy {
   fun shouldIncludeAlbumGroup(
     albumTitle: String,
@@ -123,7 +135,7 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
 
   private var controllerFuture: ListenableFuture<MediaController>? = null
   private var mediaController: MediaController? = null
-  private var pendingPlayRequest: Pair<Song, List<Song>>? = null
+  private var pendingPlayRequest: PendingPlayRequest? = null
 
   private val _appError = MutableStateFlow<AppErrorNotice?>(null)
   val appError: StateFlow<AppErrorNotice?> = _appError.asStateFlow()
@@ -269,6 +281,13 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
     SharingStarted.Eagerly,
     false
   )
+  val miniPlayerFreeScrollEnabled: StateFlow<Boolean> = prefsManager.miniPlayerFreeScrollEnabled.stateIn(
+    viewModelScope,
+    SharingStarted.Eagerly,
+    true
+  )
+  private val _dismissedPlayerSnapshot = MutableStateFlow<DismissedPlayerSnapshot?>(null)
+  val dismissedPlayerSnapshot: StateFlow<DismissedPlayerSnapshot?> = _dismissedPlayerSnapshot.asStateFlow()
   private val _abLoopState = MutableStateFlow(AbLoopState())
   val abLoopState: StateFlow<AbLoopState> = _abLoopState.asStateFlow()
 
@@ -2117,7 +2136,7 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
           val pending = pendingPlayRequest
           if (pending != null) {
             pendingPlayRequest = null
-            startQueueOnController(controller, pending.first, pending.second)
+            startQueueOnController(controller, pending.song, pending.queue, pending.startPositionMs)
           }
         } catch (_: Throwable) {
           // Session service connection failed gracefully
@@ -2325,7 +2344,12 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
       .build()
   }
 
-  private fun startQueueOnController(controller: MediaController, song: Song, resolvedQueue: List<Song>) {
+  private fun startQueueOnController(
+    controller: MediaController,
+    song: Song,
+    resolvedQueue: List<Song>,
+    startPositionMs: Long = 0L
+  ) {
     val basePlayable = resolvedQueue
       .filter { it.streamUrl.isNotBlank() && (!isUnresolvedYoutubeWatchUrl(it) || it.id == song.id) }
       .ifEmpty { listOf(song) }
@@ -2355,7 +2379,7 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
 
     controller.stop()
     controller.volume = 1f
-    controller.setMediaItems(mediaItems, startIndex, 0L)
+    controller.setMediaItems(mediaItems, startIndex, startPositionMs.coerceAtLeast(0L))
     controller.playbackParameters = PlaybackParameters(_playbackSpeed.value)
     // When MoodFlow is enabled, Aurix orders and selects transitions instead of raw uniform ExoPlayer shuffle
     controller.shuffleModeEnabled = _shuffleEnabled.value && !moodFlowEnabled.value
@@ -4059,7 +4083,12 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
     search("")
   }
 
-  fun playSong(song: Song, newQueue: List<Song> = _rawFeatured.value.ifEmpty { listOf(song) }) {
+  fun playSong(
+    song: Song,
+    newQueue: List<Song> = _rawFeatured.value.ifEmpty { listOf(song) },
+    startPositionMs: Long = 0L
+  ) {
+    _dismissedPlayerSnapshot.value = null
     if (song.streamUrl.isBlank()) {
       runCatching {
         Toast.makeText(getApplication(), "No playable stream URL for this track.", Toast.LENGTH_SHORT).show()
@@ -4105,9 +4134,9 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
 
           val controller = mediaController
           if (controller == null) {
-            pendingPlayRequest = resolvedSong to updatedQueue
+            pendingPlayRequest = PendingPlayRequest(resolvedSong, updatedQueue, startPositionMs)
           } else {
-            startQueueOnController(controller, resolvedSong, updatedQueue)
+            startQueueOnController(controller, resolvedSong, updatedQueue, startPositionMs)
           }
         } catch (ce: CancellationException) {
           _resolvingSongId.value = null
@@ -4129,12 +4158,12 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
 
     val controller = mediaController
     if (controller == null) {
-      pendingPlayRequest = song to resolvedQueue
+      pendingPlayRequest = PendingPlayRequest(song, resolvedQueue, startPositionMs)
       return
     }
 
     try {
-      startQueueOnController(controller, song, _queue.value.ifEmpty { resolvedQueue })
+      startQueueOnController(controller, song, _queue.value.ifEmpty { resolvedQueue }, startPositionMs)
     } catch (t: Throwable) {
       reportError("Playback Error", t, "Unable to play \"${song.title}\".")
     }
@@ -4702,6 +4731,49 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
     } catch (t: Throwable) {
       reportError("Playback Control Error", t)
     }
+  }
+
+  fun setMiniPlayerFreeScrollEnabled(enabled: Boolean) {
+    safeLaunch(notifyUser = false) {
+      prefsManager.setMiniPlayerFreeScrollEnabled(enabled)
+    }
+  }
+
+  fun dismissMiniPlayer() {
+    val active = currentSong.value ?: _rawCurrentSong.value ?: return
+    val activeQueue = _queue.value.ifEmpty { listOf(active) }
+    val posMs = (mediaController?.currentPosition ?: _currentPosition.value).coerceAtLeast(0L)
+    _dismissedPlayerSnapshot.value = DismissedPlayerSnapshot(
+      song = active,
+      queue = activeQueue,
+      positionMs = posMs
+    )
+    playResolveJob?.cancel()
+    _resolvingSongId.value = null
+    flushActivePlaySessionDuration()
+    runCatching {
+      mediaController?.pause()
+      mediaController?.stop()
+      mediaController?.clearMediaItems()
+    }
+    _rawCurrentSong.value = null
+    _isPlaying.value = false
+    _currentPosition.value = 0L
+    _durationMs.value = 0L
+  }
+
+  fun restoreDismissedMiniPlayer() {
+    val snapshot = _dismissedPlayerSnapshot.value ?: return
+    _dismissedPlayerSnapshot.value = null
+    playSong(
+      song = snapshot.song,
+      newQueue = snapshot.queue,
+      startPositionMs = snapshot.positionMs
+    )
+  }
+
+  fun clearDismissedPlayerBanner() {
+    _dismissedPlayerSnapshot.value = null
   }
 
   fun onAlbumTrackClick(track: Song, tracks: List<Song>) {
