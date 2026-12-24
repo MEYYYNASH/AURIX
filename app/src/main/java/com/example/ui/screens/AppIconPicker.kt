@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.motion.aurixSpringSheetEntrance
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -805,6 +806,7 @@ fun ConfirmAppIconBottomSheet(
     Column(
       modifier = Modifier
         .fillMaxWidth()
+        .aurixSpringSheetEntrance(reducedMotion)
         .padding(horizontal = 24.dp)
         .padding(bottom = 28.dp)
         .testTag("confirm_app_icon_bottom_sheet"),

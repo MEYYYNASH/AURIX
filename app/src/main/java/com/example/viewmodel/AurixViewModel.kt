@@ -3269,11 +3269,48 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
     safeLaunch(notifyUser = false) { prefsManager.setDownloadStorageCapMb(capMb) }
   }
 
-  fun saveTrackMetadataOverride(override: TrackMetadataOverride) {
+  fun saveTrackMetadataOverride(
+    override: TrackMetadataOverride,
+    embedIntoFile: Boolean = false,
+    targetSong: Song? = null
+  ) {
     val updatedMap = _trackOverrides.value + (override.songId to override)
     _trackOverrides.value = updatedMap
     safeLaunch(notifyUser = false) {
       TrackMetadataOverrideStore.saveAll(getApplication(), updatedMap)
+      if (embedIntoFile && targetSong != null && AudioTagWriter.isLocalEditableSong(targetSong)) {
+        val localized = localizedAppContext()
+        val effectiveSong = override.applyTo(targetSong)
+        val result = AudioTagWriter.embedMetadataIntoSongFile(
+          context = localized,
+          song = targetSong,
+          title = override.title ?: effectiveSong.title,
+          artist = override.artist ?: effectiveSong.artist,
+          album = override.album ?: effectiveSong.album,
+          year = override.year ?: effectiveSong.year,
+          genre = override.genre ?: effectiveSong.genre,
+          artworkSource = override.artworkPath ?: effectiveSong.artworkUrl
+        )
+        withContext(Dispatchers.Main.immediate) {
+          when (result) {
+            is AudioTagEmbedResult.Success -> {
+              val msg = if (result.embeddedCover) {
+                localized.getString(R.string.edit_track_embed_success, result.format.displayLabel)
+              } else {
+                localized.getString(R.string.edit_track_embed_tags_only, result.format.displayLabel)
+              }
+              Toast.makeText(localized, msg, Toast.LENGTH_SHORT).show()
+            }
+            AudioTagEmbedResult.ReadOnlyOrUnavailable -> {
+              Toast.makeText(localized, localized.getString(R.string.edit_track_embed_readonly), Toast.LENGTH_SHORT).show()
+            }
+            AudioTagEmbedResult.UnsupportedFormat -> {
+              Toast.makeText(localized, localized.getString(R.string.edit_track_embed_unsupported), Toast.LENGTH_SHORT).show()
+            }
+            else -> Unit
+          }
+        }
+      }
     }
     _rawCurrentSong.value?.let { cur ->
       if (cur.id == override.songId) {
@@ -5606,7 +5643,8 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
     includeSongsWithExistingCovers: Boolean = true,
     quality: OfficialCoverQuality = OfficialCoverQuality.ULTRA_3000,
     allowCatalogFallback: Boolean = true,
-    notifyWhenNoneFound: Boolean = true
+    notifyWhenNoneFound: Boolean = true,
+    embedIntoAudioFiles: Boolean = true
   ) {
     val localized = localizedAppContext()
     val pool = songs ?: localSongs.value
@@ -5629,7 +5667,8 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
       forceWhenArtworkExists = includeSongsWithExistingCovers,
       quality = quality,
       allowCatalogFallback = allowCatalogFallback,
-      notifyWhenNoneFound = notifyWhenNoneFound
+      notifyWhenNoneFound = notifyWhenNoneFound,
+      embedIntoAudioFiles = embedIntoAudioFiles
     )
   }
 
@@ -5676,7 +5715,8 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
     song: Song,
     candidate: OfficialArtworkCandidate,
     quality: OfficialCoverQuality = OfficialCoverQuality.ULTRA_3000,
-    verifiedLyrics: LyricsResult? = null
+    verifiedLyrics: LyricsResult? = null,
+    embedIntoAudioFile: Boolean = true
   ): OfficialCoverLookupOutcome {
     val appContext = getApplication<Application>()
     val outcome = OfficialLocalCoverMatcher.downloadAndApplyOfficialCandidate(
@@ -5691,7 +5731,8 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
         song = song,
         outcome = outcome,
         songKey = LyricsMatcher.songIdentityKey(song),
-        forceReplaceExisting = true
+        forceReplaceExisting = true,
+        embedIntoAudioFile = embedIntoAudioFile
       )
     }
     return outcome
@@ -5748,7 +5789,8 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
     forceWhenArtworkExists: Boolean = false,
     quality: OfficialCoverQuality = OfficialCoverQuality.HD_1200,
     allowCatalogFallback: Boolean = false,
-    notifyWhenNoneFound: Boolean
+    notifyWhenNoneFound: Boolean,
+    embedIntoAudioFiles: Boolean = false
   ) {
     val targets = songs
       .distinctBy { it.id }
@@ -5765,6 +5807,7 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
       _localCoverSearchProgress.value = 0 to targets.size
       var completed = 0
       var foundCount = 0
+      var embeddedCount = 0
 
       try {
         withContext(Dispatchers.IO) {
@@ -5800,14 +5843,16 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
                       cachedLyrics = cachedLyrics
                     )
                     if (outcome is OfficialCoverLookupOutcome.Found) {
-                      applyOfficialCoverAndLyrics(
+                      val wasEmbedded = applyOfficialCoverAndLyrics(
                         song = song,
                         outcome = outcome,
                         songKey = songKey,
-                        forceReplaceExisting = forceWhenArtworkExists
+                        forceReplaceExisting = forceWhenArtworkExists,
+                        embedIntoAudioFile = embedIntoAudioFiles
                       )
                       synchronized(this@coroutineScope) {
                         foundCount++
+                        if (wasEmbedded) embeddedCount++
                       }
                     }
                   }
@@ -5827,11 +5872,12 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         if (foundCount > 0) {
-          Toast.makeText(
-            appContext,
-            appContext.getString(R.string.library_find_covers_found_toast, foundCount),
-            Toast.LENGTH_SHORT
-          ).show()
+          val toastMsg = if (embedIntoAudioFiles && embeddedCount > 0) {
+            appContext.getString(R.string.cover_finder_embed_batch_toast, foundCount, embeddedCount)
+          } else {
+            appContext.getString(R.string.library_find_covers_found_toast, foundCount)
+          }
+          Toast.makeText(appContext, toastMsg, Toast.LENGTH_SHORT).show()
         } else if (notifyWhenNoneFound) {
           Toast.makeText(
             appContext,
@@ -5851,8 +5897,9 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
     song: Song,
     outcome: OfficialCoverLookupOutcome.Found,
     songKey: String = LyricsMatcher.songIdentityKey(song),
-    forceReplaceExisting: Boolean = false
-  ) {
+    forceReplaceExisting: Boolean = false,
+    embedIntoAudioFile: Boolean = false
+  ): Boolean {
     val savedCoverUri = outcome.localArtworkUri
     dao.updateLocalSongArtwork(song.id, savedCoverUri)
     dao.updateAlbumTrackArtwork(song.id, savedCoverUri)
@@ -5896,6 +5943,27 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
       }
     }
 
+    var embeddedSuccessfully = false
+    if (embedIntoAudioFile && AudioTagWriter.isLocalEditableSong(song)) {
+      val appContext = getApplication<Application>()
+      val embedTitle = outcome.officialTitle.takeIf { it.isNotBlank() && !LyricsMatcher.isGenericArtistName(it) }
+        ?: song.title.takeIf { it.isNotBlank() }
+      val embedArtist = outcome.officialArtist.takeIf { it.isNotBlank() && !LyricsMatcher.isGenericArtistName(it) }
+        ?: song.artist.takeIf { it.isNotBlank() && !LyricsMatcher.isGenericArtistName(it) }
+      val embedAlbum = outcome.officialAlbum.takeIf { it.isNotBlank() } ?: song.album.takeIf { it.isNotBlank() }
+      val embedResult = AudioTagWriter.embedMetadataIntoSongFile(
+        context = appContext,
+        song = song,
+        title = embedTitle,
+        artist = embedArtist,
+        album = embedAlbum,
+        year = song.year.takeIf { it.isNotBlank() },
+        genre = song.genre.takeIf { it.isNotBlank() },
+        artworkSource = savedCoverUri
+      )
+      embeddedSuccessfully = embedResult is AudioTagEmbedResult.Success && embedResult.embeddedCover
+    }
+
     withContext(Dispatchers.Main.immediate) {
       if (_rawCurrentSong.value?.id == song.id &&
         (forceReplaceExisting || OfficialLocalCoverMatcher.needsOfficialArtwork(_rawCurrentSong.value?.artworkUrl))
@@ -5918,6 +5986,7 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
         _youtubeDownloadState.value = YoutubeDownloadState.Saved(dlState.song.copy(artworkUrl = savedCoverUri))
       }
     }
+    return embeddedSuccessfully
   }
 
   fun updateLocalSongArtwork(songId: String, imageUri: Uri) {

@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.motion.aurixSpringSheetEntrance
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -306,6 +307,7 @@ fun PlayerSkinPickerBottomSheet(
       modifier = Modifier
         .fillMaxWidth()
         .fillMaxHeight(0.90f)
+        .aurixSpringSheetEntrance(reducedMotion)
         .drawBehind {
           drawRect(
             brush = Brush.radialGradient(

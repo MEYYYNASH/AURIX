@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.motion.aurixSpringSheetEntrance
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -112,6 +113,7 @@ fun SongDetailsSheet(
       modifier = Modifier
         .fillMaxWidth()
         .heightIn(max = maxSheetHeight)
+        .aurixSpringSheetEntrance()
         .clip(sheetShape)
         .background(sheetFill)
         .background(

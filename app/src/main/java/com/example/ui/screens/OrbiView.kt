@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.motion.aurixSpringSheetEntrance
 import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
@@ -1967,6 +1968,7 @@ fun OrbiMascotShowcaseSheet(
     dragHandle = null
   ) {
     OrbiMascotPreviewScreen(
+      modifier = Modifier.aurixSpringSheetEntrance(reducedMotion),
       reducedMotion = reducedMotion,
       onClose = onDismiss
     )

@@ -52,6 +52,7 @@ import com.example.data.OfficialCoverSearchResult
 import com.example.data.OfficialLocalCoverMatcher
 import com.example.model.LyricsResult
 import com.example.model.Song
+import com.example.ui.motion.aurixSpringSheetEntrance
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -79,6 +80,20 @@ fun OfficialCoverFinderSheet(
     quality: OfficialCoverQuality,
     verifiedLyrics: LyricsResult?
   ) -> OfficialCoverLookupOutcome,
+  onBatchFindCoversWithEmbed: ((
+    targetSongs: List<Song>,
+    includeExistingCovers: Boolean,
+    quality: OfficialCoverQuality,
+    embedIntoAudio: Boolean
+  ) -> Unit)? = null,
+  onApplyCandidateWithEmbed: (suspend (
+    song: Song,
+    candidate: OfficialArtworkCandidate,
+    quality: OfficialCoverQuality,
+    verifiedLyrics: LyricsResult?,
+    embedIntoAudio: Boolean
+  ) -> OfficialCoverLookupOutcome)? = null,
+  reducedMotion: Boolean = false,
   onDismiss: () -> Unit
 ) {
   val context = LocalContext.current
@@ -96,6 +111,7 @@ fun OfficialCoverFinderSheet(
     mutableStateOf(if (missingCount > 0 && initialSelectedIds.isEmpty()) "all" else "all")
   }
   var includeExistingInBatch by remember { mutableStateOf(true) }
+  var embedCoversIntoAudio by remember { mutableStateOf(true) }
   var songFilterQuery by remember { mutableStateOf("") }
   var selectedIds by remember(initialSelectedIds) {
     mutableStateOf(initialSelectedIds)
@@ -192,6 +208,7 @@ fun OfficialCoverFinderSheet(
       modifier = Modifier
         .fillMaxWidth()
         .fillMaxHeight(0.92f)
+        .aurixSpringSheetEntrance(reducedMotion = reducedMotion)
         .clip(sheetShape)
         .background(sheetFill)
         .border(
@@ -516,6 +533,41 @@ fun OfficialCoverFinderSheet(
                 )
               }
             }
+
+            Surface(
+              onClick = { embedCoversIntoAudio = !embedCoversIntoAudio },
+              shape = CircleShape,
+              color = if (embedCoversIntoAudio) accent.copy(alpha = 0.18f)
+              else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
+              border = BorderStroke(
+                1.dp,
+                if (embedCoversIntoAudio) accent.copy(alpha = 0.65f)
+                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+              ),
+              modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("cover_finder_embed_toggle")
+            ) {
+              Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+              ) {
+                Icon(
+                  imageVector = if (embedCoversIntoAudio) Icons.Rounded.CheckCircle else Icons.Rounded.AutoAwesome,
+                  contentDescription = null,
+                  tint = if (embedCoversIntoAudio) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                  modifier = Modifier.size(16.dp)
+                )
+                Text(
+                  text = stringResource(id = R.string.cover_finder_embed_files),
+                  style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = if (embedCoversIntoAudio) FontWeight.Bold else FontWeight.Medium
+                  ),
+                  color = if (embedCoversIntoAudio) accent else MaterialTheme.colorScheme.onSurface
+                )
+              }
+            }
           }
 
           // Search Songs Field
@@ -582,7 +634,12 @@ fun OfficialCoverFinderSheet(
             Button(
               onClick = {
                 if (selectedSongsList.isNotEmpty()) {
-                  onBatchFindCovers(selectedSongsList, includeExistingInBatch, selectedQuality)
+                  val embedHandler = onBatchFindCoversWithEmbed
+                  if (embedHandler != null) {
+                    embedHandler(selectedSongsList, includeExistingInBatch, selectedQuality, embedCoversIntoAudio)
+                  } else {
+                    onBatchFindCovers(selectedSongsList, includeExistingInBatch, selectedQuality)
+                  }
                 }
               },
               enabled = selectedSongsList.isNotEmpty() && !isBatchFinding,
@@ -604,7 +661,12 @@ fun OfficialCoverFinderSheet(
               onClick = {
                 val targets = if (filterMode == "missing") visibleSongs else songs
                 if (targets.isNotEmpty()) {
-                  onBatchFindCovers(targets, includeExistingInBatch, selectedQuality)
+                  val embedHandler = onBatchFindCoversWithEmbed
+                  if (embedHandler != null) {
+                    embedHandler(targets, includeExistingInBatch, selectedQuality, embedCoversIntoAudio)
+                  } else {
+                    onBatchFindCovers(targets, includeExistingInBatch, selectedQuality)
+                  }
                 }
               },
               enabled = songs.isNotEmpty() && !isBatchFinding,
@@ -974,12 +1036,23 @@ fun OfficialCoverFinderSheet(
                           if (applyingCandidateKey == null) {
                             applyingCandidateKey = candKey
                             scope.launch {
-                              val outcome = onApplyCandidate(
-                                activeFocusedSong,
-                                candidate,
-                                selectedQuality,
-                                result.verifiedLyrics
-                              )
+                              val embedApply = onApplyCandidateWithEmbed
+                              val outcome = if (embedApply != null) {
+                                embedApply(
+                                  activeFocusedSong,
+                                  candidate,
+                                  selectedQuality,
+                                  result.verifiedLyrics,
+                                  embedCoversIntoAudio
+                                )
+                              } else {
+                                onApplyCandidate(
+                                  activeFocusedSong,
+                                  candidate,
+                                  selectedQuality,
+                                  result.verifiedLyrics
+                                )
+                              }
                               applyingCandidateKey = null
                               if (outcome is OfficialCoverLookupOutcome.Found) {
                                 appliedCandidateKey = candKey

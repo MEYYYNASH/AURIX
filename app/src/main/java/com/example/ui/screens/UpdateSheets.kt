@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.motion.AurixSpringDialog
+import com.example.ui.motion.aurixSpringSheetEntrance
 import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -304,6 +306,7 @@ fun ReleaseNotesBottomSheet(
     Box(
       modifier = Modifier
         .fillMaxWidth()
+        .aurixSpringSheetEntrance(reducedMotion)
         .shadow(
           elevation = if (isDark) 24.dp else 14.dp,
           shape = sheetShape,
@@ -888,6 +891,7 @@ fun WhatsNewBottomSheet(
     Box(
       modifier = Modifier
         .fillMaxWidth()
+        .aurixSpringSheetEntrance(reducedMotion)
         .shadow(
           elevation = if (isDark) 24.dp else 14.dp,
           shape = sheetShape,
@@ -1267,8 +1271,9 @@ fun KhmerReleaseNotesDialog(
     )
   )
 
-  Dialog(
+  AurixSpringDialog(
     onDismissRequest = onDismiss,
+    reducedMotion = reducedMotion,
     properties = DialogProperties(usePlatformDefaultWidth = false)
   ) {
     Box(

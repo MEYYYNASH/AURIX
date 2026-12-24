@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.motion.AurixSpringDialog
+import com.example.ui.motion.aurixSpringSheetEntrance
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -250,6 +252,7 @@ fun AlbumHoldOptionsSheet(
     Column(
       modifier = Modifier
         .fillMaxWidth()
+        .aurixSpringSheetEntrance()
         .darkGlassBottomSheetSurface(sheetShape)
         .navigationBarsPadding()
         .padding(horizontal = 20.dp, vertical = 14.dp),
@@ -438,7 +441,7 @@ fun DeleteAlbumConfirmDialog(
     else -> stringResource(id = R.string.album_meta_plural, album.tracks.size)
   }
 
-  Dialog(
+  AurixSpringDialog(
     onDismissRequest = onDismiss,
     properties = DialogProperties(usePlatformDefaultWidth = false)
   ) {
@@ -732,7 +735,7 @@ fun DeleteSongConfirmDialog(
   val dangerCrimson = Color(0xFFE11D48)
   val cardShape = RoundedCornerShape(30.dp)
 
-  Dialog(
+  AurixSpringDialog(
     onDismissRequest = onDismiss,
     properties = DialogProperties(usePlatformDefaultWidth = false)
   ) {
@@ -977,6 +980,7 @@ fun AddSongsToAlbumSheet(
       modifier = Modifier
         .fillMaxWidth()
         .heightIn(max = 580.dp)
+        .aurixSpringSheetEntrance()
         .darkGlassBottomSheetSurface(sheetShape)
         .navigationBarsPadding()
         .padding(horizontal = 20.dp, vertical = 14.dp),
@@ -1237,6 +1241,7 @@ fun AddSongToAlbumSheet(
       modifier = Modifier
         .fillMaxWidth()
         .heightIn(max = 540.dp)
+        .aurixSpringSheetEntrance()
         .darkGlassBottomSheetSurface(sheetShape)
         .navigationBarsPadding()
         .padding(horizontal = 20.dp, vertical = 14.dp),

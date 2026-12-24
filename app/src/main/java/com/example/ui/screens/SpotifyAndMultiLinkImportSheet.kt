@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.motion.aurixSpringSheetEntrance
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -421,6 +422,7 @@ fun TracklistAndFileImportModalSheet(
     Column(
       modifier = Modifier
         .fillMaxWidth()
+        .aurixSpringSheetEntrance()
         .padding(horizontal = 20.dp, vertical = 10.dp)
         .windowInsetsPadding(WindowInsets.navigationBars),
       verticalArrangement = Arrangement.spacedBy(14.dp)

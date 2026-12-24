@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.motion.aurixSpringSheetEntrance
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -155,16 +156,18 @@ fun EditAlbumCoverSheet(
       )
     }
   ) {
-    EditAlbumCoverSheetContent(
-      albumInfo = albumInfo,
-      reducedMotion = reducedMotion,
-      onDismiss = onDismiss,
-      onSavePhoto = onSavePhoto,
-      onSaveMix = onSaveMix,
-      onSaveStudio = onSaveStudio,
-      onSaveAppIcon = onSaveAppIcon,
-      onResetCover = onResetCover
-    )
+    Box(modifier = Modifier.aurixSpringSheetEntrance(reducedMotion)) {
+      EditAlbumCoverSheetContent(
+        albumInfo = albumInfo,
+        reducedMotion = reducedMotion,
+        onDismiss = onDismiss,
+        onSavePhoto = onSavePhoto,
+        onSaveMix = onSaveMix,
+        onSaveStudio = onSaveStudio,
+        onSaveAppIcon = onSaveAppIcon,
+        onResetCover = onResetCover
+      )
+    }
   }
 }
 

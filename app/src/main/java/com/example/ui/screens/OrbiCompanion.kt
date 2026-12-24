@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.motion.AurixSpringDialog
+import com.example.ui.motion.aurixSpringSheetEntrance
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -1053,6 +1055,7 @@ fun OrbiCompanionSheet(
     Column(
       modifier = Modifier
         .fillMaxWidth()
+        .aurixSpringSheetEntrance(reducedMotion)
         .padding(horizontal = 20.dp)
         .navigationBarsPadding()
         .padding(bottom = 24.dp),
@@ -1713,7 +1716,7 @@ fun OrbiMoodStickerShareDialog(
   val favsLabel = stringResource(id = R.string.orbi_stat_favorites)
   val vibeLabel = stringResource(id = R.string.orbi_stat_top_vibe)
 
-  Dialog(onDismissRequest = onDismiss) {
+  AurixSpringDialog(onDismissRequest = onDismiss, reducedMotion = reducedMotion) {
     Surface(
       shape = RoundedCornerShape(28.dp),
       color = Color(0xFF0E1424),

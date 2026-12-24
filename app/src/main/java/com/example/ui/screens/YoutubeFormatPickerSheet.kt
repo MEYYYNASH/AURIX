@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.motion.aurixSpringSheetEntrance
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -119,6 +120,7 @@ fun YoutubeFormatPickerSheet(
     Box(
       modifier = Modifier
         .fillMaxWidth()
+        .aurixSpringSheetEntrance(reducedMotion)
         .background(
           Brush.verticalGradient(
             colors = if (darkTheme) {

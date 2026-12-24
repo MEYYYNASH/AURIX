@@ -34,6 +34,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,6 +43,7 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,9 +54,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -78,6 +82,7 @@ import com.example.ui.glass.aurixCrystalGlass
 import com.example.ui.glass.aurixCrystalGlassButton
 import com.example.ui.glass.aurixGlassHazeStyle
 import com.example.ui.glass.aurixLiquidTouch
+import com.example.ui.motion.rememberAurixElasticPullState
 import com.example.ui.theme.HeartRed
 import com.example.ui.theme.LocalAurixDesktopStageActive
 import com.example.viewmodel.DailyFeedCategory
@@ -182,6 +187,21 @@ fun HomeScreen(
   }
 
   val isDesktopStage = LocalAurixDesktopStageActive.current
+  val listState = rememberLazyListState()
+  val elasticPull = rememberAurixElasticPullState(
+    maxPullDp = 92.dp,
+    reducedMotion = reducedMotion
+  )
+  val showStickyHeader by remember(listState) {
+    derivedStateOf {
+      listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 150
+    }
+  }
+  val stickyHeaderAlpha by animateFloatAsState(
+    targetValue = if (showStickyHeader) 1f else 0f,
+    animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.88f, stiffness = 420f),
+    label = "home_sticky_header_alpha"
+  )
 
   Box(
     modifier = Modifier
@@ -189,8 +209,13 @@ fun HomeScreen(
       .then(if (isDesktopStage) Modifier else Modifier.windowInsetsPadding(WindowInsets.statusBars))
   ) {
     LazyColumn(
+      state = listState,
       modifier = Modifier
         .fillMaxSize()
+        .nestedScroll(elasticPull.nestedScrollConnection)
+        .graphicsLayer {
+          translationY = elasticPull.pullFractionProvider() * 32.dp.toPx()
+        }
         .padding(horizontal = 20.dp),
       verticalArrangement = Arrangement.spacedBy(20.dp),
       contentPadding = PaddingValues(
@@ -220,7 +245,14 @@ fun HomeScreen(
               fallbackBeatEnergy = orbiBeatEnergy,
               spectrumBarsFlow = spectrumBarsFlow,
               onClick = onOpenOrbiCompanion,
-              modifier = Modifier.testTag("home_orbi_avatar")
+              modifier = Modifier
+                .graphicsLayer {
+                  val pull = elasticPull.pullFractionProvider()
+                  val s = 1f + pull * 0.14f
+                  scaleX = s
+                  scaleY = s
+                }
+                .testTag("home_orbi_avatar")
             )
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
               Text(
@@ -338,29 +370,40 @@ fun HomeScreen(
         // 1. Continue Listening or Start Listening Liquid Glass Hero
         val latestPlay = recentPlayEntries.firstOrNull()
         item {
-          if (latestPlay != null) {
-            ContinueListeningBanner(
-              entry = latestPlay,
-              isCurrent = currentSong?.id == latestPlay.song.id,
-              isPlaying = isPlaying,
-              darkTheme = darkTheme,
-              reducedMotion = reducedMotion,
-              onResumeClick = {
-                onSongClick(latestPlay.song, recentlyPlayed.ifEmpty { listOf(latestPlay.song) })
+          Box(
+            modifier = Modifier
+              .fillMaxWidth()
+              .graphicsLayer {
+                val pull = elasticPull.pullFractionProvider()
+                scaleY = 1f + pull * 0.025f
+                scaleX = 1f + pull * 0.010f
+                transformOrigin = TransformOrigin(0.5f, 0f)
               }
-            )
-          } else {
-            val heroSong = featuredTracks.firstOrNull() ?: dailyDiscovery?.tracks?.firstOrNull()
-            StartListeningHeroCard(
-              heroSong = heroSong,
-              darkTheme = darkTheme,
-              onPlayClick = {
-                if (heroSong != null) {
-                  onSongClick(heroSong, featuredTracks.ifEmpty { listOf(heroSong) })
+          ) {
+            if (latestPlay != null) {
+              ContinueListeningBanner(
+                entry = latestPlay,
+                isCurrent = currentSong?.id == latestPlay.song.id,
+                isPlaying = isPlaying,
+                darkTheme = darkTheme,
+                reducedMotion = reducedMotion,
+                onResumeClick = {
+                  onSongClick(latestPlay.song, recentlyPlayed.ifEmpty { listOf(latestPlay.song) })
                 }
-              },
-              onExploreMixesClick = { homeVideoTab = 1 }
-            )
+              )
+            } else {
+              val heroSong = featuredTracks.firstOrNull() ?: dailyDiscovery?.tracks?.firstOrNull()
+              StartListeningHeroCard(
+                heroSong = heroSong,
+                darkTheme = darkTheme,
+                onPlayClick = {
+                  if (heroSong != null) {
+                    onSongClick(heroSong, featuredTracks.ifEmpty { listOf(heroSong) })
+                  }
+                },
+                onExploreMixesClick = { homeVideoTab = 1 }
+              )
+            }
           }
         }
 
@@ -664,6 +707,146 @@ fun HomeScreen(
           }
         }
       } // end Discover tab branch
+    }
+
+    if (stickyHeaderAlpha > 0.02f) {
+      val hazeState = LocalAurixHazeState.current
+      val stickyBg = MaterialTheme.colorScheme.background
+      val stickyPillShape = RoundedCornerShape(24.dp)
+      Box(
+        modifier = Modifier
+          .align(Alignment.TopCenter)
+          .fillMaxWidth()
+          .graphicsLayer {
+            alpha = stickyHeaderAlpha
+            translationY = (1f - stickyHeaderAlpha) * (-14.dp.toPx())
+          }
+          .background(
+            Brush.verticalGradient(
+              colors = listOf(
+                stickyBg.copy(alpha = 0.72f),
+                stickyBg.copy(alpha = 0.30f),
+                Color.Transparent
+              )
+            )
+          )
+          .padding(horizontal = 20.dp, vertical = 8.dp)
+      ) {
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .then(
+              if (hazeState != null) {
+                Modifier.hazeChild(
+                  state = hazeState,
+                  style = aurixGlassHazeStyle(
+                    darkTheme = darkTheme,
+                    backgroundColor = stickyBg,
+                    blurRadiusDp = 22f
+                  )
+                )
+              } else {
+                Modifier
+              }
+            )
+            .aurixCrystalGlass(
+              shape = stickyPillShape,
+              darkTheme = darkTheme,
+              tone = AurixCrystalTone.NEUTRAL,
+              cornerRadiusHint = 24.dp
+            )
+            .testTag("home_sticky_header")
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Row(
+            modifier = Modifier
+              .weight(1f)
+              .padding(end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+          ) {
+            HomeLiveOrbiAvatar(
+              mood = orbiMood,
+              theme = orbiTheme,
+              isPlaying = isPlaying,
+              reducedMotion = reducedMotion,
+              fallbackBeatEnergy = orbiBeatEnergy,
+              spectrumBarsFlow = spectrumBarsFlow,
+              onClick = onOpenOrbiCompanion,
+              modifier = Modifier
+                .graphicsLayer {
+                  scaleX = 0.82f
+                  scaleY = 0.82f
+                }
+                .testTag("home_sticky_orbi_avatar")
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+              Text(
+                text = stringResource(id = greetingRes),
+                style = MaterialTheme.typography.titleSmall.copy(
+                  fontWeight = FontWeight.ExtraBold,
+                  fontSize = 15.sp
+                ),
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+              )
+              Text(
+                text = "AURIX · ${if (homeVideoTab == 0) stringResource(id = R.string.home_tab_for_you) else stringResource(id = R.string.home_tab_discover)}",
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+              )
+            }
+          }
+
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+          ) {
+            IconButton(
+              onClick = onOpenSearch,
+              modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .aurixCrystalGlass(
+                  shape = CircleShape,
+                  darkTheme = darkTheme,
+                  tone = AurixCrystalTone.NEUTRAL
+                )
+                .testTag("home_sticky_search_button")
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.Search,
+                contentDescription = stringResource(id = R.string.nav_search),
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(18.dp)
+              )
+            }
+            IconButton(
+              onClick = { if (!isLoadingFeatured) onRefreshDailyFeed() },
+              enabled = !isLoadingFeatured,
+              modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .aurixCrystalGlass(
+                  shape = CircleShape,
+                  darkTheme = darkTheme,
+                  tone = AurixCrystalTone.NEUTRAL
+                )
+                .testTag("home_sticky_refresh_button")
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.Refresh,
+                contentDescription = stringResource(id = R.string.home_refresh_cd),
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(18.dp)
+              )
+            }
+          }
+        }
+      }
     }
   }
 }

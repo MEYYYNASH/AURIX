@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.motion.aurixSpringSheetEntrance
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
@@ -62,6 +63,7 @@ fun DeveloperCustomLyricsSheet(
     Column(
       modifier = Modifier
         .fillMaxWidth()
+        .aurixSpringSheetEntrance()
         .navigationBarsPadding()
         .padding(horizontal = 20.dp)
         .padding(bottom = 24.dp),

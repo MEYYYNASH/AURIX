@@ -38,11 +38,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.AudioTagWriter
 import com.example.data.OfficialCoverLookupOutcome
 import com.example.data.TrackMetadataOverride
 import com.example.data.TrackMetadataOverrideStore
 import com.example.lyrics.LyricsMatcher
 import com.example.model.Song
+import com.example.ui.motion.aurixSpringSheetEntrance
 import kotlinx.coroutines.launch
 
 private val QUICK_EDIT_GENRES = listOf(
@@ -55,6 +57,8 @@ fun EditTrackInfoSheet(
   song: Song,
   existingOverride: TrackMetadataOverride?,
   onSave: (TrackMetadataOverride) -> Unit,
+  onSaveWithEmbed: ((TrackMetadataOverride, Boolean) -> Unit)? = null,
+  reducedMotion: Boolean = false,
   onReset: () -> Unit,
   onFindOfficialCover: (suspend (title: String, artist: String) -> OfficialCoverLookupOutcome)? = null,
   onBrowseOfficialCovers: ((title: String, artist: String) -> Unit)? = null,
@@ -82,6 +86,12 @@ fun EditTrackInfoSheet(
   }
   var artworkPath by remember(song.id, existingOverride) {
     mutableStateOf(existingOverride?.artworkPath ?: song.artworkUrl)
+  }
+  val supportsFileEmbed = remember(song.id, song.streamUrl) {
+    AudioTagWriter.isLocalEditableSong(song)
+  }
+  var embedIntoAudioFile by remember(song.id, supportsFileEmbed) {
+    mutableStateOf(supportsFileEmbed)
   }
   var isImportingCover by remember { mutableStateOf(false) }
   var isFindingOfficialCover by remember { mutableStateOf(false) }
@@ -118,6 +128,7 @@ fun EditTrackInfoSheet(
     Box(
       modifier = Modifier
         .fillMaxWidth()
+        .aurixSpringSheetEntrance(reducedMotion = reducedMotion)
         .clip(sheetShape)
         .background(sheetFill)
         .border(
@@ -469,6 +480,50 @@ fun EditTrackInfoSheet(
           }
         }
 
+        if (supportsFileEmbed) {
+          Surface(
+            onClick = { embedIntoAudioFile = !embedIntoAudioFile },
+            shape = RoundedCornerShape(16.dp),
+            color = if (embedIntoAudioFile) accent.copy(alpha = if (isDark) 0.14f else 0.08f)
+            else MaterialTheme.colorScheme.onSurface.copy(alpha = if (isDark) 0.05f else 0.03f),
+            border = BorderStroke(
+              1.dp,
+              if (embedIntoAudioFile) accent.copy(alpha = 0.42f)
+              else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
+            ),
+            modifier = Modifier
+              .fillMaxWidth()
+              .defaultMinSize(minHeight = 48.dp)
+              .testTag("edit_track_embed_toggle_row")
+          ) {
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+              Column(modifier = Modifier.weight(1f)) {
+                Text(
+                  text = stringResource(id = R.string.edit_track_embed_file_title),
+                  style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                  color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                  text = stringResource(id = R.string.edit_track_embed_file_sub),
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+              }
+              Switch(
+                checked = embedIntoAudioFile,
+                onCheckedChange = { embedIntoAudioFile = it },
+                modifier = Modifier.testTag("edit_track_embed_switch")
+              )
+            }
+          }
+        }
+
         Spacer(modifier = Modifier.height(4.dp))
 
         // Save Action Button
@@ -476,19 +531,23 @@ fun EditTrackInfoSheet(
           onClick = {
             val cleanedTitle = title.trim().ifBlank { song.title }
             val cleanedArtist = artist.trim().ifBlank { song.artist }
-            onSave(
-              TrackMetadataOverride(
-                songId = song.id,
-                title = cleanedTitle,
-                artist = cleanedArtist,
-                album = album.trim().takeIf { it.isNotEmpty() },
-                year = year.trim().takeIf { it.isNotEmpty() },
-                genre = genre.trim().takeIf { it.isNotEmpty() },
-                artworkPath = artworkPath.takeIf { it.isNotBlank() && it != song.artworkUrl }
-                  ?: existingOverride?.artworkPath,
-                updatedAtMs = System.currentTimeMillis()
-              )
+            val builtOverride = TrackMetadataOverride(
+              songId = song.id,
+              title = cleanedTitle,
+              artist = cleanedArtist,
+              album = album.trim().takeIf { it.isNotEmpty() },
+              year = year.trim().takeIf { it.isNotEmpty() },
+              genre = genre.trim().takeIf { it.isNotEmpty() },
+              artworkPath = artworkPath.takeIf { it.isNotBlank() && it != song.artworkUrl }
+                ?: existingOverride?.artworkPath,
+              updatedAtMs = System.currentTimeMillis()
             )
+            val saveHandler = onSaveWithEmbed
+            if (saveHandler != null) {
+              saveHandler(builtOverride, embedIntoAudioFile)
+            } else {
+              onSave(builtOverride)
+            }
             onDismiss()
           },
           shape = RoundedCornerShape(18.dp),

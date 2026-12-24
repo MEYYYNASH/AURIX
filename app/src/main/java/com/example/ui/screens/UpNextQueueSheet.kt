@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.motion.aurixSpringSheetEntrance
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.snap
@@ -762,6 +763,7 @@ fun UpNextQueueSheet(
       modifier = Modifier
         .fillMaxWidth()
         .heightIn(max = 680.dp)
+        .aurixSpringSheetEntrance()
         .clip(sheetShape)
         .background(sheetBrush)
         .background(

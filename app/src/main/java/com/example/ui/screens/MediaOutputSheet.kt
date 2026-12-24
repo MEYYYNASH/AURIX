@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.motion.aurixSpringSheetEntrance
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
@@ -130,6 +131,7 @@ fun MediaOutputSheet(
     Box(
       modifier = Modifier
         .fillMaxWidth()
+        .aurixSpringSheetEntrance()
         .clip(sheetShape)
         .background(sheetFill)
         .background(

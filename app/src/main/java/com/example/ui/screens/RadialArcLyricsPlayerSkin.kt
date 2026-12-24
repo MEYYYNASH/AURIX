@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.motion.aurixSpringSheetEntrance
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -948,6 +949,7 @@ fun RadialArcLyricsPlayerStage(
           modifier = Modifier
             .fillMaxWidth()
             .fillMaxHeight(0.72f)
+            .aurixSpringSheetEntrance()
             .padding(horizontal = 20.dp, vertical = 6.dp)
         ) {
           Row(

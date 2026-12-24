@@ -47,6 +47,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -57,6 +58,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
@@ -125,6 +128,7 @@ fun MiniPlayer(
   onSwipeNext: () -> Unit = {},
   onSwipePrevious: () -> Unit = {},
   onExpandDragProgress: (Float) -> Unit = {},
+  onArtworkBoundsChanged: ((Rect) -> Unit)? = null,
   onSwipeUpExpand: (() -> Unit)? = null,
   onClick: () -> Unit
 ) {
@@ -655,7 +659,15 @@ fun MiniPlayer(
             Box(
               modifier = Modifier
                 .size(46.dp)
+                .onGloballyPositioned { coords ->
+                  onArtworkBoundsChanged?.invoke(coords.boundsInRoot())
+                }
                 .graphicsLayer {
+                  val upFrac = (-dragOffsetY.value / swipeUpThresholdPx).coerceIn(0f, 1f)
+                  val artScale = if (reducedMotion) 1f else (1f + upFrac * 0.08f)
+                  scaleX = artScale
+                  scaleY = artScale
+                  alpha = if (isExpandingToFullPlayer) 0.12f else 1f
                   rotationZ = if (reducedMotion) 0f else (dragOffsetX.value * 0.08f).coerceIn(-12f, 12f)
                 }
                 .clip(CircleShape)

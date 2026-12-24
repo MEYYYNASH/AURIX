@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.motion.aurixSpringSheetEntrance
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -88,6 +89,7 @@ fun LibraryCleanerSheet(
     Box(
       modifier = Modifier
         .fillMaxWidth()
+        .aurixSpringSheetEntrance()
         .clip(sheetShape)
         .background(sheetFill)
         .background(

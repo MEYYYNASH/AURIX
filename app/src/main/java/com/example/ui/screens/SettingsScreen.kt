@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.motion.aurixSpringSheetEntrance
 import android.content.Context
 import android.net.Uri
 import androidx.annotation.StringRes
@@ -4380,6 +4381,7 @@ private fun CustomAccentColorPickerSheet(
     Box(
       modifier = Modifier
         .fillMaxWidth()
+        .aurixSpringSheetEntrance()
         .shadow(
           elevation = if (isDark) 24.dp else 14.dp,
           shape = sheetShape,

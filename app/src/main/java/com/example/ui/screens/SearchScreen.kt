@@ -124,12 +124,15 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import com.example.ui.motion.rememberAurixElasticPullState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -1198,12 +1201,33 @@ private fun YoutubeLinkGlassPane(
     settledSelectionMode = playlistSelectionMode
   }
 
-  LazyColumn(
-    state = lazyListState,
-    modifier = Modifier.fillMaxSize(),
-    verticalArrangement = Arrangement.spacedBy(16.dp),
-    contentPadding = PaddingValues(bottom = listBottomPadding)
-  ) {
+  val linkElasticPull = rememberAurixElasticPullState(
+    maxPullDp = 88.dp,
+    reducedMotion = effectiveReduceMotion
+  )
+  val isLinkScrolled by remember(lazyListState) {
+    derivedStateOf {
+      lazyListState.firstVisibleItemIndex > 0 || lazyListState.firstVisibleItemScrollOffset > 28
+    }
+  }
+  val linkScrolledScrimAlpha by animateFloatAsState(
+    targetValue = if (isLinkScrolled) 1f else 0f,
+    animationSpec = if (effectiveReduceMotion) snap() else tween(200),
+    label = "search_link_scrolled_scrim"
+  )
+
+  Box(modifier = Modifier.fillMaxSize()) {
+    LazyColumn(
+      state = lazyListState,
+      modifier = Modifier
+        .fillMaxSize()
+        .nestedScroll(linkElasticPull.nestedScrollConnection)
+        .graphicsLayer {
+          translationY = linkElasticPull.pullFractionProvider() * 28.dp.toPx()
+        },
+      verticalArrangement = Arrangement.spacedBy(16.dp),
+      contentPadding = PaddingValues(bottom = listBottomPadding)
+    ) {
     item {
       GlassCard(
         darkTheme = darkTheme,
@@ -1609,6 +1633,24 @@ private fun YoutubeLinkGlassPane(
           }
         }
       }
+    }
+    }
+    if (linkScrolledScrimAlpha > 0.02f) {
+      Box(
+        modifier = Modifier
+          .align(Alignment.TopCenter)
+          .fillMaxWidth()
+          .height(14.dp)
+          .graphicsLayer { alpha = linkScrolledScrimAlpha }
+          .background(
+            Brush.verticalGradient(
+              colors = listOf(
+                MaterialTheme.colorScheme.background.copy(alpha = 0.72f),
+                Color.Transparent
+              )
+            )
+          )
+      )
     }
   }
 }
@@ -2428,6 +2470,21 @@ fun SearchResultsArea(
         val fallbackArtPair = remember { artworkHueColors("") }
         val activeArtPair = artColors ?: fallbackArtPair
         val useDynamicArt = dynamicBlurGlass && currentSong != null
+        val resultsListState = rememberLazyListState()
+        val resultsElasticPull = rememberAurixElasticPullState(
+          maxPullDp = 88.dp,
+          reducedMotion = isStill
+        )
+        val isResultsScrolled by remember(resultsListState) {
+          derivedStateOf {
+            resultsListState.firstVisibleItemIndex > 0 || resultsListState.firstVisibleItemScrollOffset > 18
+          }
+        }
+        val stickyBarAlpha by animateFloatAsState(
+          targetValue = if (isResultsScrolled) 1f else 0f,
+          animationSpec = if (isStill) snap() else spring(dampingRatio = 0.88f, stiffness = 420f),
+          label = "search_results_sticky_alpha"
+        )
 
         Column(
           modifier = Modifier
@@ -2435,109 +2492,136 @@ fun SearchResultsArea(
             .padding(bottom = if (showResultsList) 0.dp else centerBottomPadding)
             .testTag("search_results_glass_panel")
         ) {
-
-          Row(
+          Box(
             modifier = Modifier
               .fillMaxWidth()
-              .padding(horizontal = 4.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-          ) {
-            Text(
-              text = stringResource(id = R.string.search_results_count, state.items.size),
-              style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-              color = if (useDynamicArt) activeArtPair.first else AurixTealAccent,
-              modifier = Modifier.weight(1f)
-            )
-
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-              val blurTintAccent = if (useDynamicArt) activeArtPair.first else AurixTealAccent
-              Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                  .minimumInteractiveComponentSize()
-                  .aurixCrystalGlassButton(
-                    shape = CircleShape,
-                    darkTheme = darkTheme,
-                    tone = if (dynamicBlurGlass) AurixCrystalTone.TINTED else AurixCrystalTone.NEUTRAL,
-                    tintColor = blurTintAccent,
-                    pressedScale = 0.90f,
-                    onClick = onToggleDynamicBlur
-                  )
-                  .testTag("search_blur_toggle_button")
-              ) {
-                Row(
-                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                  Icon(
-                    imageVector = if (dynamicBlurGlass) Icons.Rounded.BlurOn else Icons.Rounded.BlurOff,
-                    contentDescription = stringResource(
-                      id = if (dynamicBlurGlass) R.string.search_results_blur_on else R.string.search_results_blur_off
-                    ),
-                    tint = if (dynamicBlurGlass) blurTintAccent else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(14.dp)
-                  )
+              .then(
+                if (stickyBarAlpha > 0.04f) {
+                  Modifier
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(
+                      MaterialTheme.colorScheme.surface.copy(
+                        alpha = stickyBarAlpha * (if (darkTheme) 0.54f else 0.72f)
+                      )
+                    )
+                    .border(
+                      width = 0.8.dp,
+                      color = (if (darkTheme) Color.White else Color.Black).copy(alpha = stickyBarAlpha * 0.12f),
+                      shape = RoundedCornerShape(18.dp)
+                    )
+                } else {
+                  Modifier
                 }
-              }
-
-              OpenCloseGlassPill(
-                isOpen = showResultsList,
-                onToggle = onToggleResultsList,
-                darkTheme = darkTheme,
-                reducedMotion = isStill,
-                testTag = "search_toggle_results_button",
-                accentColor = if (useDynamicArt) activeArtPair.first else AurixTealAccent,
-                contentDescription = stringResource(
-                  id = if (showResultsList) R.string.section_close_cd else R.string.section_open_cd,
-                  stringResource(id = R.string.search_results_count, state.items.size)
-                )
+              )
+          ) {
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              Text(
+                text = stringResource(id = R.string.search_results_count, state.items.size),
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = if (useDynamicArt) activeArtPair.first else AurixTealAccent,
+                modifier = Modifier.weight(1f)
               )
 
-              val clearInteractionSource = remember { MutableInteractionSource() }
-              val hapticClear = LocalHapticFeedback.current
-              Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                  .minimumInteractiveComponentSize()
-                  .aurixLiquidTouch(
-                    interactionSource = clearInteractionSource,
-                    pressedScale = 0.92f,
-                    glowShape = CircleShape
-                  )
-                  .aurixCrystalGlass(
-                    shape = CircleShape,
-                    darkTheme = darkTheme,
-                    tone = AurixCrystalTone.NEUTRAL
-                  )
-                  .clickable(
-                    interactionSource = clearInteractionSource,
-                    indication = LocalIndication.current
-                  ) {
-                    hapticClear.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onClearSearch()
-                  }
-                  .testTag("search_close_results_button")
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
               ) {
-                Text(
-                  text = stringResource(id = R.string.search_quick_clear),
-                  style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                val blurTintAccent = if (useDynamicArt) activeArtPair.first else AurixTealAccent
+                Box(
+                  contentAlignment = Alignment.Center,
+                  modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .aurixCrystalGlassButton(
+                      shape = CircleShape,
+                      darkTheme = darkTheme,
+                      tone = if (dynamicBlurGlass) AurixCrystalTone.TINTED else AurixCrystalTone.NEUTRAL,
+                      tintColor = blurTintAccent,
+                      pressedScale = 0.90f,
+                      onClick = onToggleDynamicBlur
+                    )
+                    .testTag("search_blur_toggle_button")
+                ) {
+                  Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                  ) {
+                    Icon(
+                      imageVector = if (dynamicBlurGlass) Icons.Rounded.BlurOn else Icons.Rounded.BlurOff,
+                      contentDescription = stringResource(
+                        id = if (dynamicBlurGlass) R.string.search_results_blur_on else R.string.search_results_blur_off
+                      ),
+                      tint = if (dynamicBlurGlass) blurTintAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                      modifier = Modifier.size(14.dp)
+                    )
+                  }
+                }
+
+                OpenCloseGlassPill(
+                  isOpen = showResultsList,
+                  onToggle = onToggleResultsList,
+                  darkTheme = darkTheme,
+                  reducedMotion = isStill,
+                  testTag = "search_toggle_results_button",
+                  accentColor = if (useDynamicArt) activeArtPair.first else AurixTealAccent,
+                  contentDescription = stringResource(
+                    id = if (showResultsList) R.string.section_close_cd else R.string.section_open_cd,
+                    stringResource(id = R.string.search_results_count, state.items.size)
+                  )
                 )
+
+                val clearInteractionSource = remember { MutableInteractionSource() }
+                val hapticClear = LocalHapticFeedback.current
+                Box(
+                  contentAlignment = Alignment.Center,
+                  modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .aurixLiquidTouch(
+                      interactionSource = clearInteractionSource,
+                      pressedScale = 0.92f,
+                      glowShape = CircleShape
+                    )
+                    .aurixCrystalGlass(
+                      shape = CircleShape,
+                      darkTheme = darkTheme,
+                      tone = AurixCrystalTone.NEUTRAL
+                    )
+                    .clickable(
+                      interactionSource = clearInteractionSource,
+                      indication = LocalIndication.current
+                    ) {
+                      hapticClear.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                      onClearSearch()
+                    }
+                    .testTag("search_close_results_button")
+                ) {
+                  Text(
+                    text = stringResource(id = R.string.search_quick_clear),
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                  )
+                }
               }
             }
           }
 
           if (showResultsList) {
             LazyColumn(
+              state = resultsListState,
               modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .nestedScroll(resultsElasticPull.nestedScrollConnection)
+                .graphicsLayer {
+                  translationY = resultsElasticPull.pullFractionProvider() * 28.dp.toPx()
+                }
                 .padding(top = 8.dp),
               verticalArrangement = Arrangement.spacedBy(8.dp),
               contentPadding = PaddingValues(bottom = listBottomPadding)

@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.motion.aurixSpringSheetEntrance
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -92,6 +93,7 @@ fun DownloadQueueSheet(
     Column(
       modifier = Modifier
         .fillMaxWidth()
+        .aurixSpringSheetEntrance()
         .navigationBarsPadding()
         .padding(horizontal = 18.dp, vertical = 6.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp)

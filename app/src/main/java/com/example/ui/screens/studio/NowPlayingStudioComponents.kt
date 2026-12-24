@@ -1,5 +1,6 @@
 package com.example.ui.screens.studio
 
+import com.example.ui.motion.aurixSpringSheetEntrance
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -1204,6 +1205,7 @@ private fun StudioControlSheet(
     Column(
       modifier = Modifier
         .fillMaxWidth()
+        .aurixSpringSheetEntrance()
         .padding(horizontal = 20.dp)
         .padding(bottom = 26.dp),
       verticalArrangement = Arrangement.spacedBy(18.dp)

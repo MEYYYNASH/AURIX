@@ -14,6 +14,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -57,6 +58,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -64,12 +67,14 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
@@ -730,6 +735,33 @@ private fun AurixMainShell(
   }
 
   val effectiveReducedMotion = reducedMotion || performanceMode
+  var miniArtworkRect by remember { mutableStateOf<Rect?>(null) }
+  val coverMorphProgress = remember { Animatable(if (isNowPlayingOpen) 1f else 0f) }
+  var coverMorphActive by remember { mutableStateOf(false) }
+  var previousOpenForMorph by remember { mutableStateOf(isNowPlayingOpen) }
+  LaunchedEffect(isNowPlayingOpen, effectiveReducedMotion) {
+    if (isNowPlayingOpen != previousOpenForMorph) {
+      previousOpenForMorph = isNowPlayingOpen
+      if (effectiveReducedMotion) {
+        coverMorphActive = false
+        coverMorphProgress.snapTo(if (isNowPlayingOpen) 1f else 0f)
+      } else {
+        coverMorphActive = true
+        try {
+          coverMorphProgress.animateTo(
+            targetValue = if (isNowPlayingOpen) 1f else 0f,
+            animationSpec = if (isNowPlayingOpen) {
+              spring(dampingRatio = 0.84f, stiffness = 380f)
+            } else {
+              spring(dampingRatio = 0.88f, stiffness = 420f)
+            }
+          )
+        } finally {
+          coverMorphActive = false
+        }
+      }
+    }
+  }
   val effectiveGlassBlur = if (performanceMode) 0f else navGlassBlur
   val effectiveGlassOpacity = if (performanceMode) glassSurfaceOpacity.coerceAtLeast(0.46f) else glassSurfaceOpacity
 
@@ -1750,6 +1782,7 @@ private fun AurixMainShell(
                   onSwipeNext = { viewModel.nextTrack() },
                   onSwipePrevious = { viewModel.previousTrack() },
                   onExpandDragProgress = { miniExpandDragProgressState.floatValue = it },
+                  onArtworkBoundsChanged = { miniArtworkRect = it },
                   onSwipeUpExpand = {
                     miniExpandDragProgressState.floatValue = 0f
                     showNowPlaying = true
@@ -1891,27 +1924,27 @@ private fun AurixMainShell(
           fadeIn(snap())
         } else {
           slideInVertically(
-            animationSpec = spring(dampingRatio = 0.86f, stiffness = 380f)
-          ) { (it * 0.78f).roundToInt() } +
+            animationSpec = spring(dampingRatio = 0.85f, stiffness = 370f)
+          ) { (it * 0.72f).roundToInt() } +
             scaleIn(
-              initialScale = 0.935f,
-              transformOrigin = TransformOrigin(0.5f, 0.90f),
-              animationSpec = spring(dampingRatio = 0.86f, stiffness = 390f)
+              initialScale = 0.92f,
+              transformOrigin = TransformOrigin(0.18f, 0.88f),
+              animationSpec = spring(dampingRatio = 0.85f, stiffness = 370f)
             ) +
-            fadeIn(tween(160, easing = AurixEase))
+            fadeIn(tween(170, easing = AurixEase))
         },
         exit = if (reducedMotion) {
           fadeOut(snap())
         } else {
           slideOutVertically(
             animationSpec = tween(240, easing = AurixEase)
-          ) { (it * 0.85f).roundToInt() } +
+          ) { (it * 0.82f).roundToInt() } +
             scaleOut(
-              targetScale = 0.935f,
-              transformOrigin = TransformOrigin(0.5f, 0.90f),
+              targetScale = 0.92f,
+              transformOrigin = TransformOrigin(0.18f, 0.88f),
               animationSpec = tween(220, easing = AurixEase)
             ) +
-            fadeOut(tween(150))
+            fadeOut(tween(160))
         }
       ) {
         retainedSheetSong?.let { song ->
@@ -2078,6 +2111,57 @@ private fun AurixMainShell(
             currentLanguage = currentLanguage,
             onSetLanguage = { viewModel.setLanguage(it) }
           )
+        }
+      }
+
+      // GPU Shared Cover Art Morph Ghost Layer (MiniPlayer thumbnail <-> Full Player stage)
+      val morphSong = retainedSheetSong
+      if (coverMorphActive && !effectiveReducedMotion && morphSong != null) {
+        BoxWithConstraints(modifier = Modifier.matchParentSize()) {
+          val morphDensity = LocalDensity.current
+          val rootWidthPx = with(morphDensity) { maxWidth.toPx() }
+          val rootHeightPx = with(morphDensity) { maxHeight.toPx() }
+          val targetCoverSize = minOf(maxWidth * 0.74f, 300.dp)
+          val targetCoverSizePx = with(morphDensity) { targetCoverSize.toPx() }
+          val startBounds = miniArtworkRect
+          val startSizePx = startBounds?.width?.takeIf { it > 4f }
+            ?: with(morphDensity) { 46.dp.toPx() }
+          val startLeftPx = startBounds?.left ?: with(morphDensity) { 26.dp.toPx() }
+          val startTopPx = startBounds?.top ?: (rootHeightPx - with(morphDensity) { 172.dp.toPx() })
+          val targetLeftPx = (rootWidthPx - targetCoverSizePx) * 0.5f
+          val targetTopPx = (rootHeightPx * 0.165f).coerceAtLeast(with(morphDensity) { 96.dp.toPx() })
+
+          Box(
+            modifier = Modifier
+              .size(targetCoverSize)
+              .graphicsLayer {
+                val p = coverMorphProgress.value.coerceIn(0f, 1.04f)
+                val clamped = p.coerceIn(0f, 1f)
+                val minScale = (startSizePx / targetCoverSizePx).coerceIn(0.1f, 1f)
+                val scale = lerp(minScale, 1f, p)
+                val startCenterX = startLeftPx + startSizePx * 0.5f
+                val startCenterY = startTopPx + startSizePx * 0.5f
+                val targetCenterX = targetLeftPx + targetCoverSizePx * 0.5f
+                val targetCenterY = targetTopPx + targetCoverSizePx * 0.5f
+                val curCenterX = lerp(startCenterX, targetCenterX, p)
+                val curCenterY = lerp(startCenterY, targetCenterY, p)
+                translationX = curCenterX - targetCoverSizePx * 0.5f
+                translationY = curCenterY - targetCoverSizePx * 0.5f
+                scaleX = scale
+                scaleY = scale
+                alpha = kotlin.math.sin(clamped * kotlin.math.PI).toFloat().coerceIn(0f, 1f) * 0.92f
+                val corner = lerp(23.dp.toPx() / minScale.coerceAtLeast(0.15f), 26.dp.toPx(), clamped)
+                shape = RoundedCornerShape(corner.coerceAtLeast(0f))
+                clip = true
+              }
+          ) {
+            SongArtwork(
+              song = morphSong,
+              modifier = Modifier.fillMaxSize(),
+              cornerRadius = 26.dp,
+              iconSize = 48.dp
+            )
+          }
         }
       }
 
@@ -2402,9 +2486,14 @@ private fun AurixMainShell(
           song = editTarget,
           existingOverride = trackOverrides[editTarget.id],
           onSave = { override ->
-            viewModel.saveTrackMetadataOverride(override)
+            viewModel.saveTrackMetadataOverride(override, embedIntoFile = false, targetSong = editTarget)
             editingTrackInfoSong = null
           },
+          onSaveWithEmbed = { override, embedIntoFile ->
+            viewModel.saveTrackMetadataOverride(override, embedIntoFile = embedIntoFile, targetSong = editTarget)
+            editingTrackInfoSong = null
+          },
+          reducedMotion = reducedMotion,
           onReset = {
             viewModel.clearTrackMetadataOverride(editTarget.id)
             editingTrackInfoSong = null
@@ -2441,7 +2530,18 @@ private fun AurixMainShell(
               includeSongsWithExistingCovers = includeExisting,
               quality = quality,
               allowCatalogFallback = true,
-              notifyWhenNoneFound = true
+              notifyWhenNoneFound = true,
+              embedIntoAudioFiles = true
+            )
+          },
+          onBatchFindCoversWithEmbed = { targetSongs, includeExisting, quality, embedIntoAudio ->
+            viewModel.findLocalSongCovers(
+              songs = targetSongs,
+              includeSongsWithExistingCovers = includeExisting,
+              quality = quality,
+              allowCatalogFallback = true,
+              notifyWhenNoneFound = true,
+              embedIntoAudioFiles = embedIntoAudio
             )
           },
           onSearchCandidates = { target, customTitle, customArtist, quality ->
@@ -2457,9 +2557,20 @@ private fun AurixMainShell(
               song = target,
               candidate = candidate,
               quality = quality,
-              verifiedLyrics = lyrics
+              verifiedLyrics = lyrics,
+              embedIntoAudioFile = true
             )
           },
+          onApplyCandidateWithEmbed = { target, candidate, quality, lyrics, embedIntoAudio ->
+            viewModel.applySelectedOfficialCoverCandidate(
+              song = target,
+              candidate = candidate,
+              quality = quality,
+              verifiedLyrics = lyrics,
+              embedIntoAudioFile = embedIntoAudio
+            )
+          },
+          reducedMotion = reducedMotion,
           onDismiss = {
             showOfficialCoverFinderSheet = false
             officialCoverFinderSingleSong = null

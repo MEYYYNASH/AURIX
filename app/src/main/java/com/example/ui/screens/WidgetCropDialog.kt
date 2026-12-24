@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.motion.AurixSpringDialog
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -92,7 +93,7 @@ fun WidgetCropDialog(
   var viewportSize by remember { mutableStateOf(IntSize(1, 1)) }
   var isApplying by remember { mutableStateOf(false) }
 
-  Dialog(
+  AurixSpringDialog(
     onDismissRequest = { if (!isApplying) onDismiss() },
     properties = DialogProperties(usePlatformDefaultWidth = false)
   ) {

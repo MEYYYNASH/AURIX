@@ -125,16 +125,16 @@
     <string name="whats_new_title">What\&#39;s New in AURIX v%1$s</string>
     <string name="whats_new_got_it">Got it</string>
     <string name="whats_new_view_updates">Updates</string>
-    <string name="khmer_release_notes_button">Khmer Release Notes (v2.13.0)</string>
-    <string name="khmer_release_notes_pill">ភាសាខ្មែរ · v2.13.0</string>
+    <string name="khmer_release_notes_button">Khmer Release Notes (v2.14.0)</string>
+    <string name="khmer_release_notes_pill">ភាសាខ្មែរ · v2.14.0</string>
     <string name="khmer_release_notes_title">កំណត់ត្រាកំណែថ្មី (ភាសាខ្មែរ)</string>
-    <string name="khmer_release_notes_subtitle">ព័ត៌មានលម្អិតអំពីការអាប់ដេត AURIX v2.13.0</string>
-    <string name="khmer_release_notes_sec1_title">ចលនា Scroll &amp; Elastic Pull បែប Telegram</string>
-    <string name="khmer_release_notes_sec1_body">ធ្វើឱ្យផ្ទាំង Album និង Playlist រលូនបែប Telegram ជាមួយការរួមគម្រប និងបំបាត់ការជាន់ចំណងជើងលើ Top Bar ព្រមទាំងឥទ្ធិពលយឺតយោងបែប Elastic Spring ពេលទាញចុះក្រោម។</string>
-    <string name="khmer_release_notes_sec2_title">កាយវិការ Mini-Player &amp; Spring Transitions</string>
-    <string name="khmer_release_notes_sec2_body">អូសទៅឆ្វេង ឬស្ដាំលើ Mini-Player ដើម្បីរំលងបទ អូសឡើងលើដើម្បីបើកកម្មវិធីចាក់ពេញលេញ និងផ្លាស់ប្ដូររវាង Library និង Album ដោយចលនា Spring Parallax រហ័សរលូន។</string>
-    <string name="khmer_release_notes_sec3_title">Settings ថ្មី, Batch Lyrics &amp; M3U Playlists</string>
-    <string name="khmer_release_notes_sec3_body">រួមបញ្ចូល Category Pills ក្នុង Settings, ការទាញយកទំនុកច្រៀងអូហ្វឡាញទាំងអស់ និងការនាំចូល/នាំចេញ Playlist .m3u / .m3u8។</string>
+    <string name="khmer_release_notes_subtitle">ព័ត៌មានលម្អិតអំពីការអាប់ដេត AURIX v2.14.0</string>
+    <string name="khmer_release_notes_sec1_title">បង្កប់គម្រប HD &amp; ព័ត៌មានបទចូលឯកសារ</string>
+    <string name="khmer_release_notes_sec1_body">រក្សាទុកគម្របបទកម្រិត HD និងព័ត៌មាន Title / Artist / Album / Year / Genre ចូលទៅក្នុងឯកសារ MP3, M4A និង FLAC ដោយផ្ទាល់។</string>
+    <string name="khmer_release_notes_sec2_title">ចលនា Telegram លើ Home, Search &amp; Shared Cover</string>
+    <string name="khmer_release_notes_sec2_body">បន្ថែមឥទ្ធិពល Elastic Overscroll និង Sticky Top Bar លើ Home &amp; Search រួមជាមួយការពង្រីកគម្របចម្រៀងរួមគ្នាចូល Full Player។</string>
+    <string name="khmer_release_notes_sec3_title">ចលនា Spring សម្រាប់ផ្ទាំង Sheet និង Dialog</string>
+    <string name="khmer_release_notes_sec3_body">គ្រប់ផ្ទាំងបង្អួច និង Bottom Sheet ឥឡូវនេះបើកបិទដោយចលនា Spring ទន់រលូន ៦០/១២០Hz។</string>
     <string name="khmer_release_notes_confirm">យល់ព្រម</string>
     <string name="lang_english">English</string>
     <string name="lang_khmer">ភាសាខ្មែរ</string>
@@ -1367,6 +1367,16 @@
     <string name="m3u_export_empty_toast">No tracks available to export</string>
     <string name="m3u_export_error_toast">Unable to export M3U8 playlist file</string>
     <string name="mini_player_gesture_hint">Swipe left or right to skip track, swipe up to expand full player</string>
+
+    <!-- v2.14.0: Permanent Audio File Tag & HD Cover Embedding -->
+    <string name="edit_track_embed_file_title">Embed into audio file</string>
+    <string name="edit_track_embed_file_sub">Writes HD cover art &amp; tags permanently inside .mp3, .m4a, or .flac</string>
+    <string name="edit_track_embed_success">Embedded tags &amp; cover into %1$s</string>
+    <string name="edit_track_embed_tags_only">Embedded metadata tags into %1$s</string>
+    <string name="edit_track_embed_readonly">Saved in AURIX (audio file is read-only)</string>
+    <string name="edit_track_embed_unsupported">Saved in AURIX (format does not support file tag writing)</string>
+    <string name="cover_finder_embed_files">Embed into audio</string>
+    <string name="cover_finder_embed_batch_toast">Found %1$d covers · embedded into %2$d audio files</string>
 </resources>
 
 
