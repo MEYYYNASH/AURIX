@@ -5,6 +5,7 @@ import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -139,8 +140,12 @@ fun LiquidGlassSkin(
       .fillMaxSize()
       .background(Color(0xFF06070C))
   ) {
-    // Hardware-friendly soft aurora blobs shifted purely via graphicsLayer (eliminates per-frame 140px GPU RenderEffect blur lag)
-    LiquidGlassAuroraBackdrop(isReduced = isReduced)
+    // Hardware-accelerated dynamic aurora blobs derived from album artwork colors (0 recompositions per frame)
+    LiquidGlassAuroraBackdrop(
+      palette = state.paletteColors,
+      isPlaying = state.isPlaying,
+      isReduced = isReduced
+    )
 
     Column(
       modifier = Modifier
@@ -487,49 +492,80 @@ fun LiquidGlassSkin(
 }
 
 @Composable
-private fun LiquidGlassAuroraBackdrop(isReduced: Boolean) {
+private fun LiquidGlassAuroraBackdrop(
+  palette: ExtractedPaletteColors,
+  isPlaying: Boolean,
+  isReduced: Boolean
+) {
+  val colorSpec = remember(isReduced) {
+    if (isReduced) snap<Color>() else tween<Color>(durationMillis = 700, easing = FastOutSlowInEasing)
+  }
+  val c1State = animateColorAsState(targetValue = palette.dominant, animationSpec = colorSpec, label = "lg_c1")
+  val c2State = animateColorAsState(targetValue = palette.vibrant, animationSpec = colorSpec, label = "lg_c2")
+  val c3State = animateColorAsState(targetValue = palette.muted, animationSpec = colorSpec, label = "lg_c3")
+  val baseState = animateColorAsState(targetValue = palette.darkMuted, animationSpec = colorSpec, label = "lg_base")
+  val energyState = animateFloatAsState(
+    targetValue = if (isPlaying) 1f else 0.65f,
+    animationSpec = if (isReduced) snap() else tween(600, easing = FastOutSlowInEasing),
+    label = "lg_energy"
+  )
+
   val infinite = if (isReduced) null else rememberInfiniteTransition(label = "liquid_aurora_drift")
   val driftAState = infinite?.animateFloat(
-    initialValue = -0.10f,
-    targetValue = 0.12f,
-    animationSpec = infiniteRepeatable(tween(9500, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+    initialValue = -0.14f,
+    targetValue = 0.16f,
+    animationSpec = infiniteRepeatable(tween(9800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
     label = "blob_a"
   ) ?: remember { mutableStateOf(0f) }
   val driftBState = infinite?.animateFloat(
-    initialValue = 0.10f,
-    targetValue = -0.12f,
-    animationSpec = infiniteRepeatable(tween(11800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+    initialValue = 0.14f,
+    targetValue = -0.16f,
+    animationSpec = infiniteRepeatable(tween(12400, easing = FastOutSlowInEasing), RepeatMode.Reverse),
     label = "blob_b"
   ) ?: remember { mutableStateOf(0f) }
 
   Canvas(modifier = Modifier.fillMaxSize()) {
     val da = driftAState.value
     val db = driftBState.value
+    val energy = energyState.value
+    val c1 = c1State.value
+    val c2 = c2State.value
+    val c3 = c3State.value
+    val deep = baseState.value
+
+    drawRect(
+      brush = Brush.verticalGradient(
+        colors = listOf(
+          androidx.compose.ui.graphics.lerp(Color(0xFF06070C), deep, 0.55f),
+          Color(0xFF05060B)
+        )
+      )
+    )
     drawCircle(
       brush = Brush.radialGradient(
-        0.0f to AuroraViolet.copy(alpha = 0.48f),
-        0.52f to AuroraViolet.copy(alpha = 0.18f),
+        0.0f to c1.copy(alpha = 0.54f * energy),
+        0.52f to c1.copy(alpha = 0.20f * energy),
         1.0f to Color.Transparent
       ),
-      radius = size.width * 0.78f,
+      radius = size.width * 0.84f,
       center = Offset(size.width * (0.28f + da), size.height * (0.24f + db * 0.45f))
     )
     drawCircle(
       brush = Brush.radialGradient(
-        0.0f to AuroraCyan.copy(alpha = 0.40f),
-        0.52f to AuroraCyan.copy(alpha = 0.15f),
+        0.0f to c2.copy(alpha = 0.46f * energy),
+        0.52f to c2.copy(alpha = 0.16f * energy),
         1.0f to Color.Transparent
       ),
-      radius = size.width * 0.72f,
-      center = Offset(size.width * (0.76f + db), size.height * (0.42f + da * 0.55f))
+      radius = size.width * 0.78f,
+      center = Offset(size.width * (0.76f + db), size.height * (0.44f + da * 0.55f))
     )
     drawCircle(
       brush = Brush.radialGradient(
-        0.0f to AuroraPink.copy(alpha = 0.36f),
-        0.52f to AuroraPink.copy(alpha = 0.12f),
+        0.0f to c3.copy(alpha = 0.40f * energy),
+        0.52f to c3.copy(alpha = 0.14f * energy),
         1.0f to Color.Transparent
       ),
-      radius = size.width * 0.74f,
+      radius = size.width * 0.78f,
       center = Offset(size.width * (0.50f - da * 0.75f), size.height * (0.78f + db * 0.35f))
     )
   }

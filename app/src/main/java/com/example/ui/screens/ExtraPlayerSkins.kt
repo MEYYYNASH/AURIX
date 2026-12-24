@@ -115,64 +115,19 @@ fun VinylTurntablePlayerStage(
       .background(warmObsidian)
       .testTag("np_skin_vinyl_root")
   ) {
-    // Dynamic Blurred Album Backdrop & Warm Ambient Glow
-    if (dynamicBg) {
-      val bgReq = remember(song.artworkUrl, context) {
-        ImageRequest.Builder(context)
-          .data(song.artworkUrl)
-          .size(160)
-          .crossfade(400)
-          .build()
-      }
-      if (!song.artworkUrl.isNullOrBlank()) {
-        AsyncImage(
-          model = bgReq,
-          contentDescription = null,
-          contentScale = ContentScale.Crop,
-          modifier = Modifier
-            .fillMaxSize()
-            .then(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(46.dp) else Modifier)
-            .alpha(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0.42f else 0.24f)
-        )
-      }
-      Box(
-        modifier = Modifier
-          .fillMaxSize()
-          .background(
-            Brush.radialGradient(
-              colors = listOf(
-                c1.copy(alpha = 0.36f),
-                c2.copy(alpha = 0.18f),
-                warmObsidian.copy(alpha = 0.90f)
-              ),
-              radius = 1250f
-            )
-          )
-      )
-      Box(
-        modifier = Modifier
-          .fillMaxSize()
-          .background(
-            Brush.verticalGradient(
-              listOf(
-                Color.Black.copy(alpha = 0.32f),
-                warmObsidian.copy(alpha = 0.62f),
-                warmObsidian.copy(alpha = 0.94f)
-              )
-            )
-          )
-      )
-    } else {
-      Box(
-        modifier = Modifier
-          .fillMaxSize()
-          .background(
-            Brush.verticalGradient(
-              listOf(Color(0xFF1A1612), warmObsidian, Color(0xFF0A0908))
-            )
-          )
-      )
-    }
+    // Dynamic Animated Album-Color Gradient Backdrop (120Hz GPU Canvas, no heavy blur stall)
+    val vinylPalette = rememberArtworkGradientPalette(song.artworkUrl, song.title)
+    DynamicPlayerAuroraBackground(
+      song = song,
+      palette = vinylPalette,
+      isPlaying = isPlaying,
+      enabled = dynamicBg,
+      reducedMotion = reducedMotion,
+      dimLevel = 0.50f,
+      showSubtleArtworkTexture = true,
+      showFloatingParticles = false,
+      modifier = Modifier.fillMaxSize()
+    )
 
     Column(
       modifier = Modifier

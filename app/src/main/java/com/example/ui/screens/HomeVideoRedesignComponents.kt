@@ -235,22 +235,6 @@ fun VideoHomeTabPills(
   onSelectTab: (Int) -> Unit,
   modifier: Modifier = Modifier
 ) {
-  val hazeState = LocalAurixHazeState.current
-  val liquidGlass = LocalAurixLiquidGlass.current
-  val backdropBgColor = MaterialTheme.colorScheme.background
-  val segBackdrop = if (hazeState != null) {
-    Modifier.hazeChild(
-      state = hazeState,
-      style = aurixGlassHazeStyle(
-        darkTheme = darkTheme,
-        backgroundColor = backdropBgColor,
-        blurRadiusDp = liquidGlass.blurRadiusDp
-      )
-    )
-  } else {
-    Modifier
-  }
-
   GlassSegmented(
     options = listOf(
       SegOption(
@@ -268,7 +252,7 @@ fun VideoHomeTabPills(
     onSelect = onSelectTab,
     fillWidth = true,
     darkTheme = darkTheme,
-    backdrop = segBackdrop,
+    backdrop = Modifier,
     modifier = modifier
   )
 }

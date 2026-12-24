@@ -849,7 +849,8 @@ private fun AurixMainShell(
         }
         val topTabs = remember { listOf(Screen.Home, Screen.Search, Screen.Library, Screen.Settings) }
 
-        // Dedicated Haze source capturing both backdrop + live scrolling screens for true Liquid Glass refraction
+        // Single Haze source capturing backdrop + live scrolling screens for floating dock/mini-player refraction
+        // (eliminates redundant nested Haze full-screen offscreen render pass every frame)
         Box(
           modifier = Modifier
             .matchParentSize()
@@ -858,7 +859,6 @@ private fun AurixMainShell(
           Box(
             modifier = Modifier
               .matchParentSize()
-              .haze(state = appHazeState)
               .background(MaterialTheme.colorScheme.background)
           ) {
             DynamicArtworkBackdrop(
@@ -882,7 +882,7 @@ private fun AurixMainShell(
 
           CompositionLocalProvider(
             LocalAurixDesktopStageActive provides isPcDesktopMode,
-            LocalAurixOverlayHazeState provides appHazeState
+            LocalAurixOverlayHazeState provides dockHazeState
           ) {
           AnimatedContent(
           targetState = currentScreen,
@@ -901,7 +901,7 @@ private fun AurixMainShell(
             Modifier.fillMaxSize()
           },
           transitionSpec = {
-            if (reducedMotion) {
+            if (effectiveReducedMotion) {
               fadeIn(snap()) togetherWith fadeOut(snap())
             } else {
               val initialTabIdx = topTabs.indexOf(initialState)
@@ -910,42 +910,30 @@ private fun AurixMainShell(
               val isExitingDetail = initialTabIdx < 0 && targetTabIdx >= 0
               when {
                 isEnteringDetail -> {
-                  (fadeIn(tween(190, easing = AurixEase)) +
-                    slideInHorizontally(spring(dampingRatio = 0.88f, stiffness = 420f)) { it / 5 } +
-                    scaleIn(spring(dampingRatio = 0.88f, stiffness = 420f), initialScale = 0.96f)) togetherWith
-                    (fadeOut(tween(160, easing = AurixEase)) +
-                      slideOutHorizontally(tween(240, easing = AurixEase)) { -it / 10 } +
-                      scaleOut(tween(240, easing = AurixEase), targetScale = 0.96f))
+                  (fadeIn(tween(170, easing = AurixEase)) +
+                    slideInHorizontally(spring(dampingRatio = 0.90f, stiffness = 480f)) { it / 7 }) togetherWith
+                    (fadeOut(tween(110, easing = AurixEase)) +
+                      slideOutHorizontally(tween(150, easing = AurixEase)) { -it / 14 })
                 }
                 isExitingDetail -> {
-                  (fadeIn(tween(190, easing = AurixEase)) +
-                    slideInHorizontally(spring(dampingRatio = 0.88f, stiffness = 420f)) { -it / 10 } +
-                    scaleIn(spring(dampingRatio = 0.88f, stiffness = 420f), initialScale = 0.96f)) togetherWith
-                    (fadeOut(tween(150, easing = AurixEase)) +
-                      slideOutHorizontally(tween(220, easing = AurixEase)) { it / 5 } +
-                      scaleOut(tween(210, easing = AurixEase), targetScale = 0.95f))
+                  (fadeIn(tween(170, easing = AurixEase)) +
+                    slideInHorizontally(spring(dampingRatio = 0.90f, stiffness = 480f)) { -it / 12 }) togetherWith
+                    (fadeOut(tween(110, easing = AurixEase)) +
+                      slideOutHorizontally(tween(150, easing = AurixEase)) { it / 7 })
                 }
                 initialTabIdx >= 0 && targetTabIdx >= 0 && initialTabIdx != targetTabIdx -> {
                   val direction = if (targetTabIdx > initialTabIdx) 1 else -1
-                  (fadeIn(tween(180, easing = AurixEase)) +
+                  // Crisp, zero-ghosting top-level tab switch: outgoing fades cleanly before incoming settles
+                  (fadeIn(tween(145, delayMillis = 35, easing = AurixEase)) +
                     slideInHorizontally(
-                      animationSpec = spring(dampingRatio = 0.86f, stiffness = 460f)
-                    ) { fullW -> direction * (fullW / 26) } +
-                    scaleIn(
-                      initialScale = 0.985f,
-                      animationSpec = spring(dampingRatio = 0.86f, stiffness = 460f)
-                    )) togetherWith
-                    (fadeOut(tween(120, easing = AurixEase)) +
-                      slideOutHorizontally(
-                        animationSpec = tween(150, easing = AurixEase)
-                      ) { fullW -> -direction * (fullW / 34) })
+                      animationSpec = spring(dampingRatio = 0.92f, stiffness = 560f)
+                    ) { fullW -> direction * (fullW / 32) }) togetherWith
+                    fadeOut(tween(80, easing = AurixEase))
                 }
                 else -> {
-                  (fadeIn(tween(260, easing = AurixEase)) +
-                    slideInVertically(tween(280, easing = AurixEase)) { it / 24 } +
-                    scaleIn(tween(280, easing = AurixEase), initialScale = 0.96f)) togetherWith
-                    (fadeOut(tween(180, easing = AurixEase)) +
-                      scaleOut(tween(200, easing = AurixEase), targetScale = 0.97f))
+                  (fadeIn(tween(170, easing = AurixEase)) +
+                    slideInVertically(tween(180, easing = AurixEase)) { it / 28 }) togetherWith
+                    fadeOut(tween(90, easing = AurixEase))
                 }
               }.using(SizeTransform(clip = false))
             }
@@ -2001,34 +1989,34 @@ private fun AurixMainShell(
         }
       }
 
-      // Now Playing Full-Screen Sheet (120Hz GPU spring-coupled rise morphing seamlessly from the lifted Mini-Player)
+      // Now Playing Full-Screen Sheet (120Hz GPU spring-coupled rise from Mini-Player)
       AnimatedVisibility(
         visible = isNowPlayingOpen,
-        enter = if (reducedMotion) {
+        enter = if (effectiveReducedMotion) {
           fadeIn(snap())
         } else {
           slideInVertically(
-            animationSpec = spring(dampingRatio = 0.85f, stiffness = 370f)
-          ) { (it * 0.72f).roundToInt() } +
+            animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f)
+          ) { (it * 0.48f).roundToInt() } +
             scaleIn(
-              initialScale = 0.92f,
-              transformOrigin = TransformOrigin(0.18f, 0.88f),
-              animationSpec = spring(dampingRatio = 0.85f, stiffness = 370f)
+              initialScale = 0.95f,
+              transformOrigin = TransformOrigin(0.5f, 0.92f),
+              animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f)
             ) +
-            fadeIn(tween(170, easing = AurixEase))
+            fadeIn(tween(150, easing = AurixEase))
         },
-        exit = if (reducedMotion) {
+        exit = if (effectiveReducedMotion) {
           fadeOut(snap())
         } else {
           slideOutVertically(
-            animationSpec = tween(240, easing = AurixEase)
-          ) { (it * 0.82f).roundToInt() } +
+            animationSpec = spring(dampingRatio = 0.92f, stiffness = 480f)
+          ) { (it * 0.58f).roundToInt() } +
             scaleOut(
-              targetScale = 0.92f,
-              transformOrigin = TransformOrigin(0.18f, 0.88f),
-              animationSpec = tween(220, easing = AurixEase)
+              targetScale = 0.95f,
+              transformOrigin = TransformOrigin(0.5f, 0.92f),
+              animationSpec = tween(180, easing = AurixEase)
             ) +
-            fadeOut(tween(160))
+            fadeOut(tween(140, easing = AurixEase))
         }
       ) {
         retainedSheetSong?.let { song ->

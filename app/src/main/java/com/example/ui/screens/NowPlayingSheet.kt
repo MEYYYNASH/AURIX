@@ -231,11 +231,18 @@ fun NowPlayingSheet(
     activeSkin == AurixPlayerSkin.CASSETTE ||
     activeSkin == AurixPlayerSkin.SWISS_EDITORIAL
 
-  val (c1, c2) = if (isStudioFourSkin) {
-    Color(0xFF141824) to Color(0xFF0A0B10)
+  val artworkPalette = if (isStudioFourSkin) {
+    ArtworkGradientPalette(
+      primary = Color(0xFF141824),
+      secondary = Color(0xFF0A0B10),
+      accent = Color(0xFF334155),
+      deepBase = Color(0xFF06070C)
+    )
   } else {
-    rememberArtworkColors(song.artworkUrl, song.title)
+    rememberArtworkGradientPalette(song.artworkUrl, song.title)
   }
+  val c1 = artworkPalette.primary
+  val c2 = artworkPalette.secondary
 
   val heartScale by animateFloatAsState(
     targetValue = if (!isStudioFourSkin && song.isFavorite) 1.25f else 1.0f,
@@ -758,14 +765,13 @@ fun NowPlayingSheet(
         onRetryKhmerTranslation = onRetryKhmerTranslation
       )
     } else {
-    // Isolated 120Hz GPU backdrop (downsampled 160px art + graphicsLayer-only drift — 0 recompositions of NowPlayingSheet)
+    // Isolated 120Hz GPU animated artwork gradient backdrop (0 recompositions of NowPlayingSheet per frame)
     NowPlayingDynamicBackdrop(
       song = song,
+      palette = artworkPalette,
+      isPlaying = isPlaying,
       dynamicBg = dynamicBg,
       reducedMotion = reducedMotion,
-      c1 = c1,
-      c2 = c2,
-      blurRadiusDp = bgCustom.blurRadiusDp,
       dimLevel = bgCustom.dimLevel,
       modifier = Modifier.fillMaxSize()
     )
@@ -2368,120 +2374,31 @@ private fun BeatReactiveVisualizerStrip(
 }
 
 /**
- * Isolated 120Hz dynamic artwork backdrop for NowPlayingSheet.
- * Keeps infinite drift & fade animations strictly inside graphicsLayer on a downsampled 160px
- * blurred texture so the 1,400-line NowPlayingSheet never recomposes or relayouts during transitions.
+ * Isolated 120Hz GPU animated artwork gradient backdrop for NowPlayingSheet.
+ * Uses multi-orb orbital aurora gradients derived from the album artwork's cached palette
+ * with 0 composition churn per frame and no heavy RenderEffect blur stalls.
  */
 @Composable
 private fun NowPlayingDynamicBackdrop(
   song: Song,
+  palette: ArtworkGradientPalette,
+  isPlaying: Boolean,
   dynamicBg: Boolean,
   reducedMotion: Boolean,
-  c1: Color,
-  c2: Color,
-  blurRadiusDp: Float,
   dimLevel: Float,
   modifier: Modifier = Modifier
 ) {
-  val bgAlphaState = animateFloatAsState(
-    targetValue = if (dynamicBg) 1.0f else 0f,
-    animationSpec = if (reducedMotion) snap() else tween(420),
-    label = "np_bg_alpha"
+  DynamicPlayerAuroraBackground(
+    song = song,
+    palette = palette,
+    isPlaying = isPlaying,
+    enabled = dynamicBg,
+    reducedMotion = reducedMotion,
+    dimLevel = dimLevel,
+    showSubtleArtworkTexture = true,
+    showFloatingParticles = false,
+    modifier = modifier
   )
-  if (!dynamicBg && bgAlphaState.value <= 0.01f) return
-
-  val npBlurDp = (blurRadiusDp.coerceIn(0f, 100f) * 0.36f).coerceIn(0f, 36f).dp
-  val npDimEffective = dimLevel.coerceIn(0f, 0.90f).coerceAtLeast(0.22f)
-  val npDimRatio = (npDimEffective / com.example.data.PreferencesManager.DEFAULT_DYNAMIC_BG_DIM)
-    .coerceIn(0.45f, 2.25f)
-
-  val context = LocalContext.current
-  val bgModel = resolveArtworkModel(song.artworkUrl, song.source)
-  val backdropReq = remember(context, bgModel) {
-    bgModel?.let {
-      ImageRequest.Builder(context)
-        .data(it)
-        .size(160)
-        .crossfade(true)
-        .build()
-    }
-  }
-
-  val infiniteTransition = if (reducedMotion) null else rememberInfiniteTransition(label = "np_backdrop_drift")
-  val backdropScaleState = infiniteTransition?.animateFloat(
-    initialValue = 1.28f,
-    targetValue = 1.42f,
-    animationSpec = infiniteRepeatable(
-      animation = tween(durationMillis = 6800, easing = FastOutSlowInEasing),
-      repeatMode = RepeatMode.Reverse
-    ),
-    label = "np_drift_scale"
-  )
-  val backdropShiftXState = infiniteTransition?.animateFloat(
-    initialValue = -14f,
-    targetValue = 14f,
-    animationSpec = infiniteRepeatable(
-      animation = tween(durationMillis = 8200, easing = FastOutSlowInEasing),
-      repeatMode = RepeatMode.Reverse
-    ),
-    label = "np_drift_x"
-  )
-
-  val topGlowBrush = remember(c1, c2) {
-    Brush.radialGradient(
-      colors = listOf(
-        c1.copy(alpha = 0.62f),
-        c2.copy(alpha = 0.34f),
-        Color.Transparent
-      ),
-      center = Offset(320f, 380f),
-      radius = 1250f
-    )
-  }
-  val bottomGlowBrush = remember(c2) {
-    Brush.radialGradient(
-      colors = listOf(
-        c2.copy(alpha = 0.44f),
-        Color.Transparent
-      ),
-      center = Offset(780f, 1550f),
-      radius = 1000f
-    )
-  }
-  val scrimBrush = remember(npDimRatio) {
-    Brush.verticalGradient(
-      colors = listOf(
-        Color(0xFF090C14).copy(alpha = (0.32f * npDimRatio).coerceIn(0.06f, 0.86f)),
-        Color(0xFF090C14).copy(alpha = (0.42f * npDimRatio).coerceIn(0.08f, 0.90f)),
-        Color(0xFF080A11).copy(alpha = (0.72f * npDimRatio).coerceIn(0.16f, 0.96f))
-      )
-    )
-  }
-
-  Box(
-    modifier = modifier.graphicsLayer {
-      alpha = bgAlphaState.value
-    }
-  ) {
-    if (backdropReq != null) {
-      AsyncImage(
-        model = backdropReq,
-        contentDescription = null,
-        contentScale = ContentScale.Crop,
-        modifier = Modifier
-          .fillMaxSize()
-          .graphicsLayer {
-            val s = backdropScaleState?.value ?: 1.32f
-            scaleX = s
-            scaleY = s
-            translationX = (backdropShiftXState?.value ?: 0f) * density
-          }
-          .then(if (npBlurDp > 0.dp) Modifier.blur(npBlurDp) else Modifier)
-      )
-    }
-    Box(modifier = Modifier.fillMaxSize().background(topGlowBrush))
-    Box(modifier = Modifier.fillMaxSize().background(bottomGlowBrush))
-    Box(modifier = Modifier.fillMaxSize().background(scrimBrush))
-  }
 }
+
 

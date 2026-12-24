@@ -43,8 +43,10 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -52,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -735,25 +738,12 @@ fun HomeScreen(
         Row(
           modifier = Modifier
             .fillMaxWidth()
-            .then(
-              if (hazeState != null) {
-                Modifier.hazeChild(
-                  state = hazeState,
-                  style = aurixGlassHazeStyle(
-                    darkTheme = darkTheme,
-                    backgroundColor = stickyBg,
-                    blurRadiusDp = 22f
-                  )
-                )
-              } else {
-                Modifier
-              }
-            )
             .aurixCrystalGlass(
               shape = stickyPillShape,
               darkTheme = darkTheme,
               tone = AurixCrystalTone.NEUTRAL,
-              cornerRadiusHint = 24.dp
+              cornerRadiusHint = 24.dp,
+              isOverlay = true
             )
             .testTag("home_sticky_header")
             .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -862,16 +852,20 @@ private fun TrendingMusicHeader(
   darkTheme: Boolean,
   reducedMotion: Boolean
 ) {
-  val infiniteTransition = rememberInfiniteTransition(label = "trending_pulse")
-  val pulseAlpha by infiniteTransition.animateFloat(
-    initialValue = 0.45f,
-    targetValue = if (reducedMotion) 0.45f else 1f,
-    animationSpec = infiniteRepeatable(
-      animation = tween(1400, easing = FastOutSlowInEasing),
-      repeatMode = RepeatMode.Reverse
-    ),
-    label = "trending_badge_pulse"
-  )
+  val pulseAlphaState: State<Float> = if (reducedMotion) {
+    remember { mutableFloatStateOf(0.65f) }
+  } else {
+    val infiniteTransition = rememberInfiniteTransition(label = "trending_pulse")
+    infiniteTransition.animateFloat(
+      initialValue = 0.45f,
+      targetValue = 1f,
+      animationSpec = infiniteRepeatable(
+        animation = tween(1400, easing = FastOutSlowInEasing),
+        repeatMode = RepeatMode.Reverse
+      ),
+      label = "trending_badge_pulse"
+    )
+  }
 
   Row(
     modifier = Modifier.fillMaxWidth(),
@@ -885,24 +879,28 @@ private fun TrendingMusicHeader(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-      // Animated Category Accent Badge
+      // Animated Category Accent Badge (GPU drawBehind — 0 recompositions per frame)
+      val badgeBrush = remember(darkTheme) {
+        Brush.linearGradient(
+          colors = listOf(
+            AurixTealAccent.copy(alpha = if (darkTheme) 0.22f else 0.16f),
+            Color(0xFF38BDF8).copy(alpha = if (darkTheme) 0.12f else 0.08f)
+          )
+        )
+      }
       Box(
         modifier = Modifier
           .size(40.dp)
           .clip(RoundedCornerShape(13.dp))
-          .background(
-            Brush.linearGradient(
-              colors = listOf(
-                AurixTealAccent.copy(alpha = if (darkTheme) 0.22f else 0.16f),
-                Color(0xFF38BDF8).copy(alpha = if (darkTheme) 0.12f else 0.08f)
-              )
+          .background(badgeBrush)
+          .drawBehind {
+            val r = 13.dp.toPx()
+            drawRoundRect(
+              color = AurixTealAccent.copy(alpha = 0.28f * pulseAlphaState.value),
+              cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
+              style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
             )
-          )
-          .border(
-            width = 1.dp,
-            color = AurixTealAccent.copy(alpha = 0.28f * pulseAlpha),
-            shape = RoundedCornerShape(13.dp)
-          ),
+          },
         contentAlignment = Alignment.Center
       ) {
         AnimatedContent(
@@ -949,7 +947,7 @@ private fun TrendingMusicHeader(
           Box(
             modifier = Modifier
               .size(6.dp)
-              .graphicsLayer { alpha = pulseAlpha }
+              .graphicsLayer { alpha = pulseAlphaState.value }
               .clip(CircleShape)
               .background(AurixTealAccent)
           )

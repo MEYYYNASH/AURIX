@@ -1192,12 +1192,12 @@ fun SettingsScreen(
             }
           }
 
-          // Live Optical Liquid Glass Preview Strip
-          val orbDrift = if (reducedMotion) {
-            0f
+          // Live Optical Liquid Glass Preview Strip (0 recompositions per frame)
+          val orbDriftState: State<Float> = if (reducedMotion) {
+            remember { mutableFloatStateOf(0f) }
           } else {
             val orbTransition = rememberInfiniteTransition(label = "settings_glass_orb_drift")
-            val driftVal by orbTransition.animateFloat(
+            orbTransition.animateFloat(
               initialValue = -1f,
               targetValue = 1f,
               animationSpec = infiniteRepeatable(
@@ -1206,9 +1206,7 @@ fun SettingsScreen(
               ),
               label = "settings_glass_orb_phase"
             )
-            driftVal
           }
-          val previewShimmerPhase = LocalAurixCrystalShimmerPhase.current.value
           val previewHaptic = LocalHapticFeedback.current
           val previewPillInteraction = remember { MutableInteractionSource() }
 
@@ -1244,8 +1242,9 @@ fun SettingsScreen(
                   .align(Alignment.CenterStart)
                   .padding(start = 14.dp)
                   .graphicsLayer {
-                    translationX = orbDrift * 22.dp.toPx()
-                    translationY = orbDrift * 4.dp.toPx()
+                    val d = orbDriftState.value
+                    translationX = d * 22.dp.toPx()
+                    translationY = d * 4.dp.toPx()
                   }
                   .clip(CircleShape)
                   .background(Color(0xFF8B5CF6).copy(alpha = 0.85f))
@@ -1256,8 +1255,9 @@ fun SettingsScreen(
                   .align(Alignment.CenterEnd)
                   .padding(end = 18.dp)
                   .graphicsLayer {
-                    translationX = -orbDrift * 20.dp.toPx()
-                    translationY = -orbDrift * 5.dp.toPx()
+                    val d = orbDriftState.value
+                    translationX = -d * 20.dp.toPx()
+                    translationY = -d * 5.dp.toPx()
                   }
                   .clip(CircleShape)
                   .background(Color(0xFF22D3EE).copy(alpha = 0.85f))
@@ -1268,8 +1268,9 @@ fun SettingsScreen(
                   .align(Alignment.TopCenter)
                   .padding(top = 6.dp)
                   .graphicsLayer {
-                    translationX = orbDrift * 14.dp.toPx()
-                    translationY = orbDrift * 6.dp.toPx()
+                    val d = orbDriftState.value
+                    translationX = d * 14.dp.toPx()
+                    translationY = d * 6.dp.toPx()
                   }
                   .clip(CircleShape)
                   .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.75f))

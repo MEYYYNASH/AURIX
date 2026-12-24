@@ -100,16 +100,58 @@ fun artworkHueColors(title: String): Pair<Color, Color> {
   return Color.hsl(hue1, 0.70f, 0.52f) to Color.hsl(hue2, 0.80f, 0.62f)
 }
 
+@Immutable
+data class ArtworkGradientPalette(
+  val primary: Color,
+  val secondary: Color,
+  val accent: Color,
+  val deepBase: Color
+)
+
+private object ArtworkPaletteCache {
+  private val cache = android.util.LruCache<String, ArtworkGradientPalette>(128)
+
+  fun get(key: String): ArtworkGradientPalette? {
+    if (key.isBlank()) return null
+    return synchronized(cache) { cache.get(key) }
+  }
+
+  fun put(key: String, palette: ArtworkGradientPalette) {
+    if (key.isBlank()) return
+    synchronized(cache) { cache.put(key, palette) }
+  }
+}
+
+fun artworkFallbackGradientPalette(title: String): ArtworkGradientPalette {
+  val (c1, c2) = artworkHueColors(title)
+  val accent = lerp(c2, Color.White, 0.22f)
+  val deepBase = lerp(Color(0xFF070910), c1, 0.22f)
+  return ArtworkGradientPalette(
+    primary = c1,
+    secondary = c2,
+    accent = accent,
+    deepBase = deepBase
+  )
+}
+
 @Composable
-fun rememberArtworkColors(
+fun rememberArtworkGradientPalette(
   artworkUrl: String,
   fallbackTitle: String
-): Pair<Color, Color> {
+): ArtworkGradientPalette {
   val context = LocalContext.current
-  val fallback = remember(fallbackTitle) { artworkHueColors(fallbackTitle) }
-  var extracted by remember(artworkUrl, fallbackTitle) { mutableStateOf(fallback) }
+  val fallback = remember(fallbackTitle) { artworkFallbackGradientPalette(fallbackTitle) }
+  val initialPalette = remember(artworkUrl, fallbackTitle) {
+    ArtworkPaletteCache.get(artworkUrl) ?: fallback
+  }
+  var extracted by remember(artworkUrl, fallbackTitle) { mutableStateOf(initialPalette) }
 
   LaunchedEffect(artworkUrl, fallbackTitle) {
+    val cached = ArtworkPaletteCache.get(artworkUrl)
+    if (cached != null) {
+      extracted = cached
+      return@LaunchedEffect
+    }
     val model = resolveArtworkModel(artworkUrl)
     if (model == null) {
       extracted = fallback
@@ -131,7 +173,7 @@ fun rememberArtworkColors(
           rawBitmap
         }
         withContext(Dispatchers.Default) {
-          runCatching { extractVibrantPair(bitmap) }.getOrNull()
+          runCatching { extractArtworkGradientPalette(bitmap) }.getOrNull()
         }
       } catch (ce: CancellationException) {
         throw ce
@@ -139,29 +181,45 @@ fun rememberArtworkColors(
         null
       }
     }
-    extracted = sampled ?: fallback
+    val resolved = sampled ?: fallback
+    if (sampled != null && artworkUrl.isNotBlank()) {
+      ArtworkPaletteCache.put(artworkUrl, resolved)
+    }
+    extracted = resolved
   }
 
+  return extracted
+}
+
+@Composable
+fun rememberArtworkColors(
+  artworkUrl: String,
+  fallbackTitle: String
+): Pair<Color, Color> {
+  val palette = rememberArtworkGradientPalette(
+    artworkUrl = artworkUrl,
+    fallbackTitle = fallbackTitle
+  )
   val animatedPrimary by animateColorAsState(
-    targetValue = extracted.first,
-    animationSpec = tween(durationMillis = 600),
+    targetValue = palette.primary,
+    animationSpec = tween(durationMillis = 520),
     label = "artwork_primary_color"
   )
   val animatedSecondary by animateColorAsState(
-    targetValue = extracted.second,
-    animationSpec = tween(durationMillis = 600),
+    targetValue = palette.secondary,
+    animationSpec = tween(durationMillis = 520),
     label = "artwork_secondary_color"
   )
   return animatedPrimary to animatedSecondary
 }
 
-private fun extractVibrantPair(bitmap: Bitmap): Pair<Color, Color>? {
+private fun extractArtworkGradientPalette(bitmap: Bitmap): ArtworkGradientPalette? {
   val width = bitmap.width
   val height = bitmap.height
   if (width <= 0 || height <= 0) return null
 
-  val stepX = (width / 24).coerceAtLeast(1)
-  val stepY = (height / 24).coerceAtLeast(1)
+  val stepX = (width / 28).coerceAtLeast(1)
+  val stepY = (height / 28).coerceAtLeast(1)
   val hsv = FloatArray(3)
   val hueBuckets = FloatArray(12)
   val hueR = FloatArray(12)
@@ -192,10 +250,10 @@ private fun extractVibrantPair(bitmap: Bitmap): Pair<Color, Color>? {
           fallbackB += b
           fallbackCount++
         }
-        // Favor saturated, mid-to-bright colors (avoids washed-out whites and pure blacks)
-        if (s > 0.20f && v > 0.16f && !(s < 0.15f && v > 0.88f)) {
+        // Favor saturated, mid-to-bright colors (strongly preserves vivid accents like red text on monochrome covers)
+        if (s > 0.18f && v > 0.14f && !(s < 0.15f && v > 0.88f)) {
           val bucket = ((hsv[0] / 30f).toInt()).coerceIn(0, 11)
-          val weight = s * s * (0.4f + v)
+          val weight = (s * s * s) * (0.45f + v)
           hueBuckets[bucket] += weight
           hueR[bucket] += r * weight
           hueG[bucket] += g * weight
@@ -209,7 +267,7 @@ private fun extractVibrantPair(bitmap: Bitmap): Pair<Color, Color>? {
 
   val sortedBuckets = (0..11).sortedByDescending { hueBuckets[it] }
   val top1 = sortedBuckets.first()
-  if (hueBuckets[top1] > 0.05f) {
+  if (hueBuckets[top1] > 0.02f) {
     val w1 = hueBuckets[top1]
     val c1 = boostColorVibrance(
       (hueR[top1] / w1).toInt().coerceIn(0, 255),
@@ -217,10 +275,10 @@ private fun extractVibrantPair(bitmap: Bitmap): Pair<Color, Color>? {
       (hueB[top1] / w1).toInt().coerceIn(0, 255)
     )
     val top2 = sortedBuckets.firstOrNull { idx ->
-      idx != top1 && hueBuckets[idx] > 0.03f && kotlin.math.abs(idx - top1) !in listOf(1, 11)
+      idx != top1 && hueBuckets[idx] > 0.015f && kotlin.math.abs(idx - top1) !in listOf(1, 11)
     } ?: sortedBuckets.getOrNull(1)
 
-    val c2 = if (top2 != null && hueBuckets[top2] > 0.03f) {
+    val c2 = if (top2 != null && hueBuckets[top2] > 0.015f) {
       val w2 = hueBuckets[top2]
       boostColorVibrance(
         (hueR[top2] / w2).toInt().coerceIn(0, 255),
@@ -229,10 +287,38 @@ private fun extractVibrantPair(bitmap: Bitmap): Pair<Color, Color>? {
       )
     } else {
       val shifted = FloatArray(3)
-      android.graphics.Color.colorToHSV(android.graphics.Color.rgb((c1.red * 255).toInt(), (c1.green * 255).toInt(), (c1.blue * 255).toInt()), shifted)
-      Color.hsl((shifted[0] + 28f) % 360f, (shifted[1] * 0.9f).coerceIn(0.5f, 0.92f), 0.58f)
+      android.graphics.Color.colorToHSV(
+        android.graphics.Color.rgb((c1.red * 255).toInt(), (c1.green * 255).toInt(), (c1.blue * 255).toInt()),
+        shifted
+      )
+      Color.hsl((shifted[0] + 34f) % 360f, (shifted[1] * 0.92f).coerceIn(0.52f, 0.92f), 0.54f)
     }
-    return c1 to c2
+
+    val top3 = sortedBuckets.firstOrNull { idx ->
+      idx != top1 && idx != top2 && hueBuckets[idx] > 0.012f
+    }
+    val accent = if (top3 != null) {
+      val w3 = hueBuckets[top3]
+      boostColorVibrance(
+        (hueR[top3] / w3).toInt().coerceIn(0, 255),
+        (hueG[top3] / w3).toInt().coerceIn(0, 255),
+        (hueB[top3] / w3).toInt().coerceIn(0, 255)
+      )
+    } else {
+      val shifted = FloatArray(3)
+      android.graphics.Color.colorToHSV(
+        android.graphics.Color.rgb((c1.red * 255).toInt(), (c1.green * 255).toInt(), (c1.blue * 255).toInt()),
+        shifted
+      )
+      Color.hsl((shifted[0] + 332f) % 360f, (shifted[1] * 0.88f).coerceIn(0.48f, 0.90f), 0.60f)
+    }
+    val deepBase = lerp(Color(0xFF06070C), c1, 0.24f)
+    return ArtworkGradientPalette(
+      primary = c1,
+      secondary = c2,
+      accent = accent,
+      deepBase = deepBase
+    )
   }
 
   if (fallbackCount > 0) {
@@ -241,7 +327,15 @@ private fun extractVibrantPair(bitmap: Bitmap): Pair<Color, Color>? {
       (fallbackG / fallbackCount).toInt().coerceIn(0, 255),
       (fallbackB / fallbackCount).toInt().coerceIn(0, 255)
     )
-    return avg to avg.copy(alpha = 0.85f)
+    val c2 = lerp(avg, Color(0xFF475569), 0.35f)
+    val accent = lerp(avg, Color.White, 0.25f)
+    val deepBase = lerp(Color(0xFF06070C), avg, 0.20f)
+    return ArtworkGradientPalette(
+      primary = avg,
+      secondary = c2,
+      accent = accent,
+      deepBase = deepBase
+    )
   }
   return null
 }
@@ -250,8 +344,8 @@ private fun boostColorVibrance(r: Int, g: Int, b: Int): Color {
   val hsl = FloatArray(3)
   val packed = android.graphics.Color.rgb(r, g, b)
   android.graphics.Color.colorToHSV(packed, hsl)
-  val sat = hsl[1].coerceIn(0.45f, 0.92f)
-  val valBoost = hsl[2].coerceIn(0.48f, 0.86f)
+  val sat = hsl[1].coerceIn(0.48f, 0.94f)
+  val valBoost = hsl[2].coerceIn(0.50f, 0.88f)
   return Color(android.graphics.Color.HSVToColor(floatArrayOf(hsl[0], sat, valBoost)))
 }
 

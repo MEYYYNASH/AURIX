@@ -117,7 +117,7 @@ class MainActivityLaunchTest {
     val prefs = PreferencesManager(app)
     prefs.setOnboardingCompleted(true)
     prefs.setLanguage("en")
-    prefs.setLastSeenVersionCode(21500L)
+    prefs.setLastSeenVersionCode(21600L)
 
     composeTestRule.activityRule.scenario.onActivity { activity ->
       activity.recreate()

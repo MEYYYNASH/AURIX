@@ -88,6 +88,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -259,18 +261,40 @@ fun RadialArcLyricsPlayerStage(
   var showSettingsPopover by remember { mutableStateOf(false) }
   var showFullLyricsSheet by remember { mutableStateOf(false) }
 
-  val targetAccent = remember(c1, dynamicBg, selectedColorMode) {
+  val artworkPalette = rememberArtworkGradientPalette(song.artworkUrl, song.title)
+  val stagePalette = remember(artworkPalette, dynamicBg, selectedColorMode) {
+    when {
+      selectedColorMode in RadialPresetColors.indices -> {
+        val preset = RadialPresetColors[selectedColorMode]
+        ArtworkGradientPalette(
+          primary = preset,
+          secondary = lerp(preset, Color(0xFF1D4ED8), 0.35f),
+          accent = lerp(preset, Color.White, 0.28f),
+          deepBase = lerp(Color(0xFF05070D), preset, 0.24f)
+        )
+      }
+      dynamicBg -> artworkPalette
+      else -> ArtworkGradientPalette(
+        primary = Color(0xFF63D2FF),
+        secondary = Color(0xFF2563EB),
+        accent = Color(0xFFA5F3FC),
+        deepBase = Color(0xFF060912)
+      )
+    }
+  }
+
+  val targetAccent = remember(stagePalette, dynamicBg, selectedColorMode) {
     when {
       selectedColorMode in RadialPresetColors.indices -> RadialPresetColors[selectedColorMode]
-      dynamicBg -> normalizeVividAccent74(c1)
+      dynamicBg -> normalizeVividAccent74(stagePalette.primary)
       else -> Color(0xFF63D2FF)
     }
   }
-  val targetTint = remember(c2, targetAccent, dynamicBg, selectedColorMode) {
+  val targetTint = remember(stagePalette, targetAccent, dynamicBg, selectedColorMode) {
     if (selectedColorMode in RadialPresetColors.indices || !dynamicBg) {
       lerp(targetAccent, Color(0xFF1D4ED8), 0.30f)
     } else {
-      normalizeVividAccent74(lerp(c1, c2, 0.45f))
+      normalizeVividAccent74(lerp(stagePalette.primary, stagePalette.secondary, 0.45f))
     }
   }
 
@@ -285,108 +309,63 @@ fun RadialArcLyricsPlayerStage(
     label = "radial_tint_color"
   )
 
-  // Live 60fps clock for smooth scrubber, sound bars & lyric shimmer
-  var livePositionMs by remember(song.id) { mutableLongStateOf(currentPositionMs) }
+  // Leaf-isolated live playback clock (un-delegated State<Long> -> ZERO recompositions of RadialArcLyricsPlayerStage per frame)
+  val livePositionState = remember(song.id) { mutableLongStateOf(currentPositionMs) }
   LaunchedEffect(song.id, currentPositionMs) {
-    if (currentPositionMs > 0L) livePositionMs = currentPositionMs
+    if (currentPositionMs > 0L) livePositionState.longValue = currentPositionMs
   }
   LaunchedEffect(isPlaying, song.id, reducedMotion) {
     if (!isPlaying || reducedMotion) {
       while (true) {
         val pos = positionProvider().coerceAtLeast(0L)
-        if (pos != livePositionMs) livePositionMs = pos
+        if (pos != livePositionState.longValue) livePositionState.longValue = pos
         delay(220L)
       }
     } else {
       while (true) {
         withFrameNanos {
-          livePositionMs = positionProvider().coerceAtLeast(0L)
+          livePositionState.longValue = positionProvider().coerceAtLeast(0L)
         }
       }
     }
   }
 
   val safeDuration = durationMs.coerceAtLeast(1L)
-  val playbackFraction = (livePositionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
-  var isScrubbing by remember { mutableStateOf(false) }
-  var scrubFraction by remember { mutableFloatStateOf(playbackFraction) }
-  val displayedFraction = if (isScrubbing) scrubFraction else playbackFraction
-  val displayedPositionMs = if (isScrubbing) {
-    (scrubFraction * safeDuration).roundToLong()
-  } else {
-    livePositionMs
-  }
+  val isScrubbingState = remember { mutableStateOf(false) }
+  val scrubFractionState = remember { mutableFloatStateOf(0f) }
 
-  // Staggered load entrance animations
+  // Staggered load entrance animations (read strictly in graphicsLayer)
   var stagedVisible by remember { mutableStateOf(reducedMotion) }
   LaunchedEffect(Unit) {
     stagedVisible = true
   }
-  val dialAlpha by animateFloatAsState(
+  val dialAlphaState = animateFloatAsState(
     targetValue = if (stagedVisible) 1f else 0f,
-    animationSpec = if (reducedMotion) snap() else tween(380, delayMillis = 60),
+    animationSpec = if (reducedMotion) snap() else tween(260, delayMillis = 40),
     label = "radial_stagger_dial"
   )
-  val metaAlpha by animateFloatAsState(
+  val metaAlphaState = animateFloatAsState(
     targetValue = if (stagedVisible) 1f else 0f,
-    animationSpec = if (reducedMotion) snap() else tween(380, delayMillis = 120),
+    animationSpec = if (reducedMotion) snap() else tween(260, delayMillis = 80),
     label = "radial_stagger_meta"
   )
-  val controlsAlpha by animateFloatAsState(
+  val controlsAlphaState = animateFloatAsState(
     targetValue = if (stagedVisible) 1f else 0f,
-    animationSpec = if (reducedMotion) snap() else tween(380, delayMillis = 180),
+    animationSpec = if (reducedMotion) snap() else tween(260, delayMillis = 120),
     label = "radial_stagger_ctrl"
   )
-  val capsuleAlpha by animateFloatAsState(
+  val capsuleAlphaState = animateFloatAsState(
     targetValue = if (stagedVisible) 1f else 0f,
-    animationSpec = if (reducedMotion) snap() else tween(380, delayMillis = 240),
+    animationSpec = if (reducedMotion) snap() else tween(260, delayMillis = 160),
     label = "radial_stagger_cap"
   )
 
   val hazeState = remember { HazeState() }
 
-  // Ambient drifting glows & upward particles
-  val particles = remember {
-    listOf(
-      RadialFloatingParticle(0.14f, 0.12f, 0.08f, 1.8f, 0.34f),
-      RadialFloatingParticle(0.28f, 0.56f, 0.11f, 2.2f, 0.28f),
-      RadialFloatingParticle(0.42f, 0.84f, 0.07f, 1.5f, 0.30f),
-      RadialFloatingParticle(0.58f, 0.34f, 0.10f, 2.0f, 0.24f),
-      RadialFloatingParticle(0.73f, 0.72f, 0.09f, 1.7f, 0.32f),
-      RadialFloatingParticle(0.88f, 0.22f, 0.12f, 2.4f, 0.26f),
-      RadialFloatingParticle(0.22f, 0.92f, 0.06f, 1.4f, 0.22f),
-      RadialFloatingParticle(0.66f, 0.08f, 0.085f, 1.9f, 0.25f)
-    )
-  }
-
-  val ambientTransition = if (reducedMotion) null else rememberInfiniteTransition(label = "radial_bg_motion")
-  val driftPhase = if (ambientTransition != null) {
-    val p by ambientTransition.animateFloat(
-      initialValue = 0f,
-      targetValue = (2f * PI).toFloat(),
-      animationSpec = infiniteRepeatable(tween(14000, easing = LinearEasing)),
-      label = "radial_ambient_drift"
-    )
-    p
-  } else {
-    0f
-  }
-  val particleClock = if (ambientTransition != null) {
-    val p by ambientTransition.animateFloat(
-      initialValue = 0f,
-      targetValue = 1f,
-      animationSpec = infiniteRepeatable(tween(16000, easing = LinearEasing)),
-      label = "radial_particles"
-    )
-    p
-  } else {
-    0f
-  }
-
   BoxWithConstraints(
     modifier = Modifier
       .fillMaxSize()
-      .background(Color.Black) // Pure AMOLED black
+      .background(Color(0xFF05060B))
       .testTag("np_skin_radial_root")
   ) {
     val appWidth = maxWidth
@@ -394,84 +373,18 @@ fun RadialArcLyricsPlayerStage(
     val coverCorner = (appWidth * 0.09f).coerceIn(24.dp, 38.dp)
     val coverSize = (appWidth * 0.74f).coerceAtMost((appHeight * 0.34f).coerceAtLeast(180.dp))
 
-    // 1. BACKGROUND MOTION LAYER (Blurred darkened cover + 2 drifting glows + floating particles)
-    Box(
-      modifier = Modifier
-        .fillMaxSize()
-        .haze(state = hazeState)
-    ) {
-      if (!song.artworkUrl.isNullOrBlank()) {
-        val blurMod = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-          Modifier.blur(40.dp)
-        } else {
-          Modifier
-        }
-        AsyncImage(
-          model = song.artworkUrl,
-          contentDescription = null,
-          contentScale = ContentScale.Crop,
-          modifier = Modifier
-            .fillMaxSize()
-            .alpha(0.24f)
-            .then(blurMod)
-        )
-      }
-
-      // AMOLED dark scrim + drifting glows + tiny upward particles
-      Canvas(modifier = Modifier.fillMaxSize()) {
-        drawRect(
-          Brush.verticalGradient(
-            0.0f to Color.Black.copy(alpha = 0.68f),
-            0.45f to Color.Black.copy(alpha = 0.78f),
-            1.0f to Color.Black.copy(alpha = 0.96f)
-          )
-        )
-
-        val g1Center = Offset(
-          size.width * (0.28f + 0.14f * cos(driftPhase)),
-          size.height * (0.24f + 0.08f * sin(driftPhase * 0.8f))
-        )
-        drawCircle(
-          brush = Brush.radialGradient(
-            colors = listOf(accentColor.copy(alpha = 0.22f), Color.Transparent),
-            center = g1Center,
-            radius = size.width * 0.65f
-          ),
-          radius = size.width * 0.65f,
-          center = g1Center
-        )
-
-        val g2Center = Offset(
-          size.width * (0.74f - 0.14f * sin(driftPhase * 0.7f)),
-          size.height * (0.64f + 0.10f * cos(driftPhase * 0.9f))
-        )
-        drawCircle(
-          brush = Brush.radialGradient(
-            colors = listOf(tintGlowColor.copy(alpha = 0.18f), Color.Transparent),
-            center = g2Center,
-            radius = size.width * 0.62f
-          ),
-          radius = size.width * 0.62f,
-          center = g2Center
-        )
-
-        if (!reducedMotion) {
-          particles.forEach { pt ->
-            val yProgress = (pt.yPhase - particleClock * pt.speed * 10f).let { raw ->
-              ((raw % 1f) + 1f) % 1f
-            }
-            val px = size.width * (pt.xFrac + 0.025f * sin(yProgress * 6.28f + pt.yPhase * 5f))
-            val py = size.height * yProgress
-            val fadeEdge = sin(yProgress * PI).toFloat().coerceIn(0f, 1f)
-            drawCircle(
-              color = accentColor.copy(alpha = pt.baseAlpha * fadeEdge),
-              radius = pt.radiusDp.dp.toPx(),
-              center = Offset(px, py)
-            )
-          }
-        }
-      }
-    }
+    // 1. GPU-ACCELERATED DYNAMIC ANIMATED ARTWORK GRADIENT BACKDROP (0 recompositions/frame, no 40dp full-res blur stall)
+    DynamicPlayerAuroraBackground(
+      song = song,
+      palette = stagePalette,
+      isPlaying = isPlaying,
+      enabled = dynamicBg,
+      reducedMotion = reducedMotion,
+      dimLevel = 0.34f,
+      showSubtleArtworkTexture = true,
+      showFloatingParticles = true,
+      modifier = Modifier.fillMaxSize()
+    )
 
     // 2. MAIN VERTICAL FOREGROUND STACK (Safe Area Insets)
     Column(
@@ -485,17 +398,10 @@ fun RadialArcLyricsPlayerStage(
     ) {
       // SECTION 1: Top bar (Frosted Back Circle · "Now playing" · Frosted ⋯ Settings Circle)
       val topOrbGlass = LocalAurixLiquidGlass.current
-      val topOrbBlurDp = (
-        if (reducedMotion) topOrbGlass.blurRadiusDp.coerceIn(0f, 10f)
-        else topOrbGlass.blurRadiusDp.coerceIn(0f, 40f)
-      ).dp
       val topOrbFraction = ((topOrbGlass.surfaceOpacity - 0.05f) / 0.75f).coerceIn(0f, 1f)
-      val topOrbStyle = remember(topOrbBlurDp, topOrbFraction) {
-        HazeStyle(
-          backgroundColor = Color.Black.copy(alpha = androidx.compose.ui.util.lerp(0.05f, 0.34f, topOrbFraction)),
-          tint = HazeTint(Color.White.copy(alpha = androidx.compose.ui.util.lerp(0.04f, 0.14f, topOrbFraction))),
-          blurRadius = topOrbBlurDp
-        )
+      val topOrbBg = Color(0xFF141720).copy(alpha = androidx.compose.ui.util.lerp(0.36f, 0.62f, topOrbFraction))
+      val topOrbBorder = remember {
+        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.36f), Color.White.copy(alpha = 0.08f)))
       }
       Row(
         modifier = Modifier.fillMaxWidth(),
@@ -508,19 +414,8 @@ fun RadialArcLyricsPlayerStage(
             .minimumInteractiveComponentSize()
             .size(40.dp)
             .clip(CircleShape)
-            .then(
-              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && topOrbBlurDp > 0.5.dp) {
-                Modifier.hazeChild(state = hazeState, style = topOrbStyle)
-              } else {
-                Modifier
-              }
-            )
-            .background(Color.White.copy(alpha = androidx.compose.ui.util.lerp(0.05f, 0.14f, topOrbFraction)))
-            .border(
-              1.dp,
-              Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.36f), Color.White.copy(alpha = 0.08f))),
-              CircleShape
-            )
+            .background(topOrbBg)
+            .border(1.dp, topOrbBorder, CircleShape)
             .clickable {
               haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
               onClose()
@@ -543,7 +438,7 @@ fun RadialArcLyricsPlayerStage(
             fontSize = 11.5.sp,
             letterSpacing = if (isKhmerUi) 0.6.sp else 2.6.sp
           ),
-          color = Color.White.copy(alpha = 0.68f)
+          color = Color.White.copy(alpha = 0.72f)
         )
 
         Box(
@@ -552,19 +447,8 @@ fun RadialArcLyricsPlayerStage(
             .minimumInteractiveComponentSize()
             .size(40.dp)
             .clip(CircleShape)
-            .then(
-              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && topOrbBlurDp > 0.5.dp) {
-                Modifier.hazeChild(state = hazeState, style = topOrbStyle)
-              } else {
-                Modifier
-              }
-            )
-            .background(Color.White.copy(alpha = androidx.compose.ui.util.lerp(0.05f, 0.14f, topOrbFraction)))
-            .border(
-              1.dp,
-              Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.36f), Color.White.copy(alpha = 0.08f))),
-              CircleShape
-            )
+            .background(topOrbBg)
+            .border(1.dp, topOrbBorder, CircleShape)
             .clickable {
               haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
               showSettingsPopover = !showSettingsPopover
@@ -599,46 +483,49 @@ fun RadialArcLyricsPlayerStage(
         },
         onSwipePrevious = {
           haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-          if (displayedPositionMs > 3000L) onSeek(0L) else onPrevious()
+          if (livePositionState.longValue > 3000L) onSeek(0L) else onPrevious()
         }
       )
 
-      // SECTION 3: 73-Tick Curved Scrubber + Pulsing Glowing Knob + Times Below
+      // SECTION 3: 73-Tick Curved Scrubber + Pulsing Glowing Knob + 1Hz Isolated Timestamp
       Column(
         modifier = Modifier
           .fillMaxWidth()
-          .graphicsLayer { alpha = dialAlpha },
+          .graphicsLayer { alpha = dialAlphaState.value },
         horizontalAlignment = Alignment.CenterHorizontally
       ) {
         RadialArc73TickScrubber(
-          progress = displayedFraction,
+          progressProvider = {
+            if (isScrubbingState.value) {
+              scrubFractionState.floatValue
+            } else {
+              (livePositionState.longValue.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
+            }
+          },
           isPlaying = isPlaying,
-          isScrubbing = isScrubbing,
+          isScrubbing = isScrubbingState.value,
           reducedMotion = reducedMotion,
           accentColor = accentColor,
           onScrubStart = { frac ->
-            isScrubbing = true
-            scrubFraction = frac
+            isScrubbingState.value = true
+            scrubFractionState.floatValue = frac
           },
           onScrubMove = { frac ->
-            scrubFraction = frac
+            scrubFractionState.floatValue = frac
           },
           onScrubCommit = { frac ->
-            isScrubbing = false
-            onSeek((frac * safeDuration).roundToLong())
+            isScrubbingState.value = false
+            val targetMs = (frac * safeDuration).roundToLong()
+            livePositionState.longValue = targetMs
+            onSeek(targetMs)
           },
           modifier = Modifier.fillMaxWidth()
         )
-        Text(
-          text = "${formatRadialTime(displayedPositionMs)} / ${formatRadialTime(safeDuration)}",
-          style = TextStyle(
-            fontFamily = RadialOutfitFamily,
-            fontWeight = FontWeight.Medium,
-            fontSize = 11.5.sp,
-            letterSpacing = 0.6.sp
-          ),
-          color = Color.White.copy(alpha = 0.56f),
-          modifier = Modifier.padding(top = 2.dp)
+        RadialElapsedTimeText(
+          positionState = livePositionState,
+          isScrubbingState = isScrubbingState,
+          scrubFractionState = scrubFractionState,
+          safeDurationMs = safeDuration
         )
       }
 
@@ -646,7 +533,7 @@ fun RadialArcLyricsPlayerStage(
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .graphicsLayer { alpha = metaAlpha },
+          .graphicsLayer { alpha = metaAlphaState.value },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
       ) {
@@ -710,7 +597,7 @@ fun RadialArcLyricsPlayerStage(
       // SECTION 5: Soft Rounded Glass Lyrics Card (Not Found + Search pill -> Spinner -> Synced Shimmer)
       RadialGlassLyricsCard(
         lyricsResult = lyricsResult,
-        positionMs = displayedPositionMs,
+        positionState = livePositionState,
         lyricOffsetMs = lyricOffsetMs,
         accentColor = accentColor,
         hazeState = hazeState,
@@ -722,14 +609,14 @@ fun RadialArcLyricsPlayerStage(
         onOpenFullLyrics = { showFullLyricsSheet = true },
         modifier = Modifier
           .fillMaxWidth()
-          .graphicsLayer { alpha = metaAlpha }
+          .graphicsLayer { alpha = metaAlphaState.value }
       )
 
       // SECTION 6: Controls (Shuffle · Previous · White Play/Pause with Rotating Accent Ring + Ripple · Next · Repeat)
       Row(
         modifier = Modifier
           .fillMaxWidth()
-          .graphicsLayer { alpha = controlsAlpha },
+          .graphicsLayer { alpha = controlsAlphaState.value },
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
       ) {
@@ -753,7 +640,7 @@ fun RadialArcLyricsPlayerStage(
         IconButton(
           onClick = {
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            if (displayedPositionMs > 3000L) onSeek(0L) else onPrevious()
+            if (livePositionState.longValue > 3000L) onSeek(0L) else onPrevious()
           },
           modifier = Modifier
             .minimumInteractiveComponentSize()
@@ -814,35 +701,17 @@ fun RadialArcLyricsPlayerStage(
 
       // SECTION 7: Bottom Capsule with 3 icons (Lyrics · Equalizer · Queue)
       val capsuleGlass = LocalAurixLiquidGlass.current
-      val capsuleBlurDp = (
-        if (reducedMotion) capsuleGlass.blurRadiusDp.coerceIn(0f, 10f)
-        else capsuleGlass.blurRadiusDp.coerceIn(0f, 40f)
-      ).dp
       val capsuleFraction = ((capsuleGlass.surfaceOpacity - 0.05f) / 0.75f).coerceIn(0f, 1f)
-      val capsuleHazeStyle = remember(capsuleBlurDp, capsuleFraction) {
-        HazeStyle(
-          backgroundColor = Color(0xFF14161D).copy(alpha = androidx.compose.ui.util.lerp(0.07f, 0.62f, capsuleFraction)),
-          tint = HazeTint(Color.White.copy(alpha = androidx.compose.ui.util.lerp(0.03f, 0.14f, capsuleFraction))),
-          blurRadius = capsuleBlurDp
-        )
+      val capsuleBg = Color(0xFF14161E).copy(alpha = androidx.compose.ui.util.lerp(0.42f, 0.70f, capsuleFraction))
+      val capsuleBorder = remember {
+        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.07f)))
       }
       Row(
         modifier = Modifier
-          .graphicsLayer { alpha = capsuleAlpha }
+          .graphicsLayer { alpha = capsuleAlphaState.value }
           .clip(CircleShape)
-          .then(
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && capsuleBlurDp > 0.5.dp) {
-              Modifier.hazeChild(state = hazeState, style = capsuleHazeStyle)
-            } else {
-              Modifier
-            }
-          )
-          .background(Color.White.copy(alpha = androidx.compose.ui.util.lerp(0.04f, 0.14f, capsuleFraction)))
-          .border(
-            1.dp,
-            Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.07f))),
-            CircleShape
-          )
+          .background(capsuleBg)
+          .border(1.dp, capsuleBorder, CircleShape)
           .padding(horizontal = 12.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(18.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -1006,7 +875,7 @@ fun RadialArcLyricsPlayerStage(
 
           GlowingSyncedLyricsPane(
             lyricsResult = lyricsResult,
-            currentPositionMs = displayedPositionMs,
+            currentPositionMs = livePositionState.longValue,
             lyricOffsetMs = lyricOffsetMs,
             skin = AurixPlayerSkin.RADIAL,
             glowColor = accentColor,
@@ -1076,9 +945,9 @@ private fun RadialFloatingCoverCard(
     label = "radial_cover_pause_scale"
   )
 
-  val floatY = if (isPlaying && !reducedMotion) {
+  val floatYState: State<Float> = if (isPlaying && !reducedMotion) {
     val floatTrans = rememberInfiniteTransition(label = "radial_cover_float")
-    val dy by floatTrans.animateFloat(
+    floatTrans.animateFloat(
       initialValue = -3.5f,
       targetValue = 3.5f,
       animationSpec = infiniteRepeatable(
@@ -1087,9 +956,8 @@ private fun RadialFloatingCoverCard(
       ),
       label = "radial_cover_float_y"
     )
-    dy
   } else {
-    0f
+    remember { mutableFloatStateOf(0f) }
   }
 
   var dragAccumX by remember { mutableFloatStateOf(0f) }
@@ -1098,12 +966,12 @@ private fun RadialFloatingCoverCard(
     contentAlignment = Alignment.Center,
     modifier = Modifier.size(coverSize + 24.dp, coverSize + 18.dp)
   ) {
-    // Soft accent glow beneath the flat cover card
+    // Soft accent glow beneath the flat cover card (0 recompositions per frame)
     Canvas(
       modifier = Modifier
         .size(coverSize + 24.dp)
         .graphicsLayer {
-          translationY = floatY + 14f
+          translationY = floatYState.value + 14f
           scaleX = pauseScale
           scaleY = pauseScale
         }
@@ -1129,7 +997,7 @@ private fun RadialFloatingCoverCard(
           scaleX = totalScale
           scaleY = totalScale
           rotationZ = popRotation
-          translationY = floatY
+          translationY = floatYState.value
         }
         .clip(shape)
         .background(Color(0xFF141821))
@@ -1188,8 +1056,39 @@ private fun RadialFloatingCoverCard(
 }
 
 @Composable
+private fun RadialElapsedTimeText(
+  positionState: State<Long>,
+  isScrubbingState: State<Boolean>,
+  scrubFractionState: State<Float>,
+  safeDurationMs: Long
+) {
+  val formattedLabel by remember(safeDurationMs) {
+    derivedStateOf {
+      val shownMs = if (isScrubbingState.value) {
+        (scrubFractionState.value * safeDurationMs).roundToLong()
+      } else {
+        positionState.value
+      }
+      val shownSec = (shownMs / 1000L).coerceAtLeast(0L)
+      "${formatRadialTime(shownSec * 1000L)} / ${formatRadialTime(safeDurationMs)}"
+    }
+  }
+  Text(
+    text = formattedLabel,
+    style = TextStyle(
+      fontFamily = RadialOutfitFamily,
+      fontWeight = FontWeight.Medium,
+      fontSize = 11.5.sp,
+      letterSpacing = 0.6.sp
+    ),
+    color = Color.White.copy(alpha = 0.58f),
+    modifier = Modifier.padding(top = 2.dp)
+  )
+}
+
+@Composable
 private fun RadialArc73TickScrubber(
-  progress: Float,
+  progressProvider: () -> Float,
   isPlaying: Boolean,
   isScrubbing: Boolean,
   reducedMotion: Boolean,
@@ -1201,13 +1100,14 @@ private fun RadialArc73TickScrubber(
 ) {
   val haptic = LocalHapticFeedback.current
   var lastHapticTick by remember { mutableIntStateOf(-1) }
-  var dragFrac by remember { mutableFloatStateOf(progress.coerceIn(0f, 1f)) }
+  var dragFrac by remember { mutableFloatStateOf(0f) }
 
-  val pulseVal = if (reducedMotion) {
-    0.5f
+  // Read pulseValState ONLY inside Canvas draw scope -> 0 recompositions/frame
+  val pulseValState: State<Float> = if (reducedMotion) {
+    remember { mutableFloatStateOf(0.5f) }
   } else {
     val pulseTrans = rememberInfiniteTransition(label = "radial_knob_pulse")
-    val p by pulseTrans.animateFloat(
+    pulseTrans.animateFloat(
       initialValue = 0f,
       targetValue = 1f,
       animationSpec = infiniteRepeatable(
@@ -1216,7 +1116,6 @@ private fun RadialArc73TickScrubber(
       ),
       label = "radial_knob_pulse_val"
     )
-    p
   }
 
   Box(
@@ -1274,9 +1173,10 @@ private fun RadialArc73TickScrubber(
       val cy = bottomY - arcR
 
       val tickCount = 73
-      val clampedProgress = progress.coerceIn(0f, 1f)
+      val clampedProgress = progressProvider().coerceIn(0f, 1f)
       val exactHeadPos = clampedProgress * (tickCount - 1)
       val activeIdx = exactHeadPos.roundToInt()
+      val pulseVal = pulseValState.value
 
       val baseTickLen = 6.5.dp.toPx()
       val peakTickBoost = 9.5.dp.toPx()
@@ -1352,38 +1252,43 @@ private fun RadialAnimatedSoundBars(
   reducedMotion: Boolean,
   accentColor: Color
 ) {
-  val phase = if (isPlaying && !reducedMotion) {
+  // Pure Canvas sound bars — 0 layout/composition churn per frame
+  val phaseState: State<Float> = if (isPlaying && !reducedMotion) {
     val barTrans = rememberInfiniteTransition(label = "radial_eq_bars")
-    val p by barTrans.animateFloat(
+    barTrans.animateFloat(
       initialValue = 0f,
       targetValue = (2f * PI).toFloat(),
       animationSpec = infiniteRepeatable(tween(950, easing = LinearEasing)),
       label = "radial_eq_phase"
     )
-    p
   } else {
-    0f
+    remember { mutableFloatStateOf(0f) }
   }
 
-  Row(
-    verticalAlignment = Alignment.Bottom,
-    horizontalArrangement = Arrangement.spacedBy(2.dp),
-    modifier = Modifier.height(11.dp)
+  val barColor = accentColor.copy(alpha = if (isPlaying) 0.95f else 0.45f)
+  Canvas(
+    modifier = Modifier
+      .width(15.dp)
+      .height(11.dp)
   ) {
-    listOf(0f, 1.4f, 2.7f, 4.1f).forEachIndexed { idx, offset ->
-      val targetFrac = if (!isPlaying) {
-        0.24f
-      } else if (reducedMotion) {
-        listOf(0.45f, 0.85f, 0.62f, 0.78f)[idx]
-      } else {
-        0.28f + 0.72f * (0.5f + 0.5f * sin(phase + offset))
+    val barW = 2.2.dp.toPx()
+    val gap = 2.dp.toPx()
+    val phase = phaseState.value
+    val offsets = floatArrayOf(0f, 1.4f, 2.7f, 4.1f)
+    val staticFracs = floatArrayOf(0.45f, 0.85f, 0.62f, 0.78f)
+    for (idx in 0 until 4) {
+      val frac = when {
+        !isPlaying -> 0.24f
+        reducedMotion -> staticFracs[idx]
+        else -> 0.28f + 0.72f * (0.5f + 0.5f * sin(phase + offsets[idx]))
       }
-      Box(
-        modifier = Modifier
-          .width(2.2.dp)
-          .fillMaxHeight(targetFrac)
-          .clip(CircleShape)
-          .background(accentColor.copy(alpha = if (isPlaying) 0.95f else 0.45f))
+      val h = (size.height * frac).coerceAtLeast(barW)
+      val x = idx * (barW + gap)
+      drawRoundRect(
+        color = barColor,
+        topLeft = Offset(x, size.height - h),
+        size = androidx.compose.ui.geometry.Size(barW, h),
+        cornerRadius = CornerRadius(barW * 0.5f, barW * 0.5f)
       )
     }
   }
@@ -1473,7 +1378,7 @@ private fun RadialBurstHeartButton(
 @Composable
 private fun RadialGlassLyricsCard(
   lyricsResult: LyricsResult?,
-  positionMs: Long,
+  positionState: State<Long>,
   lyricOffsetMs: Long,
   accentColor: Color,
   hazeState: HazeState,
@@ -1496,35 +1401,17 @@ private fun RadialGlassLyricsCard(
 
   val cardShape = RoundedCornerShape(22.dp)
   val liquidGlass = LocalAurixLiquidGlass.current
-  val effectiveBlurDp = (
-    if (reducedMotion) liquidGlass.blurRadiusDp.coerceIn(0f, 10f)
-    else liquidGlass.blurRadiusDp.coerceIn(0f, 40f)
-  ).dp
   val glassFraction = ((liquidGlass.surfaceOpacity - 0.05f) / 0.75f).coerceIn(0f, 1f)
-  val glassStyle = remember(effectiveBlurDp, glassFraction) {
-    HazeStyle(
-      backgroundColor = Color(0xFF12141B).copy(alpha = androidx.compose.ui.util.lerp(0.07f, 0.56f, glassFraction)),
-      tint = HazeTint(Color.White.copy(alpha = androidx.compose.ui.util.lerp(0.03f, 0.14f, glassFraction))),
-      blurRadius = effectiveBlurDp
-    )
+  val cardBg = Color(0xFF12151E).copy(alpha = androidx.compose.ui.util.lerp(0.42f, 0.68f, glassFraction))
+  val cardBorder = remember {
+    Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.06f)))
   }
 
   Box(
     modifier = modifier
       .clip(cardShape)
-      .then(
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && effectiveBlurDp > 0.5.dp) {
-          Modifier.hazeChild(state = hazeState, style = glassStyle)
-        } else {
-          Modifier
-        }
-      )
-      .background(Color.White.copy(alpha = androidx.compose.ui.util.lerp(0.035f, 0.12f, glassFraction)))
-      .border(
-        1.dp,
-        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.06f))),
-        cardShape
-      )
+      .background(cardBg)
+      .border(1.dp, cardBorder, cardShape)
       .clickable(enabled = syncedLines.isNotEmpty() || plainLines.isNotEmpty()) { onOpenFullLyrics() }
       .padding(horizontal = 16.dp, vertical = 14.dp)
       .testTag("np_radial_lyrics_card")
@@ -1636,10 +1523,13 @@ private fun RadialGlassLyricsCard(
       }
 
       else -> {
-        val effectivePos = (positionMs + lyricOffsetMs).coerceAtLeast(0L)
-        val activeIndex = remember(syncedLines, effectivePos) {
-          syncedLines.indexOfLast { it.timestampMs <= effectivePos + 140L }.coerceAtLeast(0)
+        val activeIndex by remember(syncedLines, lyricOffsetMs) {
+          derivedStateOf {
+            val eff = (positionState.value + lyricOffsetMs).coerceAtLeast(0L)
+            syncedLines.indexOfLast { it.timestampMs <= eff + 140L }.coerceAtLeast(0)
+          }
         }
+        val effectivePos = (positionState.value + lyricOffsetMs).coerceAtLeast(0L)
 
         val radialEase = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
         var lastRadialIdx by remember(syncedLines) { mutableIntStateOf(activeIndex) }
@@ -1832,43 +1722,53 @@ private fun RadialHeroPlayPauseButton(
   reducedMotion: Boolean,
   onClick: () -> Unit
 ) {
-  val spinAngle = if (isPlaying && !reducedMotion) {
+  val spinAngleState: State<Float> = if (isPlaying && !reducedMotion) {
     val ringTrans = rememberInfiniteTransition(label = "radial_play_ring")
-    val a by ringTrans.animateFloat(
+    ringTrans.animateFloat(
       initialValue = 0f,
       targetValue = 360f,
       animationSpec = infiniteRepeatable(tween(4200, easing = LinearEasing)),
       label = "radial_play_spin"
     )
-    a
   } else {
-    0f
+    remember { mutableFloatStateOf(0f) }
   }
 
-  val rippleFrac = if (isPlaying && !reducedMotion) {
+  val rippleFracState: State<Float> = if (isPlaying && !reducedMotion) {
     val ripTrans = rememberInfiniteTransition(label = "radial_play_ripple")
-    val r by ripTrans.animateFloat(
+    ripTrans.animateFloat(
       initialValue = 0f,
       targetValue = 1f,
       animationSpec = infiniteRepeatable(tween(1700, easing = FastOutSlowInEasing)),
       label = "radial_play_rip"
     )
-    r
   } else {
-    0f
+    remember { mutableFloatStateOf(0f) }
+  }
+
+  val sweepRingBrush = remember(accentColor) {
+    Brush.sweepGradient(
+      colors = listOf(
+        accentColor,
+        accentColor.copy(alpha = 0.25f),
+        Color.White.copy(alpha = 0.85f),
+        accentColor
+      )
+    )
   }
 
   Box(
     contentAlignment = Alignment.Center,
     modifier = Modifier.size(80.dp)
   ) {
-    // Rotating accent ring + pulsing ripple visible only while playing
+    // Rotating accent ring + pulsing ripple read strictly inside Canvas draw phase (0 recompositions/frame)
     if (isPlaying) {
       Canvas(modifier = Modifier.fillMaxSize()) {
         val center = Offset(size.width * 0.5f, size.height * 0.5f)
         val btnRadius = 31.dp.toPx()
 
         if (!reducedMotion) {
+          val rippleFrac = rippleFracState.value
           val rippleRadius = btnRadius + rippleFrac * 11.dp.toPx()
           drawCircle(
             color = accentColor.copy(alpha = (1f - rippleFrac) * 0.45f),
@@ -1880,15 +1780,8 @@ private fun RadialHeroPlayPauseButton(
 
         val ringR = btnRadius + 5.dp.toPx()
         drawArc(
-          brush = Brush.sweepGradient(
-            colors = listOf(
-              accentColor,
-              accentColor.copy(alpha = 0.25f),
-              Color.White.copy(alpha = 0.85f),
-              accentColor
-            )
-          ),
-          startAngle = spinAngle,
+          brush = sweepRingBrush,
+          startAngle = spinAngleState.value,
           sweepAngle = 290f,
           useCenter = false,
           topLeft = Offset(center.x - ringR, center.y - ringR),
@@ -2044,13 +1937,6 @@ private fun RadialTopRightSettingsPopover(
           transformOrigin = TransformOrigin(1f, 0f)
         }
         .clip(popoverShape)
-        .then(
-          if (supportsBlur) {
-            Modifier.hazeChild(state = hazeState, style = popoverHazeStyle)
-          } else {
-            Modifier
-          }
-        )
         .background(frostedFillBrush)
         .drawBehind {
           // 135° frosted crystal specular gloss + crisp top catch-light rim

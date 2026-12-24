@@ -492,13 +492,6 @@ fun SearchScreen(
       Spacer(modifier = Modifier.height(14.dp))
 
       // Liquid Glass 2-Mode Switcher (Smart Search | Link & Batch)
-      val hazeState = LocalAurixHazeState.current
-      val liquidGlass = LocalAurixLiquidGlass.current
-      val glassHazeStyle = aurixGlassHazeStyle(
-        darkTheme = darkTheme,
-        backgroundColor = MaterialTheme.colorScheme.background,
-        blurRadiusDp = liquidGlass.blurRadiusDp
-      )
       GlassSegmented(
         options = listOf(
           SegOption(
@@ -525,11 +518,7 @@ fun SearchScreen(
         },
         fillWidth = true,
         darkTheme = darkTheme,
-        backdrop = if (hazeState != null) {
-          Modifier.hazeChild(state = hazeState, style = glassHazeStyle)
-        } else {
-          Modifier
-        }
+        backdrop = Modifier
       )
 
       Spacer(modifier = Modifier.height(14.dp))
