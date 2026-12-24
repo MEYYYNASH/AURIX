@@ -2,9 +2,9 @@
   "versionName": "2.17.0",
   "versionCode": 21700,
   "releaseDate": "2026-12-24",
-  "releaseTimestampMs": 1798192800000,
+  "releaseTimestampMs": 1798108391000,
   "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.17.0/AURIX-v2.17.0.apk",
-  "sha256": "",
+  "sha256": "852103329b1bc5f0c01f9ea61c689aec58e1d20ba68908e144eda73961b711c8",
   "mandatory": false,
   "notes": [
     "ReplayGain Leveling, True Gapless Playback, Fast Song Previews, Smart Auto-Playlists & Batch Tag Editor (v2.17.0): Added Track/Album ReplayGain volume leveling with ±12 dB preamp, anti-clipping peak limiter, and local ID3/FLAC/MP4 tag parsing alongside True Gapless playback and Skip Silence in Equalizer, Crossfade & Settings; upgraded Home Mixes with 2×2 mosaic covers, track/duration stats, and instant 15-second chorus song previews across Mixes and Trending charts; and introduced the Multi-Select Batch Tag Editor (artist, album, year, genre, YouTube title cleaning, shared Photo Picker cover art & permanent file embedding) plus behavioral Smart Auto-Playlists (Heavy Rotation, Fresh Imports, Unheard Favorites) and a Custom Smart Rule Builder",
