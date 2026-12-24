@@ -2,9 +2,9 @@
   "versionName": "2.16.0",
   "versionCode": 21600,
   "releaseDate": "2026-12-23",
-  "releaseTimestampMs": 1798079183000,
+  "releaseTimestampMs": 1798081249000,
   "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.16.0/AURIX-v2.16.0.apk",
-  "sha256": "9e1e228658b62efcd1e907275a3bf43f90344198e8ba86bd5689d24a66a2b147",
+  "sha256": "0b99d20b9acdd312a9684635abcabd547c96ea95ed88b69833f888fd3901ec4c",
   "mandatory": false,
   "notes": [
     "Dynamic Animated Artwork Gradients & App-Wide 120Hz Smoothness Overhaul (v2.16.0): Upgraded the player interface across Radial Arc, Classic Glass, Liquid Glass, and Vinyl Turntable with silky GPU-accelerated animated background gradients derived from cached multi-stop album artwork palettes (eliminating wrong-color startup flashes); eliminated app-wide stutter across Home, Search, Library, Settings, and tab switches by removing per-frame glass shimmer recompositions and redundant real-time blur passes on scrolling cards; and isolated player clocks, arc scrubbers, and sound bars to pure draw-phase rendering for locked 120fps motion",
