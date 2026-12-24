@@ -1384,6 +1384,17 @@ class CrashFixStabilityTest {
     }
     val aurixAppSrc = java.io.File(javaRoot, "com/example/ui/screens/AurixApp.kt").readText()
     assertTrue(aurixAppSrc.contains("LocalHazeStyle provides appHazeStyle"))
+    val dockSourceStart = aurixAppSrc.indexOf(".haze(state = dockHazeState)")
+    assertTrue("AurixApp must keep dockHazeState source", dockSourceStart >= 0)
+    val dockInnerWindow = aurixAppSrc.substring(dockSourceStart, (dockSourceStart + 2500).coerceAtMost(aurixAppSrc.length))
+    assertTrue(
+      "AurixApp must null out LocalAurixOverlayHazeState inside .haze(state = dockHazeState) to prevent Android 12+ RenderNode cycle crashes",
+      dockInnerWindow.contains("LocalAurixOverlayHazeState provides null")
+    )
+    assertFalse(
+      "AurixApp must NEVER provide dockHazeState to LocalAurixOverlayHazeState inside .haze(state = dockHazeState)",
+      dockInnerWindow.contains("LocalAurixOverlayHazeState provides dockHazeState")
+    )
   }
 
   @Test

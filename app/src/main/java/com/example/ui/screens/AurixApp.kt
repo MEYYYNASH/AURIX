@@ -778,7 +778,6 @@ private fun AurixMainShell(
   val effectiveGlassBlur = if (performanceMode) 0f else navGlassBlur
   val effectiveGlassOpacity = if (performanceMode) glassSurfaceOpacity.coerceAtLeast(0.46f) else glassSurfaceOpacity
 
-  val appHazeState = remember { HazeState() }
   val dockHazeState = remember { HazeState() }
   val hazeBgColor = if (amoledTheme) Color.Black else MaterialTheme.colorScheme.background
   val liquidGlassConfig = remember(effectiveGlassBlur, effectiveGlassOpacity, glassStyle, glassTint) {
@@ -813,7 +812,7 @@ private fun AurixMainShell(
 
   CompositionLocalProvider(
     LocalDynamicBgCustomization provides dynamicBgCustomization,
-    LocalAurixHazeState provides appHazeState,
+    LocalAurixHazeState provides null,
     LocalAurixOverlayHazeState provides dockHazeState,
     LocalHazeStyle provides appHazeStyle,
     LocalAurixReducedMotion provides effectiveReducedMotion,
@@ -880,9 +879,13 @@ private fun AurixMainShell(
             Color.White.copy(alpha = 0.68f)
           }
 
+          // CRITICAL (Android 12+): Null out Haze states inside .haze(state = dockHazeState) so no screen
+          // overlay (Library Filter/Select, Create Album, Home sticky header) can ever attach a
+          // hazeChild(dockHazeState) inside its own Haze source and trigger a RenderNode cycle crash.
           CompositionLocalProvider(
             LocalAurixDesktopStageActive provides isPcDesktopMode,
-            LocalAurixOverlayHazeState provides dockHazeState
+            LocalAurixHazeState provides null,
+            LocalAurixOverlayHazeState provides null
           ) {
           AnimatedContent(
           targetState = currentScreen,

@@ -713,7 +713,6 @@ fun HomeScreen(
     }
 
     if (stickyHeaderAlpha > 0.02f) {
-      val hazeState = LocalAurixHazeState.current
       val stickyBg = MaterialTheme.colorScheme.background
       val stickyPillShape = RoundedCornerShape(24.dp)
       Box(

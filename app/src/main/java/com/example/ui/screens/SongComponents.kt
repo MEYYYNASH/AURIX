@@ -291,7 +291,8 @@ private fun extractArtworkGradientPalette(bitmap: Bitmap): ArtworkGradientPalett
         android.graphics.Color.rgb((c1.red * 255).toInt(), (c1.green * 255).toInt(), (c1.blue * 255).toInt()),
         shifted
       )
-      Color.hsl((shifted[0] + 34f) % 360f, (shifted[1] * 0.92f).coerceIn(0.52f, 0.92f), 0.54f)
+      val h2 = (((shifted[0] + 34f) % 360f) + 360f) % 360f
+      Color.hsl(h2, (shifted[1] * 0.92f).coerceIn(0.52f, 0.92f), 0.54f)
     }
 
     val top3 = sortedBuckets.firstOrNull { idx ->
@@ -310,7 +311,8 @@ private fun extractArtworkGradientPalette(bitmap: Bitmap): ArtworkGradientPalett
         android.graphics.Color.rgb((c1.red * 255).toInt(), (c1.green * 255).toInt(), (c1.blue * 255).toInt()),
         shifted
       )
-      Color.hsl((shifted[0] + 332f) % 360f, (shifted[1] * 0.88f).coerceIn(0.48f, 0.90f), 0.60f)
+      val h3 = (((shifted[0] + 332f) % 360f) + 360f) % 360f
+      Color.hsl(h3, (shifted[1] * 0.88f).coerceIn(0.48f, 0.90f), 0.60f)
     }
     val deepBase = lerp(Color(0xFF06070C), c1, 0.24f)
     return ArtworkGradientPalette(
