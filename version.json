@@ -2,9 +2,9 @@
   "versionName": "2.18.1",
   "versionCode": 21801,
   "releaseDate": "2026-12-25",
-  "releaseTimestampMs": 1798250000000,
+  "releaseTimestampMs": 1798203929000,
   "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.18.1/AURIX-v2.18.1.apk",
-  "sha256": "",
+  "sha256": "9b8de21e255f51e4c16f41f08a6afbd5d7c76141c2090e8e84fe91e8c113c5f4",
   "mandatory": false,
   "notes": [
     "Download Mirror-Switch Hang Fix, Monotonic Progress & Format Badge Contrast (v2.18.1): Fixed YouTube audio downloads getting stuck on 'Switching stream mirror' by capping mirror-switch budgets, tightening socket/probe timeouts, skipping already-failed URLs, and adding mid-stream alternate-range chunk resume; eliminated backwards-jumping progress bars (holding high-water progress across retries) and cleaned up mirror-switch status labels; ensured unexpected interruptions always show an error banner instead of silently resetting to idle; and fixed unreadable selected WEBM/M4A/MP4 badge text contrast in the format picker",
