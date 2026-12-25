@@ -52,6 +52,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -78,11 +79,16 @@ import androidx.compose.material.icons.rounded.NightlightRound
 import androidx.compose.material.icons.rounded.NorthWest
 import androidx.compose.material.icons.rounded.Piano
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Whatshot
+import com.example.model.LibraryAlbumSortOrder
+import com.example.model.LibrarySortAndPinHelper
+import com.example.model.LibraryTrackSortOrder
 import androidx.compose.material3.*
 import androidx.compose.material3.minimumInteractiveComponentSize
 import com.example.ui.theme.LocalAurixDesktopStageActive
@@ -273,6 +279,16 @@ fun LibraryScreen(
   smartPlaylists: List<SmartPlaylist> = emptyList(),
   onOpenSmartPlaylist: (SmartPlaylist) -> Unit = {},
   onCreateSmartRule: () -> Unit = {},
+  pinnedAlbumIds: Set<String> = emptySet(),
+  pinnedSmartPlaylistIds: Set<String> = emptySet(),
+  trackSortOrder: LibraryTrackSortOrder = LibraryTrackSortOrder.RECENT,
+  albumSortOrder: LibraryAlbumSortOrder = LibraryAlbumSortOrder.RECENT,
+  playCountBySongId: Map<String, Int> = emptyMap(),
+  onTogglePinAlbum: (String) -> Unit = {},
+  onTogglePinSmartPlaylist: (String) -> Unit = {},
+  onTrackSortOrderChanged: (LibraryTrackSortOrder) -> Unit = {},
+  onAlbumSortOrderChanged: (LibraryAlbumSortOrder) -> Unit = {},
+  onOpenArtistPage: ((String) -> Unit)? = null,
   onSongClick: (Song) -> Unit,
   onFavoriteClick: (Song) -> Unit
 ) {
@@ -1428,8 +1444,8 @@ fun LibraryScreen(
         label = "library_tab_content"
       ) { activeTab ->
         val normalizedSearchQuery = librarySearchQuery.trim()
-        val displayAlbums = remember(albums, normalizedSearchQuery) {
-          if (normalizedSearchQuery.isEmpty()) {
+        val displayAlbums = remember(albums, normalizedSearchQuery, pinnedAlbumIds, albumSortOrder) {
+          val filtered = if (normalizedSearchQuery.isEmpty()) {
             albums
           } else {
             albums.filter { album ->
@@ -1442,6 +1458,16 @@ fun LibraryScreen(
                 }
             }
           }
+          LibrarySortAndPinHelper.sortPinnedAlbums(
+            items = filtered,
+            pinnedIds = pinnedAlbumIds,
+            order = albumSortOrder,
+            idOf = { it.albumId },
+            titleOf = { it.title },
+            artistOf = { it.artist },
+            trackCountOf = { it.tracks.size },
+            yearOf = { it.year.toIntOrNull() ?: 0 }
+          )
         }
         val handleAlbumClickWithSearchRecord: (AlbumInfo) -> Unit = { album ->
           if (normalizedSearchQuery.isNotEmpty()) {
@@ -1476,6 +1502,7 @@ fun LibraryScreen(
             },
             onFavoriteClick = onFavoriteClick,
             onMoreClick = { picked -> onAddSongToAlbumClick?.invoke(picked) },
+            onOpenArtistPage = onOpenArtistPage,
             modifier = Modifier.fillMaxSize()
           )
         } else if (activeTab == 5) {
@@ -1652,26 +1679,87 @@ fun LibraryScreen(
                         ),
                         color = MaterialTheme.colorScheme.onSurface
                       )
-                      Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                          .minimumInteractiveComponentSize()
-                          .clip(CircleShape)
-                          .clickable {
-                            performLightLibraryTap(view, haptic)
-                            showCreateAlbumDialog = true
-                          }
-                          .padding(horizontal = 8.dp, vertical = 6.dp)
-                          .testTag("library_create_album_button")
+                      Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                       ) {
-                        Text(
-                          text = "+ " + stringResource(id = R.string.album_new_button),
-                          style = MaterialTheme.typography.labelLarge.copy(
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.ExtraBold
-                          ),
-                          color = if (darkTheme) Color(0xFF7B8CFF) else MaterialTheme.colorScheme.primary
-                        )
+                        var albumSortExpanded by remember { mutableStateOf(false) }
+                        Box {
+                          Surface(
+                            onClick = { albumSortExpanded = true },
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (darkTheme) 0.10f else 0.06f),
+                            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)),
+                            modifier = Modifier
+                              .defaultMinSize(minHeight = 48.dp)
+                              .testTag("library_album_sort_button")
+                          ) {
+                            Row(
+                              modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                              verticalAlignment = Alignment.CenterVertically,
+                              horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                              Icon(
+                                imageVector = Icons.Rounded.SwapVert,
+                                contentDescription = stringResource(id = R.string.library_sort_cd),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                              )
+                              Text(
+                                text = libraryAlbumSortLabel(albumSortOrder),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
+                              )
+                            }
+                          }
+                          DropdownMenu(
+                            expanded = albumSortExpanded,
+                            onDismissRequest = { albumSortExpanded = false }
+                          ) {
+                            LibraryAlbumSortOrder.entries.forEach { order ->
+                              DropdownMenuItem(
+                                text = {
+                                  Text(
+                                    text = libraryAlbumSortLabel(order),
+                                    fontWeight = if (order == albumSortOrder) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (order == albumSortOrder) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                  )
+                                },
+                                leadingIcon = if (order == albumSortOrder) {
+                                  { Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
+                                } else null,
+                                onClick = {
+                                  albumSortExpanded = false
+                                  onAlbumSortOrderChanged(order)
+                                },
+                                modifier = Modifier.testTag("library_album_sort_option_${order.id}")
+                              )
+                            }
+                          }
+                        }
+
+                        Box(
+                          contentAlignment = Alignment.Center,
+                          modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(CircleShape)
+                            .clickable {
+                              performLightLibraryTap(view, haptic)
+                              showCreateAlbumDialog = true
+                            }
+                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                            .testTag("library_create_album_button")
+                        ) {
+                          Text(
+                            text = "+ " + stringResource(id = R.string.album_new_button),
+                            style = MaterialTheme.typography.labelLarge.copy(
+                              fontSize = 14.sp,
+                              fontWeight = FontWeight.ExtraBold
+                            ),
+                            color = if (darkTheme) Color(0xFF7B8CFF) else MaterialTheme.colorScheme.primary
+                          )
+                        }
                       }
                     }
 
@@ -1718,6 +1806,8 @@ fun LibraryScreen(
                     pulseRing = pulsingAlbumId == album.albumId,
                     multiSelectMode = multiSelectMode,
                     isSelected = isAlbumSelected,
+                    isPinned = album.albumId in pinnedAlbumIds,
+                    onTogglePin = { onTogglePinAlbum(album.albumId) },
                     onCoverBoundsMeasured = { rect -> albumCoverBoundsMap[album.albumId] = rect },
                     onPulseFinished = {
                       if (pulsingAlbumId == album.albumId) {
@@ -1816,8 +1906,8 @@ fun LibraryScreen(
             1 -> favorites
             else -> recentlyPlayed
           }
-          val currentList = remember(rawTabList, normalizedSearchQuery) {
-            if (normalizedSearchQuery.isEmpty()) {
+          val currentList = remember(rawTabList, normalizedSearchQuery, trackSortOrder, playCountBySongId) {
+            val filtered = if (normalizedSearchQuery.isEmpty()) {
               rawTabList
             } else {
               rawTabList.filter { song ->
@@ -1826,6 +1916,11 @@ fun LibraryScreen(
                   resolveLibraryTrackGenre(song).contains(normalizedSearchQuery, ignoreCase = true)
               }
             }
+            LibrarySortAndPinHelper.sortTracks(
+              tracks = filtered,
+              order = trackSortOrder,
+              playCountBySongId = playCountBySongId
+            )
           }
 
           var selectedGenre by rememberSaveable(activeTab) { mutableStateOf(GENRE_FILTER_ALL) }
@@ -2012,15 +2107,71 @@ fun LibraryScreen(
                   onClearGenreFilter = { selectedGenre = GENRE_FILTER_ALL }
                 )
 
-                if (smartPlaylists.isNotEmpty() || activeTab == 0) {
-                  Row(
-                    modifier = Modifier
-                      .fillMaxWidth()
-                      .horizontalScroll(rememberScrollState())
-                      .padding(top = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                  ) {
+                Row(
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(top = 8.dp),
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  verticalAlignment = Alignment.CenterVertically
+                ) {
+                  var trackSortExpanded by remember { mutableStateOf(false) }
+                  Box {
+                    Surface(
+                      onClick = { trackSortExpanded = true },
+                      shape = CircleShape,
+                      color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (darkTheme) 0.12f else 0.07f),
+                      border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)),
+                      modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("library_track_sort_button")
+                    ) {
+                      Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                      ) {
+                        Icon(
+                          imageVector = Icons.Rounded.SwapVert,
+                          contentDescription = stringResource(id = R.string.library_sort_cd),
+                          tint = MaterialTheme.colorScheme.primary,
+                          modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                          text = libraryTrackSortLabel(trackSortOrder),
+                          style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                          color = MaterialTheme.colorScheme.onSurface,
+                          maxLines = 1
+                        )
+                      }
+                    }
+                    DropdownMenu(
+                      expanded = trackSortExpanded,
+                      onDismissRequest = { trackSortExpanded = false }
+                    ) {
+                      LibraryTrackSortOrder.entries.forEach { order ->
+                        DropdownMenuItem(
+                          text = {
+                            Text(
+                              text = libraryTrackSortLabel(order),
+                              fontWeight = if (order == trackSortOrder) FontWeight.Bold else FontWeight.Normal,
+                              color = if (order == trackSortOrder) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                            )
+                          },
+                          leadingIcon = if (order == trackSortOrder) {
+                            { Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
+                          } else null,
+                          onClick = {
+                            trackSortExpanded = false
+                            onTrackSortOrderChanged(order)
+                          },
+                          modifier = Modifier.testTag("library_track_sort_option_${order.id}")
+                        )
+                      }
+                    }
+                  }
+
+                  if (smartPlaylists.isNotEmpty() || activeTab == 0) {
                     Surface(
                       onClick = onCreateSmartRule,
                       shape = CircleShape,
@@ -2051,11 +2202,15 @@ fun LibraryScreen(
 
                     smartPlaylists.take(6).forEach { sp ->
                       val chipColor = Color(sp.accentColorHex)
+                      val isSpPinned = sp.id in pinnedSmartPlaylistIds
                       Surface(
                         onClick = { onOpenSmartPlaylist(sp) },
                         shape = CircleShape,
                         color = chipColor.copy(alpha = if (darkTheme) 0.18f else 0.12f),
-                        border = BorderStroke(0.8.dp, chipColor.copy(alpha = 0.40f)),
+                        border = BorderStroke(
+                          if (isSpPinned) 1.3.dp else 0.8.dp,
+                          chipColor.copy(alpha = if (isSpPinned) 0.78f else 0.40f)
+                        ),
                         modifier = Modifier
                           .defaultMinSize(minHeight = 48.dp)
                           .testTag("library_smart_pill_${sp.id}")
@@ -2065,6 +2220,14 @@ fun LibraryScreen(
                           verticalAlignment = Alignment.CenterVertically,
                           horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
+                          if (isSpPinned) {
+                            Icon(
+                              imageVector = Icons.Rounded.PushPin,
+                              contentDescription = stringResource(id = R.string.library_pinned_badge),
+                              tint = chipColor,
+                              modifier = Modifier.size(13.dp)
+                            )
+                          }
                           Text(
                             text = sp.title,
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
@@ -2177,6 +2340,8 @@ fun LibraryScreen(
                         animateEntranceOnFirstLoad = allowFirstLoadGridEntrance,
                         multiSelectMode = multiSelectMode,
                         selectedAlbumIds = selectedAlbumIds,
+                        pinnedAlbumIds = pinnedAlbumIds,
+                        onTogglePinAlbum = onTogglePinAlbum,
                         flyingAlbumId = flyingCoverPayload?.albumId,
                         pulsingAlbumId = pulsingAlbumId,
                         onCoverBoundsMeasured = { id, rect -> albumCoverBoundsMap[id] = rect },
@@ -2680,6 +2845,8 @@ private fun LibraryUnifiedAlbumsRow(
   animateEntranceOnFirstLoad: Boolean = false,
   multiSelectMode: Boolean = false,
   selectedAlbumIds: Set<String> = emptySet(),
+  pinnedAlbumIds: Set<String> = emptySet(),
+  onTogglePinAlbum: (String) -> Unit = {},
   flyingAlbumId: String?,
   pulsingAlbumId: String?,
   onCoverBoundsMeasured: (String, Rect) -> Unit,
@@ -2773,6 +2940,8 @@ private fun LibraryUnifiedAlbumsRow(
           pulseRing = pulsingAlbumId == album.albumId,
           multiSelectMode = multiSelectMode,
           isSelected = album.albumId in selectedAlbumIds,
+          isPinned = album.albumId in pinnedAlbumIds,
+          onTogglePin = { onTogglePinAlbum(album.albumId) },
           onCoverBoundsMeasured = { rect -> onCoverBoundsMeasured(album.albumId, rect) },
           onPulseFinished = { onPulseFinished(album.albumId) },
           onClick = { onAlbumClick(album) },
@@ -2968,6 +3137,8 @@ private fun LibraryAlbumGridCard(
   pulseRing: Boolean = false,
   multiSelectMode: Boolean = false,
   isSelected: Boolean = false,
+  isPinned: Boolean = false,
+  onTogglePin: (() -> Unit)? = null,
   onCoverBoundsMeasured: (Rect) -> Unit = {},
   onPulseFinished: () -> Unit = {},
   onClick: () -> Unit,
@@ -3087,6 +3258,7 @@ private fun LibraryAlbumGridCard(
   val borderScale = (opacityScale * glassStyle.borderBoost).coerceIn(0.50f, 1.45f)
   val cardBorderBrush = when {
     isSelected -> Brush.verticalGradient(listOf(selectionRingColor, selectionRingColor.copy(alpha = 0.72f)))
+    isPinned -> Brush.verticalGradient(listOf(primaryAccent.copy(alpha = 0.85f), primaryAccent.copy(alpha = 0.32f)))
     glassStyle.isPrism -> Brush.linearGradient(
       listOf(
         Color(0xFF67E8F9).copy(alpha = (0.58f * borderScale).coerceIn(0.24f, 0.90f)),
@@ -3236,6 +3408,44 @@ private fun LibraryAlbumGridCard(
               tint = Color.White.copy(alpha = 0.88f),
               modifier = Modifier.size(28.dp)
             )
+          }
+        }
+
+        if (!multiSelectMode && onTogglePin != null) {
+          IconButton(
+            onClick = {
+              performLightLibraryTap(view, haptic)
+              onTogglePin()
+            },
+            modifier = Modifier
+              .align(Alignment.TopEnd)
+              .minimumInteractiveComponentSize()
+              .testTag("pin_album_${album.albumId}")
+          ) {
+            Box(
+              contentAlignment = Alignment.Center,
+              modifier = Modifier
+                .size(26.dp)
+                .clip(CircleShape)
+                .background(
+                  if (isPinned) primaryAccent.copy(alpha = 0.92f)
+                  else Color(0xFF120A24).copy(alpha = 0.48f)
+                )
+                .border(
+                  0.8.dp,
+                  Color.White.copy(alpha = if (isPinned) 0.75f else 0.25f),
+                  CircleShape
+                )
+            ) {
+              Icon(
+                imageVector = if (isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
+                contentDescription = stringResource(
+                  id = if (isPinned) R.string.library_unpin_cd else R.string.library_pin_cd
+                ),
+                tint = Color.White,
+                modifier = Modifier.size(13.dp)
+              )
+            }
           }
         }
 
@@ -4196,5 +4406,24 @@ private fun LibraryGlassToolMenuRow(
     }
   }
 }
+
+@Composable
+private fun libraryTrackSortLabel(order: LibraryTrackSortOrder): String = when (order) {
+  LibraryTrackSortOrder.RECENT -> stringResource(id = R.string.library_sort_recent)
+  LibraryTrackSortOrder.TITLE_AZ -> stringResource(id = R.string.library_sort_title_az)
+  LibraryTrackSortOrder.ARTIST_AZ -> stringResource(id = R.string.library_sort_artist_az)
+  LibraryTrackSortOrder.DURATION_DESC -> stringResource(id = R.string.library_sort_longest)
+  LibraryTrackSortOrder.MOST_PLAYED -> stringResource(id = R.string.library_sort_most_played)
+}
+
+@Composable
+private fun libraryAlbumSortLabel(order: LibraryAlbumSortOrder): String = when (order) {
+  LibraryAlbumSortOrder.RECENT -> stringResource(id = R.string.library_sort_pinned_recent)
+  LibraryAlbumSortOrder.TITLE_AZ -> stringResource(id = R.string.library_sort_title_az)
+  LibraryAlbumSortOrder.ARTIST_AZ -> stringResource(id = R.string.library_sort_artist_az)
+  LibraryAlbumSortOrder.TRACK_COUNT_DESC -> stringResource(id = R.string.library_sort_most_tracks)
+  LibraryAlbumSortOrder.YEAR_DESC -> stringResource(id = R.string.library_sort_newest_year)
+}
+
 
 

@@ -1490,20 +1490,140 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
     (local + favs + recent + featured).distinctBy { it.id }
   }
 
+  val pinnedAlbumIds: StateFlow<Set<String>> = prefsManager.pinnedAlbumIds
+    .catch { emit(emptySet()) }
+    .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+  val pinnedSmartPlaylistIds: StateFlow<Set<String>> = prefsManager.pinnedSmartPlaylistIds
+    .catch { emit(emptySet()) }
+    .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+  val libraryTrackSortOrder: StateFlow<com.example.model.LibraryTrackSortOrder> = prefsManager.libraryTrackSortOrder
+    .map { com.example.model.LibraryTrackSortOrder.fromId(it) }
+    .catch { emit(com.example.model.LibraryTrackSortOrder.RECENT) }
+    .stateIn(viewModelScope, SharingStarted.Eagerly, com.example.model.LibraryTrackSortOrder.RECENT)
+
+  val libraryAlbumSortOrder: StateFlow<com.example.model.LibraryAlbumSortOrder> = prefsManager.libraryAlbumSortOrder
+    .map { com.example.model.LibraryAlbumSortOrder.fromId(it) }
+    .catch { emit(com.example.model.LibraryAlbumSortOrder.RECENT) }
+    .stateIn(viewModelScope, SharingStarted.Eagerly, com.example.model.LibraryAlbumSortOrder.RECENT)
+
+  val playCountBySongId: StateFlow<Map<String, Int>> = dao.observePlayLogs()
+    .map { logs -> logs.groupingBy { it.songId }.eachCount() }
+    .catch { emit(emptyMap()) }
+    .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
   val smartPlaylists: StateFlow<List<SmartPlaylist>> = combine(
     librarySmartPoolFlow,
     dao.observePlayLogs().catch { emit(emptyList()) },
-    customSmartRules
-  ) { pool, logs, customRules ->
-    SmartPlaylistEngine.generateSmartPlaylists(
+    customSmartRules,
+    pinnedSmartPlaylistIds
+  ) { pool, logs, customRules, pinnedIds ->
+    val generated = SmartPlaylistEngine.generateSmartPlaylists(
       songs = pool,
       playLogs = logs,
       customRules = customRules
     )
+    com.example.model.LibrarySortAndPinHelper.sortPinnedFirst(generated, pinnedIds) { it.id }
   }
     .flowOn(Dispatchers.Default)
     .catch { emit(emptyList()) }
     .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+  fun togglePinAlbum(albumId: String) {
+    safeLaunch(notifyUser = false) { prefsManager.togglePinnedAlbumId(albumId) }
+  }
+
+  fun togglePinSmartPlaylist(playlistId: String) {
+    safeLaunch(notifyUser = false) { prefsManager.togglePinnedSmartPlaylistId(playlistId) }
+  }
+
+  fun setLibraryTrackSortOrder(order: com.example.model.LibraryTrackSortOrder) {
+    safeLaunch(notifyUser = false) { prefsManager.setLibraryTrackSortOrder(order.id) }
+  }
+
+  fun setLibraryAlbumSortOrder(order: com.example.model.LibraryAlbumSortOrder) {
+    safeLaunch(notifyUser = false) { prefsManager.setLibraryAlbumSortOrder(order.id) }
+  }
+
+  private val _artistPageState = MutableStateFlow(com.example.data.ArtistPageUiState())
+  val artistPageState: StateFlow<com.example.data.ArtistPageUiState> = _artistPageState.asStateFlow()
+  private var artistPageLoadJob: Job? = null
+  private var artistReleaseLoadJob: Job? = null
+
+  fun openArtistPage(rawArtistName: String) {
+    val cleanName = rawArtistName.trim()
+    if (cleanName.isBlank()) return
+    artistPageLoadJob?.cancel()
+    artistReleaseLoadJob?.cancel()
+
+    val pool = (localSongs.value + favorites.value + recentlyPlayed.value + featuredTracks.value).distinctBy { it.id }
+    val snapshot = com.example.data.ArtistPageRepository.buildLocalSnapshot(
+      artistName = cleanName,
+      allLibrarySongs = pool,
+      localAlbums = libraryAlbums.value,
+      playCountBySongId = playCountBySongId.value
+    )
+    _artistPageState.value = snapshot
+
+    artistPageLoadJob = viewModelScope.launch {
+      val enriched = runCatching {
+        com.example.data.ArtistPageRepository.enrichOnlineCatalog(snapshot)
+      }.getOrElse { snapshot.copy(isLoadingOnline = false) }
+      if (_artistPageState.value.artistName.equals(cleanName, ignoreCase = true)) {
+        _artistPageState.value = enriched
+      }
+    }
+  }
+
+  fun openArtistDiscographyRelease(
+    release: com.example.data.ArtistDiscographyRelease,
+    onOpenLocalAlbum: (String) -> Unit
+  ) {
+    if (!release.localAlbumId.isNullOrBlank()) {
+      openAlbum(release.localAlbumId)
+      onOpenLocalAlbum(release.localAlbumId)
+      return
+    }
+    if (release.tracks.isNotEmpty()) {
+      _artistPageState.update {
+        it.copy(
+          selectedRelease = release,
+          selectedReleaseTracks = release.tracks,
+          isLoadingReleaseTracks = false
+        )
+      }
+      return
+    }
+    val collectionId = release.itunesCollectionId ?: return
+    artistReleaseLoadJob?.cancel()
+    _artistPageState.update {
+      it.copy(
+        selectedRelease = release,
+        selectedReleaseTracks = emptyList(),
+        isLoadingReleaseTracks = true
+      )
+    }
+    artistReleaseLoadJob = viewModelScope.launch {
+      val fetched = runCatching {
+        com.example.data.ArtistPageRepository.fetchReleaseTracks(collectionId)
+      }.getOrDefault(emptyList())
+      _artistPageState.update {
+        if (it.selectedRelease?.id == release.id) {
+          it.copy(selectedReleaseTracks = fetched, isLoadingReleaseTracks = false)
+        } else {
+          it
+        }
+      }
+    }
+  }
+
+  fun dismissArtistReleaseSheet() {
+    artistReleaseLoadJob?.cancel()
+    _artistPageState.update {
+      it.copy(selectedRelease = null, selectedReleaseTracks = emptyList(), isLoadingReleaseTracks = false)
+    }
+  }
 
   fun addCustomSmartPlaylistRule(rule: CustomSmartPlaylistRule) {
     val updated = (listOf(rule) + customSmartRules.value.filterNot { it.id == rule.id }).take(20)
@@ -1749,13 +1869,25 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
         }.getOrDefault(com.example.playback.ReplayGainMode.OFF)
         val rgPreamp = runCatching { prefsManager.replayGainPreampDb.first() }.getOrDefault(0f)
         val rgClipProtect = runCatching { prefsManager.replayGainPreventClipping.first() }.getOrDefault(true)
+        val eqBandMode = runCatching {
+          com.example.playback.EqBandMode.fromId(prefsManager.eqBandMode.first())
+        }.getOrDefault(com.example.playback.EqBandMode.FIVE_BAND)
+        val audioFxPreset = runCatching {
+          com.example.playback.AudioFxPreset.fromId(prefsManager.audioFxPreset.first())
+        }.getOrDefault(com.example.playback.AudioFxPreset.OFF)
+        val audioFxSpeed = runCatching { prefsManager.audioFxSpeed.first() }.getOrDefault(1.0f)
+        val audioFxPitch = runCatching { prefsManager.audioFxPitchSemitones.first() }.getOrDefault(0f)
+        val audioFxReverb = runCatching {
+          com.example.playback.ReverbPreset.fromId(prefsManager.audioFxReverbPreset.first())
+        }.getOrDefault(com.example.playback.ReverbPreset.NONE)
         runCatching {
           AudioEqualizerController.restoreSettings(
             enabled = eqEnabled,
             presetId = eqPreset,
             bandLevelsMb = eqBands,
             bassBoostStrength = eqBass,
-            virtualizerStrength = eqVirtualizer
+            virtualizerStrength = eqVirtualizer,
+            bandMode = eqBandMode
           )
           AudioEqualizerController.restoreAudioProSettings(
             loudnessNormEnabled = loudnessNorm,
@@ -1768,6 +1900,14 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
             replayGainPreampDb = rgPreamp,
             replayGainPreventClipping = rgClipProtect
           )
+          AudioEqualizerController.restoreAudioFxSettings(
+            eqBandMode = eqBandMode,
+            audioFxPreset = audioFxPreset,
+            fxSpeed = audioFxSpeed,
+            pitchSemitones = audioFxPitch,
+            reverbPreset = audioFxReverb
+          )
+          _playbackSpeed.value = audioFxSpeed
         }
         val crossfadeSec = runCatching { prefsManager.crossfadeSeconds.first() }.getOrDefault(0)
         val crossfadeManualSkip = runCatching { prefsManager.crossfadeManualSkip.first() }.getOrDefault(true)
@@ -2539,7 +2679,8 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
     controller.stop()
     controller.volume = AudioEqualizerController.targetPlayerVolume.value.coerceIn(0.08f, 1f)
     controller.setMediaItems(mediaItems, startIndex, startPositionMs.coerceAtLeast(0L))
-    controller.playbackParameters = PlaybackParameters(_playbackSpeed.value)
+    val activePitch = AudioEqualizerController.state.value.pitchMultiplier
+    controller.playbackParameters = PlaybackParameters(_playbackSpeed.value, activePitch)
     // When MoodFlow is enabled, Aurix orders and selects transitions instead of raw uniform ExoPlayer shuffle
     controller.shuffleModeEnabled = _shuffleEnabled.value && !moodFlowEnabled.value
     controller.repeatMode = if (_repeatEnabled.value) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_ALL
@@ -4681,7 +4822,9 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
   fun setPlaybackSpeed(speed: Float) {
     val clamped = speed.coerceIn(0.5f, 2.0f)
     _playbackSpeed.value = clamped
-    runCatching { mediaController?.playbackParameters = PlaybackParameters(clamped) }
+    val updated = AudioEqualizerController.setFxSpeed(clamped)
+    runCatching { mediaController?.playbackParameters = PlaybackParameters(updated.fxSpeed, updated.pitchMultiplier) }
+    persistAudioFxState(updated)
   }
 
   fun cyclePlaybackSpeed() {
@@ -7033,7 +7176,52 @@ class AurixViewModel(application: Application) : AndroidViewModel(application) {
 
   fun resetEqualizer() {
     val updated = AudioEqualizerController.reset()
+    _playbackSpeed.value = updated.fxSpeed
+    runCatching { mediaController?.playbackParameters = PlaybackParameters(updated.fxSpeed, updated.pitchMultiplier) }
     persistEqualizerState(updated)
+    persistAudioFxState(updated)
+  }
+
+  fun setEqBandMode(mode: com.example.playback.EqBandMode) {
+    val updated = AudioEqualizerController.setEqBandMode(mode)
+    safeLaunch(notifyUser = false) { prefsManager.setEqBandMode(updated.eqBandMode.id) }
+    persistEqualizerState(updated)
+  }
+
+  fun selectAudioFxPreset(preset: com.example.playback.AudioFxPreset) {
+    val updated = AudioEqualizerController.selectAudioFxPreset(preset)
+    _playbackSpeed.value = updated.fxSpeed
+    runCatching { mediaController?.playbackParameters = PlaybackParameters(updated.fxSpeed, updated.pitchMultiplier) }
+    persistAudioFxState(updated)
+  }
+
+  fun setFxSpeed(speed: Float) {
+    val updated = AudioEqualizerController.setFxSpeed(speed)
+    _playbackSpeed.value = updated.fxSpeed
+    runCatching { mediaController?.playbackParameters = PlaybackParameters(updated.fxSpeed, updated.pitchMultiplier) }
+    persistAudioFxState(updated)
+  }
+
+  fun setPitchSemitones(semitones: Float) {
+    val updated = AudioEqualizerController.setPitchSemitones(semitones)
+    runCatching { mediaController?.playbackParameters = PlaybackParameters(updated.fxSpeed, updated.pitchMultiplier) }
+    persistAudioFxState(updated)
+  }
+
+  fun setReverbPreset(reverb: com.example.playback.ReverbPreset) {
+    val updated = AudioEqualizerController.setReverbPreset(reverb)
+    persistAudioFxState(updated)
+  }
+
+  private fun persistAudioFxState(eqState: EqualizerUiState) {
+    safeLaunch(notifyUser = false) {
+      prefsManager.saveAudioFxSettings(
+        presetId = eqState.audioFxPreset.id,
+        speed = eqState.fxSpeed,
+        pitchSemitones = eqState.pitchSemitones,
+        reverbPresetId = eqState.reverbPreset.id
+      )
+    }
   }
 
   fun setLoudnessNormEnabled(enabled: Boolean) {

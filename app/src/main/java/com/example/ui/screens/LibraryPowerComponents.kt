@@ -144,6 +144,7 @@ fun LibraryArtistsBrowser(
   onPlaySong: (Song, List<Song>) -> Unit,
   onFavoriteClick: (Song) -> Unit,
   onMoreClick: (Song) -> Unit,
+  onOpenArtistPage: ((String) -> Unit)? = null,
   modifier: Modifier = Modifier
 ) {
   val groups = remember(songs) { buildLibraryArtistGroups(songs) }
@@ -244,7 +245,13 @@ fun LibraryArtistsBrowser(
           cornerRadius = 20.dp,
           modifier = Modifier
             .fillMaxWidth()
-            .clickable { selectedArtistKey = group.name }
+            .clickable {
+              if (onOpenArtistPage != null) {
+                onOpenArtistPage(group.name)
+              } else {
+                selectedArtistKey = group.name
+              }
+            }
             .testTag("artist_group_${group.name}")
         ) {
           Row(

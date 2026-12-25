@@ -142,11 +142,25 @@ object BackgroundDownloadRegistry {
     }
   }
 
-  private fun isYoutubeWatchLink(song: Song): Boolean {
+  internal fun resolveYoutubeVideoId(song: Song): String? {
+    if (song.id.startsWith("yt_", ignoreCase = true)) {
+      val candidate = song.id.substring(3)
+        .substringBefore('_')
+        .substringBefore('?')
+        .trim()
+      if (candidate.matches(Regex("""^[A-Za-z0-9_-]{11}$"""))) {
+        return candidate
+      }
+    }
+    return YoutubeExtractor.extractVideoId(song.streamUrl)
+  }
+
+  internal fun shouldResolveViaYoutubeSearch(song: Song): Boolean {
     if (UniversalMusicLinkImporter.isUnresolvedSearchStreamUrl(song.streamUrl)) return true
-    return song.id.startsWith("yt_") &&
-      (song.streamUrl.contains("youtube.com/watch", ignoreCase = true) ||
-        song.streamUrl.contains("youtu.be/", ignoreCase = true))
+    if (song.streamUrl.contains("googlevideo.com", ignoreCase = true) && resolveYoutubeVideoId(song) == null) {
+      return true
+    }
+    return false
   }
 
   fun isOnWifi(context: Context): Boolean {
@@ -288,15 +302,13 @@ object BackgroundDownloadRegistry {
               updatedAtMs = System.currentTimeMillis()
             )
           }
-          val youtubeVideoId = if (UniversalMusicLinkImporter.isUnresolvedSearchStreamUrl(song.streamUrl)) {
+          val directYoutubeId = resolveYoutubeVideoId(song)
+          val youtubeVideoId = directYoutubeId ?: if (shouldResolveViaYoutubeSearch(song)) {
             UniversalMusicLinkImporter.resolveBestYoutubeVideoForTrack(
               title = song.title,
               artist = song.artist,
               targetDurationSec = song.durationSeconds
             )?.videoId
-          } else if (isYoutubeWatchLink(song)) {
-            song.id.removePrefix("yt_").takeIf { it.isNotBlank() && !it.startsWith("sp_") }
-              ?: YoutubeExtractor.extractVideoId(song.streamUrl)
           } else {
             null
           }
@@ -315,72 +327,61 @@ object BackgroundDownloadRegistry {
                 )
               )
             } else {
-              var activeFmt = initialFormat
+              var activeFmt: AudioFormatOption = initialFormat
               var fmtLabel = "${activeFmt.formatLabel} (${activeFmt.qualityLabel})"
-              var dlRes = SongDownloader.downloadFormatToApp(
-                context = appContext,
-                title = song.title,
-                artist = song.artist,
-                format = activeFmt
-              ) { info ->
-                _songDownloadProgress.update { it + (song.id to info.fraction) }
-                _activeTrackNotifications.update { current ->
-                  val existing = current[song.id]
-                  if (existing != null) {
-                    current + (song.id to existing.copy(fraction = info.fraction, statusHint = fmtLabel))
-                  } else {
-                    current
+              val failedClients = mutableSetOf<String>()
+
+              suspend fun runAttempt(fmt: AudioFormatOption, label: String): Result<SavedAudioResult> {
+                return SongDownloader.downloadFormatToApp(
+                  context = appContext,
+                  title = song.title,
+                  artist = song.artist,
+                  format = fmt
+                ) { info ->
+                  _songDownloadProgress.update { it + (song.id to info.fraction) }
+                  _activeTrackNotifications.update { current ->
+                    val existing = current[song.id]
+                    if (existing != null) {
+                      current + (song.id to existing.copy(fraction = info.fraction, statusHint = label))
+                    } else {
+                      current
+                    }
+                  }
+                  updateQueueItem(song.id) {
+                    it.copy(
+                      status = DownloadQueueStatus.DOWNLOADING,
+                      progress = info.fraction,
+                      statusHint = label,
+                      updatedAtMs = System.currentTimeMillis()
+                    )
                   }
                 }
-                updateQueueItem(song.id) {
-                  it.copy(
-                    status = DownloadQueueStatus.DOWNLOADING,
-                    progress = info.fraction,
-                    statusHint = fmtLabel,
-                    updatedAtMs = System.currentTimeMillis()
-                  )
-                }
               }
-              if (dlRes.isFailure) {
+
+              var dlRes = runAttempt(activeFmt, fmtLabel)
+              var retryAttempt = 0
+              while (dlRes.isFailure && retryAttempt < 3) {
+                retryAttempt++
+                YoutubeExtractor.resolveClientTagFromFormatId(activeFmt.id)?.let { failedClients.add(it) }
+                val mirrorHint = "Switching stream mirror ($retryAttempt/3)..."
                 updateQueueItem(song.id) {
                   it.copy(
-                    statusHint = "Switching stream mirror...",
+                    statusHint = mirrorHint,
                     updatedAtMs = System.currentTimeMillis()
                   )
                 }
                 val refreshed = YoutubeExtractor.extractFreshWorkingFormat(
                   videoId = youtubeVideoId,
                   preferredExtension = activeFmt.extension.lowercase(Locale.US),
-                  failedFormatId = activeFmt.id
-                )
-                if (refreshed != null) {
-                  activeFmt = refreshed
-                  fmtLabel = "${activeFmt.formatLabel} (${activeFmt.qualityLabel})"
-                  dlRes = SongDownloader.downloadFormatToApp(
-                    context = appContext,
-                    title = song.title,
-                    artist = song.artist,
-                    format = activeFmt
-                  ) { info ->
-                    _songDownloadProgress.update { it + (song.id to info.fraction) }
-                    _activeTrackNotifications.update { current ->
-                      val existing = current[song.id]
-                      if (existing != null) {
-                        current + (song.id to existing.copy(fraction = info.fraction, statusHint = fmtLabel))
-                      } else {
-                        current
-                      }
-                    }
-                    updateQueueItem(song.id) {
-                      it.copy(
-                        status = DownloadQueueStatus.DOWNLOADING,
-                        progress = info.fraction,
-                        statusHint = fmtLabel,
-                        updatedAtMs = System.currentTimeMillis()
-                      )
-                    }
-                  }
+                  failedFormatId = activeFmt.id,
+                  additionalSkipClients = failedClients
+                ) ?: break
+                if (refreshed.streamUrl == activeFmt.streamUrl && refreshed.requiredUserAgent == activeFmt.requiredUserAgent) {
+                  break
                 }
+                activeFmt = refreshed
+                fmtLabel = "${activeFmt.formatLabel} (${activeFmt.qualityLabel})"
+                dlRes = runAttempt(activeFmt, fmtLabel)
               }
               dlRes
             }
@@ -595,64 +596,71 @@ object BackgroundDownloadRegistry {
         }
 
         val canRefreshYoutubeMirror = !isTikTok && !isDirectAudio && analysis.videoId.length == 11
-        if (downloadRes.isFailure && canRefreshYoutubeMirror) {
+        val failedClients = mutableSetOf<String>()
+        var retryRound = 0
+        while (downloadRes.isFailure && canRefreshYoutubeMirror && retryRound < 3) {
+          retryRound++
+          YoutubeExtractor.resolveClientTagFromFormatId(activeFormat.id)?.let { failedClients.add(it) }
+          val mirrorHint = "Switching stream mirror ($retryRound/3)..."
           updateVideoState(
             YoutubeDownloadState.Downloading(
               progress = 0.04f,
               downloadedBytes = 0L,
               totalBytes = activeFormat.contentLengthBytes,
-              formatLabel = "Switching stream mirror..."
+              formatLabel = mirrorHint
             )
           )
           _activeTrackNotifications.update { current ->
             val existing = current[notifKey]
             if (existing != null) {
-              current + (notifKey to existing.copy(fraction = 0.04f, statusHint = "Switching stream mirror..."))
+              current + (notifKey to existing.copy(fraction = 0.04f, statusHint = mirrorHint))
             } else {
               current
             }
           }
           updateQueueItem(notifKey) {
-            it.copy(statusHint = "Switching stream mirror...", updatedAtMs = System.currentTimeMillis())
+            it.copy(statusHint = mirrorHint, updatedAtMs = System.currentTimeMillis())
           }
           val refreshed = YoutubeExtractor.extractFreshWorkingFormat(
             videoId = analysis.videoId,
             preferredExtension = activeFormat.extension,
-            failedFormatId = activeFormat.id
-          )
-          if (refreshed != null) {
-            activeFormat = refreshed
-            formatLabel = "${activeFormat.formatLabel} (${activeFormat.qualityLabel})"
-            downloadRes = SongDownloader.downloadFormatToApp(
-              context = appContext,
-              title = analysis.matchedTrackTitle,
-              artist = analysis.matchedArtist,
-              format = activeFormat
-            ) { progressInfo ->
-              updateVideoState(
-                YoutubeDownloadState.Downloading(
-                  progress = progressInfo.fraction,
-                  downloadedBytes = progressInfo.downloadedBytes,
-                  totalBytes = progressInfo.totalBytes,
-                  formatLabel = formatLabel
-                )
+            failedFormatId = activeFormat.id,
+            additionalSkipClients = failedClients
+          ) ?: break
+          if (refreshed.streamUrl == activeFormat.streamUrl && refreshed.requiredUserAgent == activeFormat.requiredUserAgent) {
+            break
+          }
+          activeFormat = refreshed
+          formatLabel = "${activeFormat.formatLabel} (${activeFormat.qualityLabel})"
+          downloadRes = SongDownloader.downloadFormatToApp(
+            context = appContext,
+            title = analysis.matchedTrackTitle,
+            artist = analysis.matchedArtist,
+            format = activeFormat
+          ) { progressInfo ->
+            updateVideoState(
+              YoutubeDownloadState.Downloading(
+                progress = progressInfo.fraction,
+                downloadedBytes = progressInfo.downloadedBytes,
+                totalBytes = progressInfo.totalBytes,
+                formatLabel = formatLabel
               )
-              _activeTrackNotifications.update { current ->
-                val existing = current[notifKey]
-                if (existing != null) {
-                  current + (notifKey to existing.copy(fraction = progressInfo.fraction, statusHint = formatLabel))
-                } else {
-                  current
-                }
+            )
+            _activeTrackNotifications.update { current ->
+              val existing = current[notifKey]
+              if (existing != null) {
+                current + (notifKey to existing.copy(fraction = progressInfo.fraction, statusHint = formatLabel))
+              } else {
+                current
               }
-              updateQueueItem(notifKey) {
-                it.copy(
-                  status = DownloadQueueStatus.DOWNLOADING,
-                  progress = progressInfo.fraction,
-                  statusHint = formatLabel,
-                  updatedAtMs = System.currentTimeMillis()
-                )
-              }
+            }
+            updateQueueItem(notifKey) {
+              it.copy(
+                status = DownloadQueueStatus.DOWNLOADING,
+                progress = progressInfo.fraction,
+                statusHint = formatLabel,
+                updatedAtMs = System.currentTimeMillis()
+              )
             }
           }
         }

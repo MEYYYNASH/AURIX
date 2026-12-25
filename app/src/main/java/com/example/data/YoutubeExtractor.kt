@@ -117,13 +117,16 @@ data class ExtractedYoutubePlaylist(
 
 private data class InnerTubeClientProfile(
   val clientName: String,
+  val clientNameId: String,
   val clientVersion: String,
   val userAgent: String,
   val deviceMake: String? = null,
   val deviceModel: String? = null,
   val osName: String? = null,
   val osVersion: String? = null,
-  val androidSdkVersion: Int? = null
+  val androidSdkVersion: Int? = null,
+  val isEmbedded: Boolean = false,
+  val isWebLike: Boolean = false
 )
 
 private class NewPipeOkHttpDownloader(
@@ -306,11 +309,25 @@ object YoutubeExtractor {
     }
   }
 
+  private const val ANDROID_VR_UA =
+    "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
+  private const val ANDROID_VR_LEGACY_UA =
+    "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
+  private const val IOS_UA =
+    "com.google.ios.youtube/20.14.2 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
+  private const val ANDROID_UA =
+    "com.google.android.youtube/20.14.43 (Linux; U; Android 14) gzip"
+  private const val TV_UA =
+    "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version"
+  private const val MWEB_UA =
+    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Mobile Safari/537.36"
+
   private val innerTubeProfiles = listOf(
     InnerTubeClientProfile(
       clientName = "ANDROID_VR",
-      clientVersion = "1.61.48",
-      userAgent = "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+      clientNameId = "28",
+      clientVersion = "1.65.10",
+      userAgent = ANDROID_VR_UA,
       deviceMake = "Oculus",
       deviceModel = "Quest 3",
       osName = "Android",
@@ -318,9 +335,26 @@ object YoutubeExtractor {
       androidSdkVersion = 32
     ),
     InnerTubeClientProfile(
+      clientName = "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
+      clientNameId = "85",
+      clientVersion = "2.0",
+      userAgent = TV_UA,
+      isEmbedded = true,
+      isWebLike = true
+    ),
+    InnerTubeClientProfile(
+      clientName = "WEB_EMBEDDED_PLAYER",
+      clientNameId = "56",
+      clientVersion = "1.20250310.01.00",
+      userAgent = NewPipeOkHttpDownloader.DESKTOP_CHROME_UA,
+      isEmbedded = true,
+      isWebLike = true
+    ),
+    InnerTubeClientProfile(
       clientName = "IOS",
-      clientVersion = "20.10.4",
-      userAgent = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+      clientNameId = "5",
+      clientVersion = "20.14.2",
+      userAgent = IOS_UA,
       deviceMake = "Apple",
       deviceModel = "iPhone16,2",
       osName = "iPhone",
@@ -328,8 +362,9 @@ object YoutubeExtractor {
     ),
     InnerTubeClientProfile(
       clientName = "ANDROID",
-      clientVersion = "20.10.38",
-      userAgent = "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip",
+      clientNameId = "3",
+      clientVersion = "20.14.43",
+      userAgent = ANDROID_UA,
       deviceMake = "Google",
       deviceModel = "Pixel 8",
       osName = "Android",
@@ -337,14 +372,11 @@ object YoutubeExtractor {
       androidSdkVersion = 34
     ),
     InnerTubeClientProfile(
-      clientName = "ANDROID_TESTSUITE",
-      clientVersion = "1.9",
-      userAgent = "com.google.android.youtube/1.9 (Linux; U; Android 13) gzip",
-      deviceMake = "Google",
-      deviceModel = "Pixel 7",
-      osName = "Android",
-      osVersion = "13",
-      androidSdkVersion = 33
+      clientName = "MWEB",
+      clientNameId = "2",
+      clientVersion = "2.20250312.04.00",
+      userAgent = MWEB_UA,
+      isWebLike = true
     )
   )
 
@@ -368,10 +400,88 @@ object YoutubeExtractor {
   @Volatile
   private var cachedInvidiousMirrors: List<String>? = null
 
-  fun appendRangeQueryParam(rawUrl: String, start: Long, end: Long): String {
-    val cleanUrl = rawUrl.replace(Regex("""([?&])range=[^&]*"""), "$1").replace("?&", "?").trimEnd('&', '?')
+  @Volatile
+  private var cachedVisitorData: String? = null
+
+  @Volatile
+  private var cachedVisitorDataTimestampMs: Long = 0L
+
+  private fun fetchVisitorData(): String? {
+    val now = System.currentTimeMillis()
+    val existing = cachedVisitorData
+    if (!existing.isNullOrBlank() && now - cachedVisitorDataTimestampMs < 30L * 60L * 1000L) {
+      return existing
+    }
+    val fetched = runCatching {
+      val req = Request.Builder()
+        .url("https://www.youtube.com/sw.js_data")
+        .header("User-Agent", NewPipeOkHttpDownloader.DESKTOP_CHROME_UA)
+        .header("Accept", "*/*")
+        .build()
+      probeClient.newCall(req).execute().use { resp ->
+        if (!resp.isSuccessful) return@use null
+        val body = readBoundedBody(resp, 128_000)
+        // sw.js_data starts with )]}' followed by a nested JSON array containing the visitorData token (Cg...)
+        Regex("""["'](Cg[A-Za-z0-9_%-]{16,80})["']""")
+          .find(body)
+          ?.groupValues
+          ?.getOrNull(1)
+          ?.takeIf { it.isNotBlank() }
+      }
+    }.getOrNull()
+    if (!fetched.isNullOrBlank()) {
+      cachedVisitorData = fetched
+      cachedVisitorDataTimestampMs = now
+    }
+    return fetched ?: existing
+  }
+
+  /**
+   * Strips YouTube's `alr=yes` (Application-Level Redirect) flag which causes googlevideo.com
+   * to return plain-text redirect URLs or HTTP 403 on ranged downloads.
+   */
+  fun sanitizeGoogleVideoUrl(rawUrl: String): String {
+    if (!rawUrl.contains("googlevideo.com", ignoreCase = true)) return rawUrl
+    return rawUrl
+      .replace(Regex("""([?&])alr=[^&]*"""), "$1")
+      .replace("?&", "?")
+      .replace("&&", "&")
+      .trimEnd('&', '?')
+  }
+
+  fun appendRangeQueryParam(
+    rawUrl: String,
+    start: Long,
+    end: Long,
+    requestNumber: Int = -1
+  ): String {
+    var cleanUrl = sanitizeGoogleVideoUrl(rawUrl)
+      .replace(Regex("""([?&])range=[^&]*"""), "$1")
+      .replace(Regex("""([?&])rn=[^&]*"""), "$1")
+      .replace(Regex("""([?&])rbuf=[^&]*"""), "$1")
+      .replace("?&", "?")
+      .replace("&&", "&")
+      .trimEnd('&', '?')
     val separator = if (cleanUrl.contains('?')) '&' else '?'
-    return "${cleanUrl}${separator}range=$start-$end"
+    cleanUrl = "${cleanUrl}${separator}range=$start-$end"
+    if (requestNumber >= 0 && cleanUrl.contains("googlevideo.com", ignoreCase = true)) {
+      cleanUrl = "$cleanUrl&rn=$requestNumber&rbuf=0"
+    }
+    return cleanUrl
+  }
+
+  fun requiresYoutubeOriginHeaders(streamUrl: String): Boolean {
+    if (!streamUrl.contains("googlevideo.com", ignoreCase = true)) return false
+    val clientParam = Regex("""[?&]c=([^&]+)""", RegexOption.IGNORE_CASE)
+      .find(streamUrl)
+      ?.groupValues
+      ?.getOrNull(1)
+      ?.uppercase(Locale.US)
+      .orEmpty()
+    return clientParam.isBlank() ||
+      clientParam.startsWith("WEB") ||
+      clientParam.startsWith("TV") ||
+      clientParam == "MWEB"
   }
 
   fun inferPrimaryUserAgentForUrl(streamUrl: String): String? {
@@ -383,7 +493,7 @@ object YoutubeExtractor {
     return inferUserAgentsForStreamUrl(streamUrl).firstOrNull()
   }
 
-  private fun inferUserAgentsForStreamUrl(streamUrl: String): List<String> {
+  fun inferUserAgentsForStreamUrl(streamUrl: String): List<String> {
     val clientParam = Regex("""[?&]c=([^&]+)""", RegexOption.IGNORE_CASE)
       .find(streamUrl)
       ?.groupValues
@@ -391,23 +501,39 @@ object YoutubeExtractor {
       ?.uppercase(Locale.US)
       .orEmpty()
 
-    return when (clientParam) {
-      "IOS" -> listOf(
-        "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+    return when {
+      clientParam == "IOS" -> listOf(
+        IOS_UA,
+        NewPipeOkHttpDownloader.DESKTOP_CHROME_UA,
         NewPipeOkHttpDownloader.DESKTOP_FIREFOX_UA
       )
-      "ANDROID_VR" -> listOf(
-        "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+      clientParam == "ANDROID_VR" -> listOf(
+        ANDROID_VR_UA,
+        ANDROID_VR_LEGACY_UA,
+        NewPipeOkHttpDownloader.DESKTOP_CHROME_UA
+      )
+      clientParam.startsWith("ANDROID") -> listOf(
+        ANDROID_UA,
+        ANDROID_VR_UA,
+        NewPipeOkHttpDownloader.DESKTOP_CHROME_UA
+      )
+      clientParam.startsWith("TV") -> listOf(
+        TV_UA,
+        NewPipeOkHttpDownloader.DESKTOP_CHROME_UA,
         NewPipeOkHttpDownloader.DESKTOP_FIREFOX_UA
       )
-      "ANDROID", "ANDROID_MUSIC", "ANDROID_TESTSUITE" -> listOf(
-        "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip",
+      clientParam == "MWEB" -> listOf(
+        MWEB_UA,
+        NewPipeOkHttpDownloader.DESKTOP_CHROME_UA
+      )
+      clientParam.startsWith("WEB") -> listOf(
+        NewPipeOkHttpDownloader.DESKTOP_CHROME_UA,
         NewPipeOkHttpDownloader.DESKTOP_FIREFOX_UA
       )
       else -> listOf(
-        NewPipeOkHttpDownloader.DESKTOP_FIREFOX_UA,
         NewPipeOkHttpDownloader.DESKTOP_CHROME_UA,
-        "AURIX-Android"
+        NewPipeOkHttpDownloader.DESKTOP_FIREFOX_UA,
+        ANDROID_VR_UA
       )
     }.distinct()
   }
@@ -422,9 +548,25 @@ object YoutubeExtractor {
         val body = resp.body ?: return@use false
         val buf = ByteArray(64)
         val read = body.byteStream().read(buf)
-        read > 0
+        if (read <= 0) return@use false
+        // Reject YouTube text-based ALR redirect bodies that aren't audio bytes
+        if (cType.contains("text/plain")) {
+          val head = String(buf, 0, read, Charsets.UTF_8).trimStart()
+          if (head.startsWith("http://") || head.startsWith("https://")) return@use false
+        }
+        true
       }
     }.getOrDefault(false)
+  }
+
+  private fun applyYoutubeProbeHeaders(builder: Request.Builder, url: String, userAgent: String): Request.Builder {
+    builder.header("User-Agent", userAgent)
+    builder.header("Accept", "*/*")
+    if (requiresYoutubeOriginHeaders(url)) {
+      builder.header("Origin", "https://www.youtube.com")
+      builder.header("Referer", "https://www.youtube.com/")
+    }
+    return builder
   }
 
   private fun probeModeAtOffsets(
@@ -433,6 +575,7 @@ object YoutubeExtractor {
     mode: StreamDownloadMode,
     contentLengthBytes: Long
   ): Boolean {
+    val cleanUrl = sanitizeGoogleVideoUrl(url)
     val secondOffset = when {
       contentLengthBytes > 600_000L -> 524_288L to 525_311L
       contentLengthBytes <= 0L && mode != StreamDownloadMode.DIRECT -> 262_144L to 263_167L
@@ -447,22 +590,21 @@ object YoutubeExtractor {
     return runCatching {
       offsets.mapIndexed { index, (start, end) ->
         val req = when (mode) {
-          StreamDownloadMode.QUERY_RANGE -> Request.Builder()
-            .url(appendRangeQueryParam(url, start, end))
-            .header("User-Agent", userAgent)
-            .header("Accept", "*/*")
-            .build()
-          StreamDownloadMode.HEADER_RANGE -> Request.Builder()
-            .url(url)
-            .header("User-Agent", userAgent)
-            .header("Accept", "*/*")
-            .header("Range", "bytes=$start-$end")
-            .build()
-          StreamDownloadMode.DIRECT -> Request.Builder()
-            .url(url)
-            .header("User-Agent", userAgent)
-            .header("Accept", "*/*")
-            .build()
+          StreamDownloadMode.QUERY_RANGE -> applyYoutubeProbeHeaders(
+            Request.Builder().url(appendRangeQueryParam(cleanUrl, start, end, requestNumber = index)),
+            cleanUrl,
+            userAgent
+          ).build()
+          StreamDownloadMode.HEADER_RANGE -> applyYoutubeProbeHeaders(
+            Request.Builder().url(cleanUrl).header("Range", "bytes=$start-$end"),
+            cleanUrl,
+            userAgent
+          ).build()
+          StreamDownloadMode.DIRECT -> applyYoutubeProbeHeaders(
+            Request.Builder().url(cleanUrl),
+            cleanUrl,
+            userAgent
+          ).build()
         }
         probeRequestOk(req, allow416 = (index > 0 && contentLengthBytes <= 0L))
       }.all { it }
@@ -479,23 +621,24 @@ object YoutubeExtractor {
     contentLengthBytes: Long = -1L
   ): StreamDownloadMode? {
     if (url.isBlank()) return null
-    val isGoogleVideo = url.contains("googlevideo.com", ignoreCase = true)
+    val cleanUrl = sanitizeGoogleVideoUrl(url)
+    val isGoogleVideo = cleanUrl.contains("googlevideo.com", ignoreCase = true)
 
     return runCatching {
       if (isGoogleVideo) {
         val cParam = Regex("""[?&]c=([^&]+)""", RegexOption.IGNORE_CASE)
-          .find(url)?.groupValues?.getOrNull(1)?.uppercase(Locale.US).orEmpty()
+          .find(cleanUrl)?.groupValues?.getOrNull(1)?.uppercase(Locale.US).orEmpty()
         val orderedModes = if (cParam.startsWith("WEB") || cParam.startsWith("TV") || cParam == "MWEB") {
           listOf(StreamDownloadMode.HEADER_RANGE, StreamDownloadMode.QUERY_RANGE, StreamDownloadMode.DIRECT)
         } else {
           listOf(StreamDownloadMode.QUERY_RANGE, StreamDownloadMode.HEADER_RANGE, StreamDownloadMode.DIRECT)
         }
         orderedModes.firstOrNull { mode ->
-          probeModeAtOffsets(url, userAgent, mode, contentLengthBytes)
+          probeModeAtOffsets(cleanUrl, userAgent, mode, contentLengthBytes)
         }
       } else {
         val hReq = Request.Builder()
-          .url(url)
+          .url(cleanUrl)
           .header("User-Agent", userAgent)
           .header("Accept", "*/*")
           .header("Range", "bytes=0-1023")
@@ -503,7 +646,7 @@ object YoutubeExtractor {
         if (probeRequestOk(hReq)) return@runCatching StreamDownloadMode.DIRECT
 
         val dReq = Request.Builder()
-          .url(url)
+          .url(cleanUrl)
           .header("User-Agent", userAgent)
           .header("Accept", "*/*")
           .build()
@@ -1387,6 +1530,18 @@ object YoutubeExtractor {
     }
   }
 
+  fun resolveClientTagFromFormatId(formatId: String?): String? {
+    val id = formatId?.trim().orEmpty()
+    if (id.isBlank()) return null
+    if (id.startsWith("np_", ignoreCase = true)) return "NEWPIPE"
+    innerTubeProfiles.forEach { profile ->
+      if (id.contains("_${profile.clientName.lowercase(Locale.US)}_", ignoreCase = true)) {
+        return profile.clientName
+      }
+    }
+    return null
+  }
+
   /**
    * Used when a selected format hits 403 during download: resolves a fresh verified format
    * from an alternative client/mirror matching the requested extension or best working audio format.
@@ -1394,17 +1549,12 @@ object YoutubeExtractor {
   suspend fun extractFreshWorkingFormat(
     videoId: String,
     preferredExtension: String,
-    failedFormatId: String? = null
+    failedFormatId: String? = null,
+    additionalSkipClients: Set<String> = emptySet()
   ): AudioFormatOption? = withContext(Dispatchers.IO) {
     val skipSet = buildSet {
-      if (failedFormatId?.startsWith("np_", ignoreCase = true) == true) {
-        add("NEWPIPE")
-      }
-      innerTubeProfiles.forEach { profile ->
-        if (failedFormatId?.contains("_${profile.clientName.lowercase(Locale.US)}_", ignoreCase = true) == true) {
-          add(profile.clientName)
-        }
-      }
+      addAll(additionalSkipClients)
+      resolveClientTagFromFormatId(failedFormatId)?.let { add(it) }
     }
     val fresh = extractFullAudio(videoId, skipClients = skipSet)
       ?: if (skipSet.isNotEmpty()) extractFullAudio(videoId) else null
@@ -1529,31 +1679,54 @@ object YoutubeExtractor {
     if (formats.isEmpty()) return emptyList()
 
     val verified = mutableListOf<AudioFormatOption>()
-    // Group by extension ("m4a", "webm", "mp4") so a block on M4A doesn't hide working WEBM, or vice versa.
-    val modeByExt = mutableMapOf<String, Pair<StreamDownloadMode, String>?>()
+    // Group by extension ("m4a", "webm", "mp4"), retrying up to 3 formats per extension if the first itag is 403-gated.
+    val modeByExt = mutableMapOf<String, Pair<StreamDownloadMode, String>>()
+    val failedProbesByExt = mutableMapOf<String, Int>()
 
     for (fmt in formats) {
       val extKey = fmt.extension.lowercase(Locale.US)
-      if (!modeByExt.containsKey(extKey)) {
-        val primaryUa = fmt.requiredUserAgent ?: NewPipeOkHttpDownloader.DESKTOP_FIREFOX_UA
-        var foundMode = probeWorkingDownloadMode(fmt.streamUrl, primaryUa, fmt.contentLengthBytes)
-        var workingUrl = fmt.streamUrl
+      val existing = modeByExt[extKey]
+      if (existing == null) {
+        val priorFailures = failedProbesByExt[extKey] ?: 0
+        if (priorFailures >= 3) continue
+
+        val cleanPrimaryUrl = sanitizeGoogleVideoUrl(fmt.streamUrl)
+        val primaryUa = fmt.requiredUserAgent?.takeIf {
+          it.isNotBlank() && (!cleanPrimaryUrl.contains("googlevideo.com", ignoreCase = true) || it != "AURIX-Android")
+        } ?: inferPrimaryUserAgentForUrl(cleanPrimaryUrl) ?: NewPipeOkHttpDownloader.DESKTOP_CHROME_UA
+
+        var foundMode = probeWorkingDownloadMode(cleanPrimaryUrl, primaryUa, fmt.contentLengthBytes)
+        var workingUrl = cleanPrimaryUrl
         var workingUa = primaryUa
 
         if (foundMode == null) {
-          for (cand in fmt.fallbackCandidates) {
-            val candMode = probeWorkingDownloadMode(cand.url, cand.userAgent, fmt.contentLengthBytes)
+          val fallbackList = buildList {
+            addAll(fmt.fallbackCandidates)
+            if (cleanPrimaryUrl.contains("googlevideo.com", ignoreCase = true)) {
+              inferUserAgentsForStreamUrl(cleanPrimaryUrl).forEach { ua ->
+                if (ua != primaryUa) {
+                  add(StreamCandidate(url = cleanPrimaryUrl, userAgent = ua, downloadMode = StreamDownloadMode.HEADER_RANGE))
+                }
+              }
+            }
+          }.distinctBy { "${it.url}__${it.userAgent}" }
+
+          for (cand in fallbackList) {
+            val cleanCandUrl = sanitizeGoogleVideoUrl(cand.url)
+            val candMode = probeWorkingDownloadMode(cleanCandUrl, cand.userAgent, fmt.contentLengthBytes)
             if (candMode != null) {
               foundMode = candMode
-              workingUrl = cand.url
+              workingUrl = cleanCandUrl
               workingUa = cand.userAgent
               break
             }
           }
         }
-        modeByExt[extKey] = foundMode?.let { it to workingUa }
+
         if (foundMode != null) {
-          StreamHeaderRegistry.register(workingUrl, workingUa)
+          modeByExt[extKey] = foundMode to workingUa
+          val ref = if (requiresYoutubeOriginHeaders(workingUrl)) "https://www.youtube.com/" else null
+          StreamHeaderRegistry.register(workingUrl, workingUa, ref)
           verified.add(
             fmt.copy(
               streamUrl = workingUrl,
@@ -1561,15 +1734,18 @@ object YoutubeExtractor {
               downloadMode = foundMode
             )
           )
+        } else {
+          failedProbesByExt[extKey] = priorFailures + 1
         }
       } else {
-        val extResolved = modeByExt[extKey]
-        if (extResolved != null) {
-          val (extMode, extUa) = extResolved
-          val resolvedUa = fmt.requiredUserAgent ?: extUa
-          StreamHeaderRegistry.register(fmt.streamUrl, resolvedUa)
-          verified.add(fmt.copy(requiredUserAgent = resolvedUa, downloadMode = extMode))
-        }
+        val (extMode, extUa) = existing
+        val cleanUrl = sanitizeGoogleVideoUrl(fmt.streamUrl)
+        val resolvedUa = fmt.requiredUserAgent?.takeIf {
+          it.isNotBlank() && (!cleanUrl.contains("googlevideo.com", ignoreCase = true) || it != "AURIX-Android")
+        } ?: extUa
+        val ref = if (requiresYoutubeOriginHeaders(cleanUrl)) "https://www.youtube.com/" else null
+        StreamHeaderRegistry.register(cleanUrl, resolvedUa, ref)
+        verified.add(fmt.copy(streamUrl = cleanUrl, requiredUserAgent = resolvedUa, downloadMode = extMode))
       }
     }
 
@@ -1625,30 +1801,49 @@ object YoutubeExtractor {
     videoId: String,
     profile: InnerTubeClientProfile
   ): InnerTubeAttempt? {
+    val visitorData = fetchVisitorData()
     val clientObj = JSONObject().apply {
       put("clientName", profile.clientName)
       put("clientVersion", profile.clientVersion)
       put("hl", "en")
       put("gl", "US")
+      if (!visitorData.isNullOrBlank()) {
+        put("visitorData", visitorData)
+      }
       profile.deviceMake?.let { put("deviceMake", it) }
       profile.deviceModel?.let { put("deviceModel", it) }
       profile.osName?.let { put("osName", it) }
       profile.osVersion?.let { put("osVersion", it) }
       profile.androidSdkVersion?.let { put("androidSdkVersion", it) }
     }
+    val contextObj = JSONObject().apply {
+      put("client", clientObj)
+      if (profile.isEmbedded) {
+        put("thirdParty", JSONObject().put("embedUrl", "https://www.youtube.com/"))
+      }
+    }
     val payload = JSONObject().apply {
       put("videoId", videoId)
-      put("context", JSONObject().put("client", clientObj))
+      put("context", contextObj)
       put("contentCheckOk", true)
       put("racyCheckOk", true)
     }
 
-    val request = Request.Builder()
+    val reqBuilder = Request.Builder()
       .url("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
       .post(payload.toString().toRequestBody(jsonMediaType))
       .header("User-Agent", profile.userAgent)
       .header("Content-Type", "application/json")
-      .build()
+      .header("X-YouTube-Client-Name", profile.clientNameId)
+      .header("X-YouTube-Client-Version", profile.clientVersion)
+    if (!visitorData.isNullOrBlank()) {
+      reqBuilder.header("X-Goog-Visitor-Id", visitorData)
+    }
+    if (profile.isWebLike) {
+      reqBuilder.header("Origin", "https://www.youtube.com")
+      reqBuilder.header("Referer", "https://www.youtube.com/")
+    }
+    val request = reqBuilder.build()
 
     client.newCall(request).execute().use { resp ->
       if (!resp.isSuccessful) return null

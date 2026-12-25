@@ -63,6 +63,11 @@ fun EqSheet(
   onReplayGainPreventClippingChanged: (Boolean) -> Unit = {},
   onToggleAutoBtEq: (Boolean) -> Unit = {},
   onSelectRoutePreset: (com.example.playback.AudioOutputRoute, EqPreset) -> Unit = { _, _ -> },
+  onEqBandModeChanged: (com.example.playback.EqBandMode) -> Unit = {},
+  onSelectAudioFxPreset: (com.example.playback.AudioFxPreset) -> Unit = {},
+  onFxSpeedChanged: (Float) -> Unit = {},
+  onPitchSemitonesChanged: (Float) -> Unit = {},
+  onReverbPresetChanged: (com.example.playback.ReverbPreset) -> Unit = {},
   onReset: () -> Unit,
   onDismiss: () -> Unit
 ) {
@@ -80,6 +85,11 @@ fun EqSheet(
     onReplayGainPreventClippingChanged = onReplayGainPreventClippingChanged,
     onToggleAutoBtEq = onToggleAutoBtEq,
     onSelectRoutePreset = onSelectRoutePreset,
+    onEqBandModeChanged = onEqBandModeChanged,
+    onSelectAudioFxPreset = onSelectAudioFxPreset,
+    onFxSpeedChanged = onFxSpeedChanged,
+    onPitchSemitonesChanged = onPitchSemitonesChanged,
+    onReverbPresetChanged = onReverbPresetChanged,
     onReset = onReset,
     onDismiss = onDismiss
   )

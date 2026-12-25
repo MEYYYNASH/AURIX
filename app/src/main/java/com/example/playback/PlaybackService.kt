@@ -570,6 +570,18 @@ class PlaybackService : MediaSessionService() {
         }
       }
     }
+    serviceScope.launch {
+      AudioEqualizerController.targetPlaybackParams.collect { (speed, pitch) ->
+        runCatching {
+          player.setPlaybackParameters(
+            androidx.media3.common.PlaybackParameters(
+              speed.coerceIn(0.5f, 2.0f),
+              pitch.coerceIn(0.5f, 2.0f)
+            )
+          )
+        }
+      }
+    }
 
     startCrossfadeMonitor()
   }

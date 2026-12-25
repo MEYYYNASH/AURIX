@@ -39,7 +39,7 @@ private data class DownloadAttemptResult(
 )
 
 object SongDownloader {
-  private const val CHUNK_SIZE_BYTES = 512L * 1024L // 512 KB bounded chunks for YouTube range compliance
+  private const val CHUNK_SIZE_BYTES = 1024L * 1024L // 1 MB chunks for reliable YouTube googlevideo range compliance
 
   private val client = OkHttpClient.Builder()
     .connectTimeout(20, TimeUnit.SECONDS)
@@ -147,6 +147,41 @@ object SongDownloader {
     return headerValue.substring(slashIdx + 1).trim().toLongOrNull() ?: -1L
   }
 
+  internal fun resolveEffectiveUserAgent(streamUrl: String, explicitUserAgent: String?): String {
+    val isGoogleVideo = streamUrl.contains("googlevideo.com", ignoreCase = true)
+    val explicit = explicitUserAgent?.trim().orEmpty()
+    if (explicit.isNotBlank() && (!isGoogleVideo || explicit != "AURIX-Android")) {
+      return explicit
+    }
+    val registered = StreamHeaderRegistry.resolveUserAgent(streamUrl)?.trim().orEmpty()
+    if (registered.isNotBlank() && (!isGoogleVideo || registered != "AURIX-Android")) {
+      return registered
+    }
+    if (isGoogleVideo) {
+      YoutubeExtractor.inferPrimaryUserAgentForUrl(streamUrl)?.let { return it }
+    }
+    return explicit.ifBlank { "AURIX-Android" }
+  }
+
+  private fun applyStreamHeaders(
+    reqBuilder: Request.Builder,
+    streamUrl: String,
+    userAgent: String
+  ): Request.Builder {
+    reqBuilder.header("User-Agent", userAgent)
+    reqBuilder.header("Accept", "*/*")
+    val registeredReferer = StreamHeaderRegistry.resolveReferer(streamUrl)?.takeIf { it.isNotBlank() }
+    if (registeredReferer != null) {
+      reqBuilder.header("Referer", registeredReferer)
+    } else if (YoutubeExtractor.requiresYoutubeOriginHeaders(streamUrl)) {
+      reqBuilder.header("Referer", "https://www.youtube.com/")
+    }
+    if (YoutubeExtractor.requiresYoutubeOriginHeaders(streamUrl)) {
+      reqBuilder.header("Origin", "https://www.youtube.com")
+    }
+    return reqBuilder
+  }
+
   private fun downloadDirect(
     streamUrl: String,
     userAgent: String,
@@ -155,14 +190,8 @@ object SongDownloader {
     onProgress: (DownloadProgressInfo) -> Unit
   ): DownloadAttemptResult {
     if (appFile.exists()) appFile.delete()
-    val reqBuilder = Request.Builder()
-      .url(streamUrl)
-      .header("User-Agent", userAgent)
-      .header("Accept", "*/*")
-    StreamHeaderRegistry.resolveReferer(streamUrl)?.takeIf { it.isNotBlank() }?.let { ref ->
-      reqBuilder.header("Referer", ref)
-    }
-    val request = reqBuilder.build()
+    val cleanUrl = YoutubeExtractor.sanitizeGoogleVideoUrl(streamUrl)
+    val request = applyStreamHeaders(Request.Builder().url(cleanUrl), cleanUrl, userAgent).build()
 
     var lastCode = 0
     client.newCall(request).execute().use { response ->
@@ -207,9 +236,11 @@ object SongDownloader {
     onProgress: (DownloadProgressInfo) -> Unit
   ): DownloadAttemptResult {
     if (appFile.exists()) appFile.delete()
+    val cleanUrl = YoutubeExtractor.sanitizeGoogleVideoUrl(streamUrl)
     var knownTotal = initialTotalBytes
     var offset = 0L
     var lastCode = 0
+    var requestNumber = 0
 
     FileOutputStream(appFile).use { output ->
       while (knownTotal <= 0L || offset < knownTotal) {
@@ -218,15 +249,9 @@ object SongDownloader {
         } else {
           offset + CHUNK_SIZE_BYTES - 1L
         }
-        val rangedUrl = YoutubeExtractor.appendRangeQueryParam(streamUrl, offset, end)
-        val reqBuilder = Request.Builder()
-          .url(rangedUrl)
-          .header("User-Agent", userAgent)
-          .header("Accept", "*/*")
-        StreamHeaderRegistry.resolveReferer(streamUrl)?.takeIf { it.isNotBlank() }?.let { ref ->
-          reqBuilder.header("Referer", ref)
-        }
-        val req = reqBuilder.build()
+        val rangedUrl = YoutubeExtractor.appendRangeQueryParam(cleanUrl, offset, end, requestNumber = requestNumber)
+        requestNumber++
+        val req = applyStreamHeaders(Request.Builder().url(rangedUrl), cleanUrl, userAgent).build()
 
         var chunkBytes = 0L
         var reachedEof = false
@@ -286,6 +311,7 @@ object SongDownloader {
     onProgress: (DownloadProgressInfo) -> Unit
   ): DownloadAttemptResult {
     if (appFile.exists()) appFile.delete()
+    val cleanUrl = YoutubeExtractor.sanitizeGoogleVideoUrl(streamUrl)
     var knownTotal = initialTotalBytes
     var offset = 0L
     var lastCode = 0
@@ -297,15 +323,11 @@ object SongDownloader {
         } else {
           offset + CHUNK_SIZE_BYTES - 1L
         }
-        val reqBuilder = Request.Builder()
-          .url(streamUrl)
-          .header("User-Agent", userAgent)
-          .header("Accept", "*/*")
-          .header("Range", "bytes=$offset-$end")
-        StreamHeaderRegistry.resolveReferer(streamUrl)?.takeIf { it.isNotBlank() }?.let { ref ->
-          reqBuilder.header("Referer", ref)
-        }
-        val req = reqBuilder.build()
+        val req = applyStreamHeaders(
+          Request.Builder().url(cleanUrl).header("Range", "bytes=$offset-$end"),
+          cleanUrl,
+          userAgent
+        ).build()
 
         var chunkBytes = 0L
         var fullFile200 = false
@@ -388,14 +410,28 @@ object SongDownloader {
 
     val downloadsDir = File(context.filesDir, "downloads").apply { if (!exists()) mkdirs() }
     val appFile = File(downloadsDir, fileName)
-    val defaultUa = format.requiredUserAgent?.takeIf { it.isNotBlank() } ?: "AURIX-Android"
+    val cleanPrimaryUrl = YoutubeExtractor.sanitizeGoogleVideoUrl(streamUrl)
+    val defaultUa = resolveEffectiveUserAgent(cleanPrimaryUrl, format.requiredUserAgent)
 
     try {
       onProgress(DownloadProgressInfo(0.02f, 0L, format.contentLengthBytes))
 
       val candidates = buildList {
-        add(StreamCandidate(streamUrl, defaultUa, format.downloadMode))
-        addAll(format.fallbackCandidates)
+        add(StreamCandidate(cleanPrimaryUrl, defaultUa, format.downloadMode))
+        addAll(format.fallbackCandidates.map { cand ->
+          val cleanCandUrl = YoutubeExtractor.sanitizeGoogleVideoUrl(cand.url)
+          cand.copy(
+            url = cleanCandUrl,
+            userAgent = resolveEffectiveUserAgent(cleanCandUrl, cand.userAgent)
+          )
+        })
+        if (cleanPrimaryUrl.contains("googlevideo.com", ignoreCase = true)) {
+          YoutubeExtractor.inferUserAgentsForStreamUrl(cleanPrimaryUrl).forEach { inferredUa ->
+            if (inferredUa != defaultUa) {
+              add(StreamCandidate(cleanPrimaryUrl, inferredUa, StreamDownloadMode.QUERY_RANGE))
+            }
+          }
+        }
       }.distinctBy { "${it.url}__${it.userAgent}" }
 
       var succeeded = false
@@ -521,9 +557,11 @@ object SongDownloader {
     song: Song,
     onProgress: (Float) -> Unit
   ): Result<SavedAudioResult> {
-    val isVideoMp4 = song.streamUrl.contains(".mp4", ignoreCase = true) ||
-      StreamHeaderRegistry.isVideoUrl(song.streamUrl)
-    val isM4a = !isVideoMp4 && song.streamUrl.contains(".m4a", ignoreCase = true)
+    val isGoogleVideo = song.streamUrl.contains("googlevideo.com", ignoreCase = true)
+    val isVideoMp4 = !isGoogleVideo && (song.streamUrl.contains(".mp4", ignoreCase = true) ||
+      StreamHeaderRegistry.isVideoUrl(song.streamUrl))
+    val isM4a = !isVideoMp4 && (song.streamUrl.contains(".m4a", ignoreCase = true) || isGoogleVideo)
+    val resolvedUa = resolveEffectiveUserAgent(song.streamUrl, null)
     val format = AudioFormatOption(
       id = "direct_${song.id}",
       formatLabel = when {
@@ -548,7 +586,9 @@ object SongDownloader {
         else -> "audio/mpeg"
       },
       streamUrl = song.streamUrl,
-      durationSeconds = song.durationSeconds
+      durationSeconds = song.durationSeconds,
+      requiredUserAgent = resolvedUa,
+      downloadMode = if (isGoogleVideo) StreamDownloadMode.QUERY_RANGE else StreamDownloadMode.DIRECT
     )
     if (song.streamUrl.startsWith("content://") || song.streamUrl.startsWith("file://")) {
       return Result.failure(IllegalStateException("Track is already saved in the app"))

@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.LibraryAdd
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Share
@@ -73,6 +74,7 @@ fun SongDetailsSheet(
   onEditTrackInfo: (() -> Unit)? = null,
   onEditLyrics: (() -> Unit)? = null,
   isCustomLyrics: Boolean = false,
+  onOpenArtist: (() -> Unit)? = null,
   onDelete: (() -> Unit)? = null
 ) {
   val enrichedSong = remember(song) { TrackMetadataClassifier.enrich(song) }
@@ -223,11 +225,25 @@ fun SongDetailsSheet(
               text = song.artist,
               style = MaterialTheme.typography.bodyMedium.copy(
                 fontSize = 13.5.sp,
-                lineHeight = 19.sp
+                lineHeight = 19.sp,
+                fontWeight = if (onOpenArtist != null) FontWeight.SemiBold else FontWeight.Normal
               ),
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              color = if (onOpenArtist != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
               maxLines = 1,
-              overflow = TextOverflow.Ellipsis
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier
+                .let { base ->
+                  if (onOpenArtist != null) {
+                    base
+                      .clickable {
+                        onDismiss()
+                        onOpenArtist()
+                      }
+                      .testTag("details_artist_name_link")
+                  } else {
+                    base
+                  }
+                }
             )
           }
 
@@ -258,6 +274,20 @@ fun SongDetailsSheet(
               onClick = onPlay
             )
           )
+          if (onOpenArtist != null && song.artist.isNotBlank() && !song.artist.equals("Unknown Artist", ignoreCase = true)) {
+            add(
+              SheetActionSpec(
+                icon = Icons.Rounded.Person,
+                label = stringResource(id = R.string.artist_view_action),
+                active = false,
+                testTag = "details_view_artist_button",
+                onClick = {
+                  onDismiss()
+                  onOpenArtist()
+                }
+              )
+            )
+          }
           if (onPlayNext != null) {
             add(
               SheetActionSpec(

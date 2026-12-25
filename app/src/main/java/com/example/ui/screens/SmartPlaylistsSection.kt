@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -49,7 +50,9 @@ fun SmartPlaylistsSection(
   onOpenPlaylist: (SmartPlaylist) -> Unit,
   onStartDjMix: (SmartPlaylist) -> Unit,
   onCreateCustomRule: (() -> Unit)? = null,
-  onDeleteCustomRule: ((String) -> Unit)? = null
+  onDeleteCustomRule: ((String) -> Unit)? = null,
+  pinnedIds: Set<String> = emptySet(),
+  onTogglePin: ((String) -> Unit)? = null
 ) {
   if (playlists.isEmpty() && onCreateCustomRule == null) return
 
@@ -225,6 +228,8 @@ fun SmartPlaylistsSection(
               playlist = playlist,
               djAutoMixEnabled = djAutoMixEnabled,
               darkTheme = darkTheme,
+              isPinned = playlist.id in pinnedIds,
+              onTogglePin = onTogglePin?.let { cb -> { cb(playlist.id) } },
               onClick = { onOpenPlaylist(playlist) },
               onDjMixClick = { onStartDjMix(playlist) },
               onDeleteCustom = if (playlist.category == SmartPlaylistCategory.CUSTOM && onDeleteCustomRule != null) {
@@ -243,6 +248,8 @@ private fun SmartPlaylistCard(
   playlist: SmartPlaylist,
   djAutoMixEnabled: Boolean,
   darkTheme: Boolean,
+  isPinned: Boolean = false,
+  onTogglePin: (() -> Unit)? = null,
   onClick: () -> Unit,
   onDjMixClick: () -> Unit,
   onDeleteCustom: (() -> Unit)? = null
@@ -260,7 +267,7 @@ private fun SmartPlaylistCard(
       .background(
         Brush.linearGradient(
           colors = listOf(
-            accent.copy(alpha = 0.34f),
+            accent.copy(alpha = if (isPinned) 0.42f else 0.34f),
             secondary.copy(alpha = 0.20f),
             Color(0xFF080C14).copy(alpha = 0.92f)
           ),
@@ -269,9 +276,13 @@ private fun SmartPlaylistCard(
         )
       )
       .border(
-        width = 1.dp,
+        width = if (isPinned) 1.4.dp else 1.dp,
         brush = Brush.verticalGradient(
-          listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.08f))
+          if (isPinned) {
+            listOf(accent.copy(alpha = 0.85f), Color.White.copy(alpha = 0.24f))
+          } else {
+            listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.08f))
+          }
         ),
         shape = shape
       )
@@ -302,31 +313,50 @@ private fun SmartPlaylistCard(
           )
         }
 
-        if (onDeleteCustom != null) {
-          IconButton(
-            onClick = onDeleteCustom,
-            modifier = Modifier
-              .minimumInteractiveComponentSize()
-              .testTag("smart_rule_delete_${playlist.id}")
-          ) {
-            Icon(
-              imageVector = Icons.Rounded.Close,
-              contentDescription = stringResource(id = R.string.smart_rule_delete_cd),
-              tint = Color.White.copy(alpha = 0.78f),
-              modifier = Modifier.size(16.dp)
-            )
-          }
-        } else {
-          Row(horizontalArrangement = Arrangement.spacedBy((-8).dp)) {
-            playlist.tracks.take(3).forEach { song ->
-              SongArtwork(
-                song = song,
-                modifier = Modifier
-                  .size(28.dp)
-                  .border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape),
-                cornerRadius = 14.dp,
-                iconSize = 12.dp
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          if (onTogglePin != null) {
+            IconButton(
+              onClick = onTogglePin,
+              modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .testTag("pin_smart_playlist_${playlist.id}")
+            ) {
+              Icon(
+                imageVector = if (isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
+                contentDescription = stringResource(
+                  id = if (isPinned) R.string.library_unpin_cd else R.string.library_pin_cd
+                ),
+                tint = if (isPinned) accent else Color.White.copy(alpha = 0.72f),
+                modifier = Modifier.size(16.dp)
               )
+            }
+          }
+          if (onDeleteCustom != null) {
+            IconButton(
+              onClick = onDeleteCustom,
+              modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .testTag("smart_rule_delete_${playlist.id}")
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.Close,
+                contentDescription = stringResource(id = R.string.smart_rule_delete_cd),
+                tint = Color.White.copy(alpha = 0.78f),
+                modifier = Modifier.size(16.dp)
+              )
+            }
+          } else if (onTogglePin == null) {
+            Row(horizontalArrangement = Arrangement.spacedBy((-8).dp)) {
+              playlist.tracks.take(3).forEach { song ->
+                SongArtwork(
+                  song = song,
+                  modifier = Modifier
+                    .size(28.dp)
+                    .border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape),
+                  cornerRadius = 14.dp,
+                  iconSize = 12.dp
+                )
+              }
             }
           }
         }

@@ -68,6 +68,11 @@ fun EqualizerSheet(
   onReplayGainPreventClippingChanged: (Boolean) -> Unit = {},
   onToggleAutoBtEq: (Boolean) -> Unit = {},
   onSelectRoutePreset: (com.example.playback.AudioOutputRoute, EqPreset) -> Unit = { _, _ -> },
+  onEqBandModeChanged: (com.example.playback.EqBandMode) -> Unit = {},
+  onSelectAudioFxPreset: (com.example.playback.AudioFxPreset) -> Unit = {},
+  onFxSpeedChanged: (Float) -> Unit = {},
+  onPitchSemitonesChanged: (Float) -> Unit = {},
+  onReverbPresetChanged: (com.example.playback.ReverbPreset) -> Unit = {},
   onReset: () -> Unit,
   onDismiss: () -> Unit
 ) {
@@ -284,12 +289,57 @@ fun EqualizerSheet(
           }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
-        // Glass 5-Band Spectrum Panel with live Bezier curve + vertical interactive faders
+        // 5-Band / 10-Band EQ Mode Switcher
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+          listOf(
+            com.example.playback.EqBandMode.FIVE_BAND to stringResource(id = R.string.eq_mode_5_band),
+            com.example.playback.EqBandMode.TEN_BAND to stringResource(id = R.string.eq_mode_10_band)
+          ).forEach { (mode, label) ->
+            val selected = state.eqBandMode == mode
+            Surface(
+              onClick = { onEqBandModeChanged(mode) },
+              shape = CircleShape,
+              color = if (selected) accent.copy(alpha = if (isDark) 0.24f else 0.14f) else Color.White.copy(alpha = if (isDark) 0.05f else 0.55f),
+              border = BorderStroke(
+                1.dp,
+                if (selected) accent.copy(alpha = 0.68f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
+              ),
+              modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("eq_band_mode_${mode.id}")
+            ) {
+              Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
+                Text(
+                  text = label,
+                  style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                  ),
+                  color = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                  maxLines = 1
+                )
+              }
+            }
+          }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Glass 5-Band / 10-Band Spectrum Panel with live Bezier curve + vertical interactive faders
         val glassPanelFill = if (isDark) Color.White.copy(alpha = 0.05f) else Color.Black.copy(alpha = 0.03f)
         val glassPanelBorder = if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f)
         val activeCurveColor = if (state.enabled) accent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+        val isTenBand = state.bandLevelsMb.size > 6
+        val rackModifier = if (isTenBand) {
+          Modifier.width(480.dp)
+        } else {
+          Modifier.fillMaxWidth()
+        }
 
         Box(
           modifier = Modifier
@@ -297,9 +347,10 @@ fun EqualizerSheet(
             .clip(RoundedCornerShape(22.dp))
             .background(glassPanelFill)
             .border(1.dp, glassPanelBorder, RoundedCornerShape(22.dp))
+            .let { base -> if (isTenBand) base.horizontalScroll(rememberScrollState()) else base }
             .padding(horizontal = 12.dp, vertical = 14.dp)
         ) {
-          Column(modifier = Modifier.fillMaxWidth()) {
+          Column(modifier = rackModifier) {
             // Top dB readout row
             Row(
               modifier = Modifier.fillMaxWidth(),
@@ -547,6 +598,20 @@ fun EqualizerSheet(
           modifier = Modifier
             .fillMaxWidth()
             .testTag("eq_virtualizer_slider")
+        )
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        AudioFxSoundPanel(
+          state = state,
+          accent = accent,
+          isDark = isDark,
+          glassPanelFill = glassPanelFill,
+          glassPanelBorder = glassPanelBorder,
+          onSelectAudioFxPreset = onSelectAudioFxPreset,
+          onFxSpeedChanged = onFxSpeedChanged,
+          onPitchSemitonesChanged = onPitchSemitonesChanged,
+          onReverbPresetChanged = onReverbPresetChanged
         )
 
         Spacer(modifier = Modifier.height(14.dp))

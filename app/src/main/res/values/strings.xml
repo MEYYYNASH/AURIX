@@ -125,16 +125,16 @@
     <string name="whats_new_title">What\&#39;s New in AURIX v%1$s</string>
     <string name="whats_new_got_it">Got it</string>
     <string name="whats_new_view_updates">Updates</string>
-    <string name="khmer_release_notes_button">Khmer Release Notes (v2.17.0)</string>
-    <string name="khmer_release_notes_pill">ភាសាខ្មែរ · v2.17.0</string>
+    <string name="khmer_release_notes_button">Khmer Release Notes (v2.18.0)</string>
+    <string name="khmer_release_notes_pill">ភាសាខ្មែរ · v2.18.0</string>
     <string name="khmer_release_notes_title">កំណត់ត្រាកំណែថ្មី (ភាសាខ្មែរ)</string>
-    <string name="khmer_release_notes_subtitle">ព័ត៌មានលម្អិតអំពីការអាប់ដេត AURIX v2.17.0</string>
-    <string name="khmer_release_notes_sec1_title">លំនឹងសំឡេង ReplayGain និង Gapless ពិតប្រាកដ</string>
-    <string name="khmer_release_notes_sec1_body">បន្ថែមមុខងារលំនឹងកម្រិតសំឡេង ReplayGain (តាមបទ/អាល់ប៊ុម) ជាមួយ Preamp និង Peak Limit រួមទាំងការចាក់បន្តគ្មានចន្លោះ (Gapless) និងរំលងភាពស្ងាត់។</string>
-    <string name="khmer_release_notes_sec2_title">Home Mixes រូបភាព 2×2 និងស្ដាប់សាកល្បង 15 វិនាទី</string>
-    <string name="khmer_release_notes_sec2_body">កែលម្អកាត Mixes នៅទំព័រដើមដោយបង្ហាញគម្របចម្រៀង 2×2 និងប៊ូតុងស្ដាប់សាកល្បងរហ័ស 15 វិនាទីភ្លាមៗលើបទពេញនិយម។</string>
-    <string name="khmer_release_notes_sec3_title">កែ Tag ជាក្រុម និងបញ្ជីចម្រៀងឆ្លាតវៃ v2.17.0</string>
-    <string name="khmer_release_notes_sec3_body">បន្ថែម Batch Tag Editor សម្រាប់កែព័ត៌មាន និងបង្កប់គម្របក្នុងឯកសារចម្រៀងច្រើនបទម្ដង រួមជាមួយ Smart Auto-Playlists និងការបង្កើតក្បួនផ្ទាល់ខ្លួន។</string>
+    <string name="khmer_release_notes_subtitle">ព័ត៌មានលម្អិតអំពីការអាប់ដេត AURIX v2.18.0</string>
+    <string name="khmer_release_notes_sec1_title">ជួសជុលបញ្ហា HTTP 403 ពេលទាញយកចម្រៀង</string>
+    <string name="khmer_release_notes_sec1_body">ធ្វើឱ្យប្រព័ន្ធទាញយក YouTube កាន់តែរឹងមាំជាមួយ Client ថ្មីៗ (Android VR, TV Embedded, Web Embedded), Visitor ID និងការប្ដូរប្រភពស្វ័យប្រវត្តិពេលជួបកំហុស 403។</string>
+    <string name="khmer_release_notes_sec2_title">Slowed + Reverb, Pitch Shift និង EQ 10-Band</string>
+    <string name="khmer_release_notes_sec2_body">បន្ថែម 10-Band Equalizer ពេញលេញ ជាមួយបន្ទះ Audio FX សម្រាប់ Slowed + Reverb, Nightcore, កែ Pitch (-12/+12), ល្បឿន និងបន្ទប់ Reverb ផ្ទាល់។</string>
+    <string name="khmer_release_notes_sec3_title">ទំព័រសិល្បករពេញលេញ ការខ្ទាស់ និងការតម្រៀប v2.18.0</string>
+    <string name="khmer_release_notes_sec3_body">បន្ថែមទំព័រសិល្បករដែលមានបទពេញនិយម អាល់ប៊ុម និង Singles ព្រមទាំងការខ្ទាស់អាល់ប៊ុម/បញ្ជីឆ្លាតវៃ និងការតម្រៀបបណ្ណាល័យតាមចិត្ត។</string>
     <string name="khmer_release_notes_confirm">យល់ព្រម</string>
     <string name="lang_english">English</string>
     <string name="lang_khmer">ភាសាខ្មែរ</string>
@@ -1433,6 +1433,53 @@
     <string name="batch_tag_apply_action">Apply to %1$d Tracks</string>
     <string name="batch_tag_done_embedded">Updated %1$d tracks (%2$d files embedded)</string>
     <string name="batch_tag_done_saved">Updated tags for %1$d tracks</string>
+
+    <string name="eq_mode_5_band">5-Band</string>
+    <string name="eq_mode_10_band">10-Band</string>
+    <string name="audio_fx_title">Slowed + Reverb &amp; Pitch FX</string>
+    <string name="audio_fx_subtitle">Real-time tempo, semitone pitch shift, and room reverb</string>
+    <string name="audio_fx_pitch">Pitch Shift</string>
+    <string name="audio_fx_speed">Playback Speed</string>
+    <string name="audio_fx_reverb">Room Reverb</string>
+    <string name="audio_fx_preset_off">Normal</string>
+    <string name="audio_fx_preset_slowed_reverb">Slowed + Reverb</string>
+    <string name="audio_fx_preset_dreamy">Dreamy Slowed</string>
+    <string name="audio_fx_preset_nightcore">Nightcore</string>
+    <string name="audio_fx_preset_deep_bass">Deep Slowed</string>
+    <string name="audio_fx_reverb_none">Off</string>
+    <string name="audio_fx_reverb_small_room">Small Room</string>
+    <string name="audio_fx_reverb_medium_room">Medium Room</string>
+    <string name="audio_fx_reverb_large_room">Large Room</string>
+    <string name="audio_fx_reverb_medium_hall">Medium Hall</string>
+    <string name="audio_fx_reverb_large_hall">Large Hall</string>
+    <string name="audio_fx_reverb_plate">Studio Plate</string>
+
+    <string name="artist_page_title">Artist</string>
+    <string name="artist_page_stats">%1$d in library · %2$d releases · %3$d plays</string>
+    <string name="artist_top_tracks">Top Tracks</string>
+    <string name="artist_no_tracks">No tracks found for this artist yet.</string>
+    <string name="artist_discography_albums">Albums</string>
+    <string name="artist_discography_singles">Singles &amp; EPs</string>
+    <string name="artist_in_your_library">In Your Library</string>
+    <string name="artist_similar_artists">Similar Artists</string>
+    <string name="artist_release_in_library">In Library</string>
+    <string name="artist_view_action">Artist</string>
+    <string name="album_shuffle_button">Shuffle</string>
+    <string name="cd_download_track">Download track</string>
+    <string name="fast_preview_action">15s preview</string>
+
+    <string name="library_pin_cd">Pin to top</string>
+    <string name="library_unpin_cd">Unpin</string>
+    <string name="library_pinned_badge">Pinned</string>
+    <string name="library_sort_cd">Sort order</string>
+    <string name="library_sort_recent">Recent</string>
+    <string name="library_sort_pinned_recent">Pinned &amp; Recent</string>
+    <string name="library_sort_title_az">Title A–Z</string>
+    <string name="library_sort_artist_az">Artist A–Z</string>
+    <string name="library_sort_longest">Longest</string>
+    <string name="library_sort_most_played">Most Played</string>
+    <string name="library_sort_most_tracks">Most Tracks</string>
+    <string name="library_sort_newest_year">Newest Year</string>
 </resources>
 
 

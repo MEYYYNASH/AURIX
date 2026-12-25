@@ -168,6 +168,19 @@ class PreferencesManager(private val context: Context) {
     val SKIP_SILENCE_ENABLED = booleanPreferencesKey("skip_silence_enabled")
     val CUSTOM_SMART_RULES_JSON = stringPreferencesKey("custom_smart_rules_json")
 
+    // Slowed + Reverb, Pitch Shift & 10-Band EQ (v2.18.0)
+    val EQ_BAND_MODE = stringPreferencesKey("eq_band_mode")
+    val AUDIO_FX_PRESET = stringPreferencesKey("audio_fx_preset")
+    val AUDIO_FX_SPEED = floatPreferencesKey("audio_fx_speed")
+    val AUDIO_FX_PITCH_SEMITONES = floatPreferencesKey("audio_fx_pitch_semitones")
+    val AUDIO_FX_REVERB_PRESET = stringPreferencesKey("audio_fx_reverb_preset")
+
+    // Library Pinning & Custom Sort Orders (v2.18.0)
+    val PINNED_ALBUM_IDS = stringSetPreferencesKey("pinned_album_ids")
+    val PINNED_SMART_PLAYLIST_IDS = stringSetPreferencesKey("pinned_smart_playlist_ids")
+    val LIBRARY_TRACK_SORT_ORDER = stringPreferencesKey("library_track_sort_order")
+    val LIBRARY_ALBUM_SORT_ORDER = stringPreferencesKey("library_album_sort_order")
+
     fun decodeRecentSearches(raw: String?): List<String> {
       if (raw.isNullOrBlank()) return emptyList()
       return raw.split(RECENT_SEARCH_DELIMITER)
@@ -334,6 +347,33 @@ class PreferencesManager(private val context: Context) {
   }
   val customSmartRulesJson: Flow<String> = safeDataFlow.map { prefs ->
     prefs[CUSTOM_SMART_RULES_JSON] ?: ""
+  }
+  val eqBandMode: Flow<String> = safeDataFlow.map { prefs ->
+    prefs[EQ_BAND_MODE] ?: com.example.playback.EqBandMode.FIVE_BAND.id
+  }
+  val audioFxPreset: Flow<String> = safeDataFlow.map { prefs ->
+    prefs[AUDIO_FX_PRESET] ?: com.example.playback.AudioFxPreset.OFF.id
+  }
+  val audioFxSpeed: Flow<Float> = safeDataFlow.map { prefs ->
+    (prefs[AUDIO_FX_SPEED] ?: 1.0f).coerceIn(0.5f, 2.0f)
+  }
+  val audioFxPitchSemitones: Flow<Float> = safeDataFlow.map { prefs ->
+    (prefs[AUDIO_FX_PITCH_SEMITONES] ?: 0f).coerceIn(-12f, 12f)
+  }
+  val audioFxReverbPreset: Flow<String> = safeDataFlow.map { prefs ->
+    prefs[AUDIO_FX_REVERB_PRESET] ?: com.example.playback.ReverbPreset.NONE.id
+  }
+  val pinnedAlbumIds: Flow<Set<String>> = safeDataFlow.map { prefs ->
+    prefs[PINNED_ALBUM_IDS] ?: emptySet()
+  }
+  val pinnedSmartPlaylistIds: Flow<Set<String>> = safeDataFlow.map { prefs ->
+    prefs[PINNED_SMART_PLAYLIST_IDS] ?: emptySet()
+  }
+  val libraryTrackSortOrder: Flow<String> = safeDataFlow.map { prefs ->
+    prefs[LIBRARY_TRACK_SORT_ORDER] ?: com.example.model.LibraryTrackSortOrder.RECENT.id
+  }
+  val libraryAlbumSortOrder: Flow<String> = safeDataFlow.map { prefs ->
+    prefs[LIBRARY_ALBUM_SORT_ORDER] ?: com.example.model.LibraryAlbumSortOrder.RECENT.id
   }
 
   val widgetCustomizerConfig: Flow<com.example.widget.WidgetCustomizerConfig> = safeDataFlow.map { prefs ->
@@ -725,5 +765,60 @@ class PreferencesManager(private val context: Context) {
 
   suspend fun setCustomSmartRulesJson(json: String) {
     context.dataStore.edit { prefs -> prefs[CUSTOM_SMART_RULES_JSON] = json }
+  }
+
+  suspend fun setEqBandMode(modeId: String) {
+    val norm = com.example.playback.EqBandMode.fromId(modeId).id
+    context.dataStore.edit { prefs -> prefs[EQ_BAND_MODE] = norm }
+  }
+
+  suspend fun saveAudioFxSettings(
+    presetId: String,
+    speed: Float,
+    pitchSemitones: Float,
+    reverbPresetId: String
+  ) {
+    context.dataStore.edit { prefs ->
+      prefs[AUDIO_FX_PRESET] = com.example.playback.AudioFxPreset.fromId(presetId).id
+      prefs[AUDIO_FX_SPEED] = speed.coerceIn(0.5f, 2.0f)
+      prefs[AUDIO_FX_PITCH_SEMITONES] = pitchSemitones.coerceIn(-12f, 12f)
+      prefs[AUDIO_FX_REVERB_PRESET] = com.example.playback.ReverbPreset.fromId(reverbPresetId).id
+    }
+  }
+
+  suspend fun togglePinnedAlbumId(albumId: String) {
+    val key = albumId.trim()
+    if (key.isEmpty()) return
+    context.dataStore.edit { prefs ->
+      val current = prefs[PINNED_ALBUM_IDS] ?: emptySet()
+      prefs[PINNED_ALBUM_IDS] = if (key in current) current - key else current + key
+    }
+  }
+
+  suspend fun setPinnedAlbumIds(ids: Set<String>) {
+    context.dataStore.edit { prefs -> prefs[PINNED_ALBUM_IDS] = ids }
+  }
+
+  suspend fun togglePinnedSmartPlaylistId(playlistId: String) {
+    val key = playlistId.trim()
+    if (key.isEmpty()) return
+    context.dataStore.edit { prefs ->
+      val current = prefs[PINNED_SMART_PLAYLIST_IDS] ?: emptySet()
+      prefs[PINNED_SMART_PLAYLIST_IDS] = if (key in current) current - key else current + key
+    }
+  }
+
+  suspend fun setPinnedSmartPlaylistIds(ids: Set<String>) {
+    context.dataStore.edit { prefs -> prefs[PINNED_SMART_PLAYLIST_IDS] = ids }
+  }
+
+  suspend fun setLibraryTrackSortOrder(sortId: String) {
+    val norm = com.example.model.LibraryTrackSortOrder.fromId(sortId).id
+    context.dataStore.edit { prefs -> prefs[LIBRARY_TRACK_SORT_ORDER] = norm }
+  }
+
+  suspend fun setLibraryAlbumSortOrder(sortId: String) {
+    val norm = com.example.model.LibraryAlbumSortOrder.fromId(sortId).id
+    context.dataStore.edit { prefs -> prefs[LIBRARY_ALBUM_SORT_ORDER] = norm }
   }
 }

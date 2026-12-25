@@ -167,6 +167,8 @@ fun HomeScreen(
   onStartDjMix: (SmartPlaylist) -> Unit = {},
   onCreateSmartRule: () -> Unit = {},
   onDeleteCustomSmartRule: (String) -> Unit = {},
+  pinnedSmartPlaylistIds: Set<String> = emptySet(),
+  onTogglePinSmartPlaylist: ((String) -> Unit)? = null,
   activePlayerSkinId: String = AurixPlayerSkin.POP.id,
   onSelectPlayerSkin: (String) -> Unit = {},
   onApplyVideoThemePreset: (VideoThemePreset) -> Unit = {},
@@ -547,7 +549,9 @@ fun HomeScreen(
               onOpenPlaylist = onOpenSmartPlaylist,
               onStartDjMix = onStartDjMix,
               onCreateCustomRule = onCreateSmartRule,
-              onDeleteCustomRule = onDeleteCustomSmartRule
+              onDeleteCustomRule = onDeleteCustomSmartRule,
+              pinnedIds = pinnedSmartPlaylistIds,
+              onTogglePin = onTogglePinSmartPlaylist
             )
           }
         }

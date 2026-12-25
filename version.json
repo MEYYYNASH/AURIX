@@ -1,12 +1,13 @@
 {
-  "versionName": "2.17.0",
-  "versionCode": 21700,
+  "versionName": "2.18.0",
+  "versionCode": 21800,
   "releaseDate": "2026-12-24",
-  "releaseTimestampMs": 1798108391000,
-  "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.17.0/AURIX-v2.17.0.apk",
-  "sha256": "852103329b1bc5f0c01f9ea61c689aec58e1d20ba68908e144eda73961b711c8",
+  "releaseTimestampMs": 1798200000000,
+  "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.18.0/AURIX-v2.18.0.apk",
+  "sha256": "",
   "mandatory": false,
   "notes": [
+    "HTTP 403 Download Fix, Slowed + Reverb & 10-Band EQ, Full Artist Pages, and Library Pinning & Sorting (v2.18.0): Fixed YouTube HTTP 403 music download errors by upgrading InnerTube extraction to modern PoToken-free clients (Android VR 1.65.10, TV Embedded, Web Embedded, iOS/Android 20.14) with cached Visitor ID, proper Origin/Referer & client-matched User-Agent headers, ALR redirect stripping, 1 MB chunked query-range downloads, and automatic multi-client retry even on resolved googlevideo URLs; added a switchable 5-Band / 10-Band Equalizer (31 Hz–16 kHz via DynamicsProcessing with automatic 5-band resampling on Android 7–8) plus a real-time Audio FX panel with Slowed + Reverb, Dreamy Slowed, Nightcore, Deep Slowed presets, ±12 semitone pitch shift, speed control, and 6 room reverb presets; launched Full Artist Pages featuring blurred hero artwork, Top Tracks with 15s fast previews, Albums & Singles discography carousels with tracklist preview sheets, library matches, and Similar Artists; and added 1-tap Pinning for favorite Albums and Smart Playlists alongside persistent custom Track & Album sort orders across Library",
     "ReplayGain Leveling, True Gapless Playback, Fast Song Previews, Smart Auto-Playlists & Batch Tag Editor (v2.17.0): Added Track/Album ReplayGain volume leveling with ±12 dB preamp, anti-clipping peak limiter, and local ID3/FLAC/MP4 tag parsing alongside True Gapless playback and Skip Silence in Equalizer, Crossfade & Settings; upgraded Home Mixes with 2×2 mosaic covers, track/duration stats, and instant 15-second chorus song previews across Mixes and Trending charts; and introduced the Multi-Select Batch Tag Editor (artist, album, year, genre, YouTube title cleaning, shared Photo Picker cover art & permanent file embedding) plus behavioral Smart Auto-Playlists (Heavy Rotation, Fresh Imports, Unheard Favorites) and a Custom Smart Rule Builder",
     "Dynamic Animated Artwork Gradients & App-Wide 120Hz Smoothness Overhaul (v2.16.0): Upgraded the player interface across Radial Arc, Classic Glass, Liquid Glass, and Vinyl Turntable with silky GPU-accelerated animated background gradients derived from cached multi-stop album artwork palettes (eliminating wrong-color startup flashes); eliminated app-wide stutter across Home, Search, Library, Settings, and tab switches by removing per-frame glass shimmer recompositions and redundant real-time blur passes on scrolling cards; and isolated player clocks, arc scrubbers, and sound bars to pure draw-phase rendering for locked 120fps motion",
     "Free Vertical Scroll Mini-Player, Drag-Down Collapse & Settings Toggle (v2.15.0): Upgraded the Mini-Player with free bidirectional vertical scroll — smoothly glide up 1:1 to expand Full Player or freely scroll down to close the Mini-Player with an instant 4-second Crystal Liquid Glass Restore pill; added matching free drag-down collapse from Full Player back to Mini-Player across all skins; and added an ON/OFF toggle button in Settings > Playback & Motion",
@@ -66,5 +67,5 @@
     "Proportional Widget Lyrics & Reliable Release Verification (v2.1.6): Calibrated Home Screen Lyrics widget text sizes and launcher column widths for balanced 1:1 proportions across Small, Wide, and Large widgets (plus live preview); fixed OTA release APK SHA-256 verification against GitHub Release checksum assets",
     "Bundled Full-Unicode Khmer Fonts & Redesigned Glass Widgets (v2.1.5): Real full-Unicode Khmer & Latin .ttf fonts (Dangrek, Kantumruy Pro, Koulen, Noto Sans Khmer, Outfit, Inter) across app & widgets, fixed Khmer line-height clipping, and redesigned AURIX cosmic glass widgets"
   ],
-  "releasePageUrl": "https://github.com/MEYYYNASH/AURIX/releases/tag/v2.17.0"
+  "releasePageUrl": "https://github.com/MEYYYNASH/AURIX/releases/tag/v2.18.0"
 }

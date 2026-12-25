@@ -118,6 +118,7 @@ sealed class Screen(val route: String, val title: String, val icon: ImageVector)
   object Album : Screen("album", "Album", Icons.Outlined.Folder)
   object Insights : Screen("insights", "Insights", Icons.Outlined.Home)
   data class PlaylistDetail(val key: String) : Screen("playlist_$key", "Playlist", Icons.Outlined.Home)
+  data class ArtistDetail(val artistName: String) : Screen("artist_$artistName", "Artist", Icons.Outlined.Home)
 }
 
 private val AurixEase = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1.0f)
@@ -539,6 +540,12 @@ private fun AurixMainShell(
   val downloadStorageCapMb by viewModel.downloadStorageCapMb.collectAsStateWithLifecycle()
   val trackOverrides by viewModel.trackOverrides.collectAsStateWithLifecycle()
   val smartPlaylists by viewModel.smartPlaylists.collectAsStateWithLifecycle()
+  val artistPageState by viewModel.artistPageState.collectAsStateWithLifecycle()
+  val pinnedAlbumIds by viewModel.pinnedAlbumIds.collectAsStateWithLifecycle()
+  val pinnedSmartPlaylistIds by viewModel.pinnedSmartPlaylistIds.collectAsStateWithLifecycle()
+  val libraryTrackSortOrder by viewModel.libraryTrackSortOrder.collectAsStateWithLifecycle()
+  val libraryAlbumSortOrder by viewModel.libraryAlbumSortOrder.collectAsStateWithLifecycle()
+  val playCountBySongId by viewModel.playCountBySongId.collectAsStateWithLifecycle()
   val batchTagProgress by viewModel.batchTagProgress.collectAsStateWithLifecycle()
   var batchTagSongs by remember { mutableStateOf<List<com.example.model.Song>?>(null) }
   var showSmartRuleBuilder by remember { mutableStateOf(false) }
@@ -717,10 +724,25 @@ private fun AurixMainShell(
   }
 
   var albumReturnScreen by remember { mutableStateOf<Screen>(Screen.Library) }
+  var artistReturnScreen by remember { mutableStateOf<Screen>(Screen.Library) }
+  val openArtistPage: (String) -> Unit = { rawName ->
+    val cleaned = rawName.trim()
+    if (cleaned.isNotEmpty()) {
+      if (currentScreen !is Screen.ArtistDetail) {
+        artistReturnScreen = currentScreen
+      }
+      viewModel.openArtistPage(cleaned)
+      currentScreen = Screen.ArtistDetail(cleaned)
+    }
+  }
 
-  // System Back returns cleanly to Home (or previous origin screen from Album)
+  // System Back returns cleanly to Home (or previous origin screen from Album / Artist)
   BackHandler(enabled = currentScreen != Screen.Home && !isNowPlayingOpen) {
-    currentScreen = if (currentScreen is Screen.Album) albumReturnScreen else Screen.Home
+    currentScreen = when (currentScreen) {
+      is Screen.Album -> albumReturnScreen
+      is Screen.ArtistDetail -> artistReturnScreen
+      else -> Screen.Home
+    }
   }
 
   // Keep transition animation states un-delegated and read ONLY inside graphicsLayer
@@ -1041,6 +1063,8 @@ private fun AurixMainShell(
               onStartDjMix = { sp -> viewModel.playSmartPlaylist(sp, enableDjMix = true) },
               onCreateSmartRule = { showSmartRuleBuilder = true },
               onDeleteCustomSmartRule = { ruleId -> viewModel.deleteCustomSmartPlaylistRule(ruleId) },
+              pinnedSmartPlaylistIds = pinnedSmartPlaylistIds,
+              onTogglePinSmartPlaylist = { id -> viewModel.togglePinSmartPlaylist(id) },
               activePlayerSkinId = playerSkinId,
               onSelectPlayerSkin = { viewModel.setPlayerSkin(it) },
               onApplyVideoThemePreset = { preset ->
@@ -1452,6 +1476,35 @@ private fun AurixMainShell(
               onExportM3u = { uri, title, songs -> viewModel.exportSongsToM3uUri(uri, title, songs) },
               onBackClick = { currentScreen = albumReturnScreen }
             )
+            is Screen.ArtistDetail -> ArtistDetailScreen(
+              state = artistPageState,
+              currentSongId = currentSong?.id,
+              isPlaying = isPlaying,
+              previewingSongId = fastPreviewState.songId,
+              darkTheme = darkTheme,
+              favoriteIds = remember(favorites) { favorites.map { it.id }.toSet() },
+              onBack = { currentScreen = artistReturnScreen },
+              onPlaySong = { picked, queue ->
+                viewModel.playSong(picked, queue.ifEmpty { listOf(picked) })
+              },
+              onTogglePreview = { viewModel.toggleSongPreview(it) },
+              onFavoriteClick = { viewModel.toggleFavorite(it) },
+              onDownloadClick = { song ->
+                if (song.id.startsWith("yt_") || song.streamUrl.contains("youtube.com", ignoreCase = true) || song.streamUrl.contains("youtu.be", ignoreCase = true)) {
+                  viewModel.openYoutubeFormatSheet(song)
+                } else {
+                  viewModel.downloadSong(context, song)
+                }
+              },
+              onOpenRelease = { release ->
+                viewModel.openArtistDiscographyRelease(release) {
+                  albumReturnScreen = currentScreen
+                  currentScreen = Screen.Album
+                }
+              },
+              onDismissReleaseSheet = { viewModel.dismissArtistReleaseSheet() },
+              onOpenSimilarArtist = { similarName -> openArtistPage(similarName) }
+            )
             is Screen.Search -> AurixSearchScreenDestination(
               viewModel = viewModel,
               context = context,
@@ -1551,6 +1604,16 @@ private fun AurixMainShell(
               smartPlaylists = smartPlaylists,
               onOpenSmartPlaylist = { sp -> currentScreen = Screen.PlaylistDetail(sp.id) },
               onCreateSmartRule = { showSmartRuleBuilder = true },
+              pinnedAlbumIds = pinnedAlbumIds,
+              pinnedSmartPlaylistIds = pinnedSmartPlaylistIds,
+              trackSortOrder = libraryTrackSortOrder,
+              albumSortOrder = libraryAlbumSortOrder,
+              playCountBySongId = playCountBySongId,
+              onTogglePinAlbum = { albumId -> viewModel.togglePinAlbum(albumId) },
+              onTogglePinSmartPlaylist = { id -> viewModel.togglePinSmartPlaylist(id) },
+              onTrackSortOrderChanged = { order -> viewModel.setLibraryTrackSortOrder(order) },
+              onAlbumSortOrderChanged = { order -> viewModel.setLibraryAlbumSortOrder(order) },
+              onOpenArtistPage = { artistName -> openArtistPage(artistName) },
               onSongClick = { song ->
                 val listQueue = when (libraryTab) {
                   0 -> localSongs
@@ -2192,6 +2255,11 @@ private fun AurixMainShell(
             onReplayGainPreventClippingChanged = { viewModel.setReplayGainPreventClipping(it) },
             onToggleAutoBtEq = { viewModel.setAutoSwitchBluetoothEq(it) },
             onSelectRoutePreset = { route, preset -> viewModel.setEqRoutePreset(route, preset) },
+            onEqBandModeChanged = { viewModel.setEqBandMode(it) },
+            onSelectAudioFxPreset = { viewModel.selectAudioFxPreset(it) },
+            onFxSpeedChanged = { viewModel.setFxSpeed(it) },
+            onPitchSemitonesChanged = { viewModel.setPitchSemitones(it) },
+            onReverbPresetChanged = { viewModel.setReverbPreset(it) },
             queue = queue,
             djAutoMixEnabled = crossfadeSettings.djAutoMixEnabled,
             beatfadeSeconds = crossfadeSettings.effectiveDurationSeconds.coerceAtLeast(4),
@@ -2388,6 +2456,11 @@ private fun AurixMainShell(
           onReplayGainPreventClippingChanged = { viewModel.setReplayGainPreventClipping(it) },
           onToggleAutoBtEq = { viewModel.setAutoSwitchBluetoothEq(it) },
           onSelectRoutePreset = { route, preset -> viewModel.setEqRoutePreset(route, preset) },
+          onEqBandModeChanged = { viewModel.setEqBandMode(it) },
+          onSelectAudioFxPreset = { viewModel.selectAudioFxPreset(it) },
+          onFxSpeedChanged = { viewModel.setFxSpeed(it) },
+          onPitchSemitonesChanged = { viewModel.setPitchSemitones(it) },
+          onReverbPresetChanged = { viewModel.setReverbPreset(it) },
           onReset = { viewModel.resetEqualizer() },
           onDismiss = { showEqualizerFromIsland = false }
         )
@@ -2568,7 +2641,11 @@ private fun AurixMainShell(
           },
           onPlayNext = { viewModel.playNext(detailTarget) },
           onAddToQueue = { viewModel.addToQueue(detailTarget) },
-          onEditTrackInfo = { editingTrackInfoSong = detailTarget }
+          onEditTrackInfo = { editingTrackInfoSong = detailTarget },
+          onOpenArtist = {
+            albumDetailSong = null
+            openArtistPage(detailTarget.artist)
+          }
         )
       }
 
@@ -3078,6 +3155,11 @@ private fun AurixSettingsScreenDestination(
     onReplayGainPreventClippingChanged = { viewModel.setReplayGainPreventClipping(it) },
     onToggleAutoBtEq = { viewModel.setAutoSwitchBluetoothEq(it) },
     onSelectRoutePreset = { route, preset -> viewModel.setEqRoutePreset(route, preset) },
+    onEqBandModeChanged = { viewModel.setEqBandMode(it) },
+    onSelectAudioFxPreset = { viewModel.selectAudioFxPreset(it) },
+    onFxSpeedChanged = { viewModel.setFxSpeed(it) },
+    onPitchSemitonesChanged = { viewModel.setPitchSemitones(it) },
+    onReverbPresetChanged = { viewModel.setReverbPreset(it) },
     crossfadeSettings = crossfadeSettings,
     onCrossfadeSecondsChanged = { viewModel.setCrossfadeSeconds(it) },
     onCrossfadeManualSkipChanged = { viewModel.setCrossfadeManualSkip(it) },
