@@ -2,9 +2,9 @@
   "versionName": "2.18.0",
   "versionCode": 21800,
   "releaseDate": "2026-12-24",
-  "releaseTimestampMs": 1798200000000,
+  "releaseTimestampMs": 1798175153000,
   "apkUrl": "https://github.com/MEYYYNASH/AURIX/releases/download/v2.18.0/AURIX-v2.18.0.apk",
-  "sha256": "",
+  "sha256": "69bb2036180ab612590343970cd5fb24c05ac0553b3abf8309924a1608fc7e94",
   "mandatory": false,
   "notes": [
     "HTTP 403 Download Fix, Slowed + Reverb & 10-Band EQ, Full Artist Pages, and Library Pinning & Sorting (v2.18.0): Fixed YouTube HTTP 403 music download errors by upgrading InnerTube extraction to modern PoToken-free clients (Android VR 1.65.10, TV Embedded, Web Embedded, iOS/Android 20.14) with cached Visitor ID, proper Origin/Referer & client-matched User-Agent headers, ALR redirect stripping, 1 MB chunked query-range downloads, and automatic multi-client retry even on resolved googlevideo URLs; added a switchable 5-Band / 10-Band Equalizer (31 Hz–16 kHz via DynamicsProcessing with automatic 5-band resampling on Android 7–8) plus a real-time Audio FX panel with Slowed + Reverb, Dreamy Slowed, Nightcore, Deep Slowed presets, ±12 semitone pitch shift, speed control, and 6 room reverb presets; launched Full Artist Pages featuring blurred hero artwork, Top Tracks with 15s fast previews, Albums & Singles discography carousels with tracklist preview sheets, library matches, and Similar Artists; and added 1-tap Pinning for favorite Albums and Smart Playlists alongside persistent custom Track & Album sort orders across Library",
