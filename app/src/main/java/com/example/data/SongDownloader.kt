@@ -13,14 +13,20 @@ import com.example.model.AudioFormatOption
 import com.example.model.Song
 import com.example.model.StreamCandidate
 import com.example.model.StreamDownloadMode
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
+import java.io.InterruptedIOException
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.CoroutineContext
 
 data class DownloadProgressInfo(
   val fraction: Float,
@@ -35,18 +41,41 @@ data class SavedAudioResult(
 
 private data class DownloadAttemptResult(
   val succeeded: Boolean,
-  val httpCode: Int
+  val httpCode: Int,
+  val timedOut: Boolean = false
 )
 
 object SongDownloader {
   private const val CHUNK_SIZE_BYTES = 1024L * 1024L // 1 MB chunks for reliable YouTube googlevideo range compliance
+  private const val PROGRESS_THROTTLE_MS = 65L
+  private const val PROGRESS_THROTTLE_BYTES = 64L * 1024L
 
   private val client = OkHttpClient.Builder()
-    .connectTimeout(20, TimeUnit.SECONDS)
-    .readTimeout(120, TimeUnit.SECONDS)
+    .connectTimeout(12, TimeUnit.SECONDS)
+    .readTimeout(20, TimeUnit.SECONDS)
+    .writeTimeout(15, TimeUnit.SECONDS)
     .followRedirects(true)
     .followSslRedirects(true)
     .build()
+
+  private inline fun <T> executeCancellable(
+    req: Request,
+    coroutineContext: CoroutineContext,
+    block: (okhttp3.Response) -> T
+  ): T {
+    coroutineContext.ensureActive()
+    val call = client.newCall(req)
+    val cancelHandle = coroutineContext[Job]?.invokeOnCompletion { cause ->
+      if (cause != null) {
+        runCatching { call.cancel() }
+      }
+    }
+    return try {
+      call.execute().use(block)
+    } finally {
+      cancelHandle?.dispose()
+    }
+  }
 
   suspend fun saveCustomCoverImage(
     context: Context,
@@ -182,19 +211,24 @@ object SongDownloader {
     return reqBuilder
   }
 
-  private fun downloadDirect(
+  private suspend fun downloadDirect(
     streamUrl: String,
     userAgent: String,
     initialTotalBytes: Long,
     appFile: File,
     onProgress: (DownloadProgressInfo) -> Unit
   ): DownloadAttemptResult {
+    val ctx = currentCoroutineContext()
+    ctx.ensureActive()
     if (appFile.exists()) appFile.delete()
     val cleanUrl = YoutubeExtractor.sanitizeGoogleVideoUrl(streamUrl)
     val request = applyStreamHeaders(Request.Builder().url(cleanUrl), cleanUrl, userAgent).build()
 
     var lastCode = 0
-    client.newCall(request).execute().use { response ->
+    var lastEmitMs = 0L
+    var lastEmitBytes = 0L
+
+    executeCancellable(request, ctx) { response ->
       lastCode = response.code
       if (!response.isSuccessful || isHtmlResponse(response.header("Content-Type"))) {
         return DownloadAttemptResult(false, lastCode)
@@ -205,18 +239,24 @@ object SongDownloader {
 
       FileOutputStream(appFile).use { output ->
         body.byteStream().use { input ->
-          val buffer = ByteArray(16 * 1024)
+          val buffer = ByteArray(32 * 1024)
           while (true) {
+            ctx.ensureActive()
             val read = input.read(buffer)
             if (read == -1) break
             output.write(buffer, 0, read)
             downloadedBytes += read
-            val progress = if (totalBytes > 0L) {
-              (downloadedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0.02f, 0.98f)
-            } else {
-              0.5f
+            val now = System.currentTimeMillis()
+            if (now - lastEmitMs >= PROGRESS_THROTTLE_MS || downloadedBytes - lastEmitBytes >= PROGRESS_THROTTLE_BYTES) {
+              lastEmitMs = now
+              lastEmitBytes = downloadedBytes
+              val progress = if (totalBytes > 0L) {
+                (downloadedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0.02f, 0.98f)
+              } else {
+                0.5f
+              }
+              onProgress(DownloadProgressInfo(progress, downloadedBytes, totalBytes))
             }
-            onProgress(DownloadProgressInfo(progress, downloadedBytes, totalBytes))
           }
           output.flush()
         }
@@ -228,67 +268,109 @@ object SongDownloader {
     return DownloadAttemptResult(ok, lastCode)
   }
 
-  private fun downloadWithQueryRangeChunks(
+  private suspend fun downloadWithRangeChunks(
     streamUrl: String,
     userAgent: String,
     initialTotalBytes: Long,
     appFile: File,
+    preferQueryRange: Boolean,
     onProgress: (DownloadProgressInfo) -> Unit
   ): DownloadAttemptResult {
+    val ctx = currentCoroutineContext()
+    ctx.ensureActive()
     if (appFile.exists()) appFile.delete()
     val cleanUrl = YoutubeExtractor.sanitizeGoogleVideoUrl(streamUrl)
     var knownTotal = initialTotalBytes
     var offset = 0L
     var lastCode = 0
     var requestNumber = 0
+    var useQueryRange = preferQueryRange
+    var switchedRangeModeMidStream = false
+    var lastEmitMs = 0L
+    var lastEmitBytes = 0L
 
     FileOutputStream(appFile).use { output ->
       while (knownTotal <= 0L || offset < knownTotal) {
+        ctx.ensureActive()
         val end = if (knownTotal > 0L) {
           minOf(offset + CHUNK_SIZE_BYTES - 1L, knownTotal - 1L)
         } else {
           offset + CHUNK_SIZE_BYTES - 1L
         }
-        val rangedUrl = YoutubeExtractor.appendRangeQueryParam(cleanUrl, offset, end, requestNumber = requestNumber)
-        requestNumber++
-        val req = applyStreamHeaders(Request.Builder().url(rangedUrl), cleanUrl, userAgent).build()
+
+        val req = if (useQueryRange) {
+          val rangedUrl = YoutubeExtractor.appendRangeQueryParam(cleanUrl, offset, end, requestNumber = requestNumber)
+          requestNumber++
+          applyStreamHeaders(Request.Builder().url(rangedUrl), cleanUrl, userAgent).build()
+        } else {
+          applyStreamHeaders(
+            Request.Builder().url(cleanUrl).header("Range", "bytes=$offset-$end"),
+            cleanUrl,
+            userAgent
+          ).build()
+        }
 
         var chunkBytes = 0L
+        var fullFile200 = false
         var reachedEof = false
-        client.newCall(req).execute().use { resp ->
+        var chunkFailed = false
+
+        executeCancellable(req, ctx) { resp ->
           lastCode = resp.code
           if (resp.code == 416 && offset > 0L) {
             reachedEof = true
-            return@use
+            return@executeCancellable
           }
           if ((!resp.isSuccessful && resp.code != 206) || isHtmlResponse(resp.header("Content-Type"))) {
-            return DownloadAttemptResult(false, lastCode)
+            chunkFailed = true
+            return@executeCancellable
           }
           val crTotal = parseTotalFromContentRange(resp.header("Content-Range"))
           if (crTotal > 0L) knownTotal = crTotal
 
-          val body = resp.body ?: return DownloadAttemptResult(false, lastCode)
+          if (!useQueryRange && resp.code == 200 && offset == 0L && crTotal <= 0L) {
+            fullFile200 = true
+            val contentLen = resp.body?.contentLength() ?: -1L
+            if (contentLen > 0L) knownTotal = contentLen
+          }
+
+          val body = resp.body ?: run {
+            chunkFailed = true
+            return@executeCancellable
+          }
           body.byteStream().use { input ->
-            val buf = ByteArray(16 * 1024)
+            val buf = ByteArray(32 * 1024)
             while (true) {
+              ctx.ensureActive()
               val read = input.read(buf)
               if (read == -1) break
               output.write(buf, 0, read)
               offset += read
               chunkBytes += read
-              val progress = if (knownTotal > 0L) {
-                (offset.toFloat() / knownTotal.toFloat()).coerceIn(0.02f, 0.98f)
-              } else {
-                (0.15f + (offset / (6f * 1024f * 1024f)) * 0.8f).coerceIn(0.15f, 0.96f)
+              val now = System.currentTimeMillis()
+              if (now - lastEmitMs >= PROGRESS_THROTTLE_MS || offset - lastEmitBytes >= PROGRESS_THROTTLE_BYTES) {
+                lastEmitMs = now
+                lastEmitBytes = offset
+                val progress = if (knownTotal > 0L) {
+                  (offset.toFloat() / knownTotal.toFloat()).coerceIn(0.02f, 0.98f)
+                } else {
+                  (0.15f + (offset / (6f * 1024f * 1024f)) * 0.8f).coerceIn(0.15f, 0.96f)
+                }
+                onProgress(DownloadProgressInfo(progress, offset, knownTotal))
               }
-              onProgress(DownloadProgressInfo(progress, offset, knownTotal))
             }
           }
         }
 
-        if (reachedEof) break
-        if (chunkBytes == 0L) {
-          if (knownTotal <= 0L && offset > 0L) break
+        if (fullFile200 || reachedEof) break
+        if (chunkFailed || chunkBytes == 0L) {
+          if (chunkBytes == 0L && !chunkFailed && knownTotal <= 0L && offset > 0L) break
+          // Resume seamlessly from offset with the alternate range mechanism if chunk 0 already succeeded
+          if (offset > 0L && !switchedRangeModeMidStream && chunkBytes == 0L) {
+            switchedRangeModeMidStream = true
+            useQueryRange = !useQueryRange
+            continue
+          }
           return DownloadAttemptResult(false, lastCode)
         }
         if (knownTotal <= 0L && chunkBytes < CHUNK_SIZE_BYTES) {
@@ -303,90 +385,14 @@ object SongDownloader {
     return DownloadAttemptResult(ok, lastCode)
   }
 
-  private fun downloadWithHeaderRangeChunks(
-    streamUrl: String,
-    userAgent: String,
-    initialTotalBytes: Long,
-    appFile: File,
-    onProgress: (DownloadProgressInfo) -> Unit
-  ): DownloadAttemptResult {
-    if (appFile.exists()) appFile.delete()
-    val cleanUrl = YoutubeExtractor.sanitizeGoogleVideoUrl(streamUrl)
-    var knownTotal = initialTotalBytes
-    var offset = 0L
-    var lastCode = 0
-
-    FileOutputStream(appFile).use { output ->
-      while (knownTotal <= 0L || offset < knownTotal) {
-        val end = if (knownTotal > 0L) {
-          minOf(offset + CHUNK_SIZE_BYTES - 1L, knownTotal - 1L)
-        } else {
-          offset + CHUNK_SIZE_BYTES - 1L
-        }
-        val req = applyStreamHeaders(
-          Request.Builder().url(cleanUrl).header("Range", "bytes=$offset-$end"),
-          cleanUrl,
-          userAgent
-        ).build()
-
-        var chunkBytes = 0L
-        var fullFile200 = false
-        var reachedEof = false
-
-        client.newCall(req).execute().use { resp ->
-          lastCode = resp.code
-          if (resp.code == 416 && offset > 0L) {
-            reachedEof = true
-            return@use
-          }
-          if ((!resp.isSuccessful && resp.code != 206) || isHtmlResponse(resp.header("Content-Type"))) {
-            return DownloadAttemptResult(false, lastCode)
-          }
-
-          val crTotal = parseTotalFromContentRange(resp.header("Content-Range"))
-          if (crTotal > 0L) knownTotal = crTotal
-
-          // If server ignored Range header and sent the whole stream with HTTP 200 on chunk 0
-          if (resp.code == 200 && offset == 0L && crTotal <= 0L) {
-            fullFile200 = true
-            val contentLen = resp.body?.contentLength() ?: -1L
-            if (contentLen > 0L) knownTotal = contentLen
-          }
-
-          val body = resp.body ?: return DownloadAttemptResult(false, lastCode)
-          body.byteStream().use { input ->
-            val buf = ByteArray(16 * 1024)
-            while (true) {
-              val read = input.read(buf)
-              if (read == -1) break
-              output.write(buf, 0, read)
-              offset += read
-              chunkBytes += read
-              val progress = if (knownTotal > 0L) {
-                (offset.toFloat() / knownTotal.toFloat()).coerceIn(0.02f, 0.98f)
-              } else {
-                (0.15f + (offset / (6f * 1024f * 1024f)) * 0.8f).coerceIn(0.15f, 0.96f)
-              }
-              onProgress(DownloadProgressInfo(progress, offset, knownTotal))
-            }
-          }
-        }
-
-        if (fullFile200 || reachedEof) break
-        if (chunkBytes == 0L) {
-          if (knownTotal <= 0L && offset > 0L) break
-          return DownloadAttemptResult(false, lastCode)
-        }
-        if (knownTotal <= 0L && chunkBytes < CHUNK_SIZE_BYTES) {
-          break
-        }
-      }
-      output.flush()
+  private fun formatDownloadFailureMessage(httpCode: Int, timedOut: Boolean): String {
+    return when {
+      httpCode == 403 -> "YouTube stream blocked (HTTP 403). Try another format or retry."
+      httpCode == 404 || httpCode == 410 -> "Audio stream expired (HTTP $httpCode). Re-analyze link and retry."
+      httpCode > 0 -> "Download failed (HTTP $httpCode). Please try again."
+      timedOut -> "Download timed out. Check your connection and try again."
+      else -> "Download failed. Please try again."
     }
-
-    val ok = appFile.exists() && appFile.length() > 0L
-    if (!ok && appFile.exists()) appFile.delete()
-    return DownloadAttemptResult(ok, lastCode)
   }
 
   suspend fun downloadFormatToApp(
@@ -413,6 +419,20 @@ object SongDownloader {
     val cleanPrimaryUrl = YoutubeExtractor.sanitizeGoogleVideoUrl(streamUrl)
     val defaultUa = resolveEffectiveUserAgent(cleanPrimaryUrl, format.requiredUserAgent)
 
+    // Keep progress strictly monotonic across fallback modes/candidates so the UI bar never jumps backwards.
+    var maxReportedFraction = 0.02f
+    var maxReportedBytes = 0L
+    val reportMonotonicProgress: (DownloadProgressInfo) -> Unit = { info ->
+      val nextFraction = info.fraction.coerceIn(maxReportedFraction, 0.99f)
+      val nextBytes = info.downloadedBytes.coerceAtLeast(maxReportedBytes)
+      val effectiveTotal = if (info.totalBytes > 0L) info.totalBytes else format.contentLengthBytes
+      if (nextFraction > maxReportedFraction || nextBytes > maxReportedBytes) {
+        maxReportedFraction = nextFraction
+        maxReportedBytes = nextBytes
+        onProgress(DownloadProgressInfo(nextFraction, nextBytes, effectiveTotal))
+      }
+    }
+
     try {
       onProgress(DownloadProgressInfo(0.02f, 0L, format.contentLengthBytes))
 
@@ -432,67 +452,80 @@ object SongDownloader {
             }
           }
         }
-      }.distinctBy { "${it.url}__${it.userAgent}" }
+      }.distinctBy { "${it.url}__${it.userAgent}" }.take(6)
 
       var succeeded = false
       var lastHttpCode = 0
+      var anyTimedOut = false
 
       candidateLoop@ for (candidate in candidates) {
+        currentCoroutineContext().ensureActive()
         val isGoogleVideo = candidate.url.contains("googlevideo.com", ignoreCase = true)
         val modesToTry = buildList {
           add(candidate.downloadMode)
-          if (isGoogleVideo) add(StreamDownloadMode.QUERY_RANGE)
-          add(StreamDownloadMode.HEADER_RANGE)
+          if (isGoogleVideo) {
+            add(StreamDownloadMode.QUERY_RANGE)
+            add(StreamDownloadMode.HEADER_RANGE)
+          }
           add(StreamDownloadMode.DIRECT)
         }.distinct()
 
         for (mode in modesToTry) {
-          val attempt = runCatching {
+          currentCoroutineContext().ensureActive()
+          val attempt = try {
             when (mode) {
-              StreamDownloadMode.QUERY_RANGE -> downloadWithQueryRangeChunks(
+              StreamDownloadMode.QUERY_RANGE -> downloadWithRangeChunks(
                 streamUrl = candidate.url,
                 userAgent = candidate.userAgent,
                 initialTotalBytes = format.contentLengthBytes,
                 appFile = appFile,
-                onProgress = onProgress
+                preferQueryRange = true,
+                onProgress = reportMonotonicProgress
               )
-              StreamDownloadMode.HEADER_RANGE -> downloadWithHeaderRangeChunks(
+              StreamDownloadMode.HEADER_RANGE -> downloadWithRangeChunks(
                 streamUrl = candidate.url,
                 userAgent = candidate.userAgent,
                 initialTotalBytes = format.contentLengthBytes,
                 appFile = appFile,
-                onProgress = onProgress
+                preferQueryRange = false,
+                onProgress = reportMonotonicProgress
               )
               StreamDownloadMode.DIRECT -> downloadDirect(
                 streamUrl = candidate.url,
                 userAgent = candidate.userAgent,
                 initialTotalBytes = format.contentLengthBytes,
                 appFile = appFile,
-                onProgress = onProgress
+                onProgress = reportMonotonicProgress
               )
             }
-          }.getOrElse {
+          } catch (ce: CancellationException) {
+            if (appFile.exists()) appFile.delete()
+            throw ce
+          } catch (e: InterruptedIOException) {
+            if (appFile.exists()) appFile.delete()
+            DownloadAttemptResult(false, lastHttpCode, timedOut = true)
+          } catch (_: Throwable) {
             if (appFile.exists()) appFile.delete()
             DownloadAttemptResult(false, lastHttpCode)
           }
 
           if (attempt.httpCode > 0) lastHttpCode = attempt.httpCode
+          if (attempt.timedOut) anyTimedOut = true
           if (attempt.succeeded && appFile.exists() && appFile.length() > 0L) {
             succeeded = true
             break@candidateLoop
           }
           if (appFile.exists()) appFile.delete()
+          // Skip redundant range/direct retries on non-googlevideo URLs that already returned hard 403/404/410
+          if (!isGoogleVideo && (attempt.httpCode == 403 || attempt.httpCode == 404 || attempt.httpCode == 410)) {
+            break
+          }
         }
       }
 
       if (!succeeded || !appFile.exists() || appFile.length() == 0L) {
         if (appFile.exists()) appFile.delete()
-        val msg = if (lastHttpCode > 0) {
-          "Download failed (HTTP $lastHttpCode)"
-        } else {
-          "Download failed. Please try again."
-        }
-        return@withContext Result.failure(Exception(msg))
+        return@withContext Result.failure(Exception(formatDownloadFailureMessage(lastHttpCode, anyTimedOut)))
       }
 
       val actualDurationSec = measureDurationSeconds(appFile, format.durationSeconds)

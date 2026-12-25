@@ -13,9 +13,9 @@ class CrashFixStabilityTest {
 
   @Test
   fun release248_metadataAndVersionCodeAreConsistent() {
-    assertEquals("2.18.0", BuildConfig.VERSION_NAME)
-    assertEquals(21800, BuildConfig.VERSION_CODE)
-    assertTrue("Release 2.18.0 versionCode must exceed 2.17.0 (21700)", BuildConfig.VERSION_CODE > 21700)
+    assertEquals("2.18.1", BuildConfig.VERSION_NAME)
+    assertEquals(21801, BuildConfig.VERSION_CODE)
+    assertTrue("Release 2.18.1 versionCode must exceed 2.18.0 (21800)", BuildConfig.VERSION_CODE > 21800)
     assertTrue("BuildConfig.BUILD_TIMESTAMP_MS must be non-zero so same-version installs are recognized as up-to-date", BuildConfig.BUILD_TIMESTAMP_MS >= 1795858800000L)
     assertEquals(4, com.example.ui.screens.ONBOARDING_SLIDE_COUNT)
     assertTrue(com.example.ui.screens.MINI_PLAYER_HIGH_REFRESH_OPTIMIZED)
@@ -1039,7 +1039,7 @@ class CrashFixStabilityTest {
 
   @Test
   fun remoteJsonUpdateChecker_granularVersioningAndTimestamps_workEndToEnd() {
-    assertEquals(21800, BuildConfig.VERSION_CODE)
+    assertEquals(21801, BuildConfig.VERSION_CODE)
     assertEquals(20301L, com.example.data.GitHubUpdater.deriveVersionCodeFromTag("v2.3.1"))
     assertEquals(20301L, com.example.data.GitHubUpdater.deriveVersionCodeFromTag("v2.3.1+20301"))
     assertEquals(20312L, com.example.data.GitHubUpdater.deriveVersionCodeFromTag("v2.3.1.2"))
@@ -1847,17 +1847,17 @@ class CrashFixStabilityTest {
       buildTimestampMs = BuildConfig.BUILD_TIMESTAMP_MS
     )
     val currentRemoteManifest = com.example.data.RemoteVersionInfo(
-      versionName = "2.18.0",
-      versionCode = 21800L,
-      releaseDate = "2026-12-24",
-      apkUrl = "https://github.com/MEYYYNASH/AURIX/releases/download/v2.18.0/AURIX-v2.18.0.apk",
+      versionName = "2.18.1",
+      versionCode = 21801L,
+      releaseDate = "2026-12-25",
+      apkUrl = "https://github.com/MEYYYNASH/AURIX/releases/download/v2.18.1/AURIX-v2.18.1.apk",
       sha256 = "",
-      notes = listOf("v2.18.0"),
-      releasePageUrl = "https://github.com/MEYYYNASH/AURIX/releases/tag/v2.18.0",
-      releaseTimestampMs = 1798200000000L
+      notes = listOf("v2.18.1"),
+      releasePageUrl = "https://github.com/MEYYYNASH/AURIX/releases/tag/v2.18.1",
+      releaseTimestampMs = 1798250000000L
     )
     assertFalse(
-      "Installed v2.18.0 must NOT think an update is still needed against v2.18.0 version.json",
+      "Installed v2.18.1 must NOT think an update is still needed against v2.18.1 version.json",
       com.example.data.UpdateManager.isReleaseNewerThanInstalled(currentInstalled, currentRemoteManifest)
     )
     assertEquals(5, com.example.widget.NowPlayingStudioSize.entries.size)

@@ -2916,6 +2916,14 @@ private fun YoutubeAnalysisResultCard(
           } else {
             String.format(Locale.US, "%.2f MB", downloadState.downloadedBytes / (1024f * 1024f))
           }
+          val isMirrorSwitch = downloadState.formatLabel.startsWith("Switching", ignoreCase = true) ||
+            downloadState.formatLabel.startsWith("Retrying", ignoreCase = true)
+          val statusTitle = if (isMirrorSwitch) downloadState.formatLabel else "Downloading ${downloadState.formatLabel}"
+          val statusMetric = if (isMirrorSwitch && downloadState.downloadedBytes <= 0L) {
+            "$pct%"
+          } else {
+            "$pct% ($bytesText)"
+          }
           Column(
             modifier = Modifier
               .fillMaxWidth()
@@ -2931,7 +2939,7 @@ private fun YoutubeAnalysisResultCard(
               verticalAlignment = Alignment.CenterVertically
             ) {
               Text(
-                text = "Downloading ${downloadState.formatLabel}",
+                text = statusTitle,
                 style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
@@ -2940,7 +2948,7 @@ private fun YoutubeAnalysisResultCard(
               )
               Spacer(modifier = Modifier.width(8.dp))
               Text(
-                text = "$pct% ($bytesText)",
+                text = statusMetric,
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.primary
               )
@@ -3077,7 +3085,7 @@ private fun YoutubeAnalysisResultCard(
             CircularProgressIndicator(
               modifier = Modifier.size(18.dp),
               strokeWidth = 2.dp,
-              color = Color.White
+              color = MaterialTheme.colorScheme.onPrimary
             )
           } else {
             Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(19.dp))

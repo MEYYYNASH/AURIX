@@ -216,22 +216,22 @@ object YoutubeExtractor {
   private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
   private val client = OkHttpClient.Builder()
-    .connectTimeout(10, TimeUnit.SECONDS)
-    .readTimeout(20, TimeUnit.SECONDS)
+    .connectTimeout(6, TimeUnit.SECONDS)
+    .readTimeout(10, TimeUnit.SECONDS)
     .followRedirects(true)
     .followSslRedirects(true)
     .build()
 
   private val newPipeHttpClient = OkHttpClient.Builder()
-    .connectTimeout(15, TimeUnit.SECONDS)
-    .readTimeout(30, TimeUnit.SECONDS)
+    .connectTimeout(8, TimeUnit.SECONDS)
+    .readTimeout(14, TimeUnit.SECONDS)
     .followRedirects(true)
     .followSslRedirects(true)
     .build()
 
   private val probeClient = OkHttpClient.Builder()
-    .connectTimeout(6, TimeUnit.SECONDS)
-    .readTimeout(8, TimeUnit.SECONDS)
+    .connectTimeout(4, TimeUnit.SECONDS)
+    .readTimeout(5, TimeUnit.SECONDS)
     .followRedirects(true)
     .followSslRedirects(true)
     .build()
@@ -1380,9 +1380,15 @@ object YoutubeExtractor {
 
   suspend fun extractFullAudio(
     videoId: String,
-    skipClients: Set<String> = emptySet()
+    skipClients: Set<String> = emptySet(),
+    skipUrls: Set<String> = emptySet(),
+    maxTotalBudgetMs: Long = 28_000L
   ): ExtractedYoutubeData? = withContext(Dispatchers.IO) {
     if (videoId.isBlank()) return@withContext null
+
+    val startedAtMs = System.currentTimeMillis()
+    val deadlineMs = startedAtMs + maxTotalBudgetMs.coerceAtLeast(4_000L)
+    fun budgetRemaining(): Boolean = System.currentTimeMillis() < deadlineMs
 
     var lastTitle = ""
     var lastAuthor = ""
@@ -1393,7 +1399,7 @@ object YoutubeExtractor {
     val progressiveBackups = mutableListOf<AudioFormatOption>()
 
     // 1. Primary: NewPipeExtractor (full JS signature & n-parameter deobfuscation + client rotation)
-    if ("NEWPIPE" !in skipClients) {
+    if ("NEWPIPE" !in skipClients && budgetRemaining()) {
       currentCoroutineContext().ensureActive()
       val npAttempt = cancellableRunCatching { fetchFromNewPipeExtractor(videoId) }.getOrNull()
       if (npAttempt != null) {
@@ -1403,7 +1409,7 @@ object YoutubeExtractor {
         if (npAttempt.durationSeconds > 0L) lastDurationSec = npAttempt.durationSeconds
         if (!npAttempt.extractorError.isNullOrBlank()) lastReason = npAttempt.extractorError
 
-        val verifiedNp = verifyFormatList(npAttempt.adaptiveFormats)
+        val verifiedNp = verifyFormatList(npAttempt.adaptiveFormats, skipUrls, deadlineMs)
         if (verifiedNp.isNotEmpty()) {
           return@withContext ExtractedYoutubeData(
             videoId = videoId,
@@ -1421,6 +1427,7 @@ object YoutubeExtractor {
 
     // 2. Direct InnerTube clients (verified at both byte 0 and chunk 1)
     for (profile in innerTubeProfiles) {
+      if (!budgetRemaining()) break
       if (profile.clientName in skipClients) continue
       currentCoroutineContext().ensureActive()
       val attempt = cancellableRunCatching { fetchFromInnerTube(videoId, profile) }.getOrNull() ?: continue
@@ -1430,7 +1437,7 @@ object YoutubeExtractor {
       if (attempt.durationSeconds > 0L) lastDurationSec = attempt.durationSeconds
       if (!attempt.extractorError.isNullOrBlank()) lastReason = attempt.extractorError
 
-      val verifiedAdaptive = verifyFormatList(attempt.adaptiveFormats)
+      val verifiedAdaptive = verifyFormatList(attempt.adaptiveFormats, skipUrls, deadlineMs)
       if (verifiedAdaptive.isNotEmpty()) {
         return@withContext ExtractedYoutubeData(
           videoId = videoId,
@@ -1447,6 +1454,7 @@ object YoutubeExtractor {
 
     // 3. Piped public instances (server-side deciphered & proxied)
     for (base in basePipedMirrors) {
+      if (!budgetRemaining()) break
       currentCoroutineContext().ensureActive()
       val attempt = cancellableRunCatching { fetchFromPiped(base, videoId) }.getOrNull() ?: continue
       if (attempt.title.isNotBlank()) lastTitle = attempt.title
@@ -1454,7 +1462,7 @@ object YoutubeExtractor {
       if (attempt.thumbnailUrl.isNotBlank()) lastThumb = attempt.thumbnailUrl
       if (attempt.durationSeconds > 0L) lastDurationSec = attempt.durationSeconds
 
-      val verifiedPiped = verifyFormatList(attempt.audioFormats)
+      val verifiedPiped = verifyFormatList(attempt.audioFormats, skipUrls, deadlineMs)
       if (verifiedPiped.isNotEmpty()) {
         return@withContext ExtractedYoutubeData(
           videoId = videoId,
@@ -1469,6 +1477,7 @@ object YoutubeExtractor {
 
     // 4. Invidious public instances (checks direct URL AND Invidious `local=true` server proxy)
     for (base in getInvidiousMirrors()) {
+      if (!budgetRemaining()) break
       currentCoroutineContext().ensureActive()
       val attempt = cancellableRunCatching { fetchFromInvidious(base, videoId) }.getOrNull() ?: continue
       if (attempt.title.isNotBlank()) lastTitle = attempt.title
@@ -1476,7 +1485,7 @@ object YoutubeExtractor {
       if (attempt.thumbnailUrl.isNotBlank()) lastThumb = attempt.thumbnailUrl
       if (attempt.durationSeconds > 0L) lastDurationSec = attempt.durationSeconds
 
-      val verifiedInv = verifyFormatList(attempt.audioFormats)
+      val verifiedInv = verifyFormatList(attempt.audioFormats, skipUrls, deadlineMs)
       if (verifiedInv.isNotEmpty()) {
         return@withContext ExtractedYoutubeData(
           videoId = videoId,
@@ -1490,29 +1499,34 @@ object YoutubeExtractor {
     }
 
     // 5. Direct Invidious local=true proxy endpoints
-    val proxyFallbacks = probeDirectInvidiousProxies(videoId, lastDurationSec)
-    if (proxyFallbacks.isNotEmpty()) {
-      return@withContext ExtractedYoutubeData(
-        videoId = videoId,
-        title = lastTitle,
-        author = lastAuthor,
-        thumbnailUrl = lastThumb,
-        durationSeconds = lastDurationSec,
-        audioFormats = proxyFallbacks
-      )
+    if (budgetRemaining()) {
+      val proxyFallbacks = probeDirectInvidiousProxies(videoId, lastDurationSec)
+        .filter { sanitizeGoogleVideoUrl(it.streamUrl) !in skipUrls }
+      if (proxyFallbacks.isNotEmpty()) {
+        return@withContext ExtractedYoutubeData(
+          videoId = videoId,
+          title = lastTitle,
+          author = lastAuthor,
+          thumbnailUrl = lastThumb,
+          durationSeconds = lastDurationSec,
+          audioFormats = proxyFallbacks
+        )
+      }
     }
 
     // 6. Progressive MP4 fallback (itag=18)
-    val verifiedProgressive = verifyFormatList(progressiveBackups)
-    if (verifiedProgressive.isNotEmpty()) {
-      return@withContext ExtractedYoutubeData(
-        videoId = videoId,
-        title = lastTitle,
-        author = lastAuthor,
-        thumbnailUrl = lastThumb,
-        durationSeconds = lastDurationSec,
-        audioFormats = verifiedProgressive
-      )
+    if (progressiveBackups.isNotEmpty() && budgetRemaining()) {
+      val verifiedProgressive = verifyFormatList(progressiveBackups, skipUrls, deadlineMs)
+      if (verifiedProgressive.isNotEmpty()) {
+        return@withContext ExtractedYoutubeData(
+          videoId = videoId,
+          title = lastTitle,
+          author = lastAuthor,
+          thumbnailUrl = lastThumb,
+          durationSeconds = lastDurationSec,
+          audioFormats = verifiedProgressive
+        )
+      }
     }
 
     if (lastTitle.isNotBlank() || !lastReason.isNullOrBlank()) {
@@ -1550,16 +1564,23 @@ object YoutubeExtractor {
     videoId: String,
     preferredExtension: String,
     failedFormatId: String? = null,
-    additionalSkipClients: Set<String> = emptySet()
+    additionalSkipClients: Set<String> = emptySet(),
+    skipUrls: Set<String> = emptySet()
   ): AudioFormatOption? = withContext(Dispatchers.IO) {
     val skipSet = buildSet {
       addAll(additionalSkipClients)
       resolveClientTagFromFormatId(failedFormatId)?.let { add(it) }
     }
-    val fresh = extractFullAudio(videoId, skipClients = skipSet)
-      ?: if (skipSet.isNotEmpty()) extractFullAudio(videoId) else null
-    fresh?.audioFormats?.firstOrNull { it.extension.equals(preferredExtension, ignoreCase = true) }
-      ?: fresh?.audioFormats?.firstOrNull()
+    val fresh = extractFullAudio(
+      videoId = videoId,
+      skipClients = skipSet,
+      skipUrls = skipUrls,
+      maxTotalBudgetMs = 12_000L
+    )
+    val candidates = fresh?.audioFormats.orEmpty()
+      .filter { sanitizeGoogleVideoUrl(it.streamUrl) !in skipUrls }
+    candidates.firstOrNull { it.extension.equals(preferredExtension, ignoreCase = true) }
+      ?: candidates.firstOrNull()
   }
 
   private fun fetchFromNewPipeExtractor(videoId: String): InnerTubeAttempt {
@@ -1675,22 +1696,30 @@ object YoutubeExtractor {
     )
   }
 
-  private fun verifyFormatList(formats: List<AudioFormatOption>): List<AudioFormatOption> {
+  private fun verifyFormatList(
+    formats: List<AudioFormatOption>,
+    skipUrls: Set<String> = emptySet(),
+    deadlineMs: Long = Long.MAX_VALUE
+  ): List<AudioFormatOption> {
     if (formats.isEmpty()) return emptyList()
 
     val verified = mutableListOf<AudioFormatOption>()
-    // Group by extension ("m4a", "webm", "mp4"), retrying up to 3 formats per extension if the first itag is 403-gated.
+    // Group by extension ("m4a", "webm", "mp4"), retrying up to 2 formats per extension if the first itag is 403-gated.
     val modeByExt = mutableMapOf<String, Pair<StreamDownloadMode, String>>()
     val failedProbesByExt = mutableMapOf<String, Int>()
 
     for (fmt in formats) {
+      if (System.currentTimeMillis() >= deadlineMs) break
       val extKey = fmt.extension.lowercase(Locale.US)
+      val cleanCandidateUrl = sanitizeGoogleVideoUrl(fmt.streamUrl)
+      if (cleanCandidateUrl in skipUrls) continue
+
       val existing = modeByExt[extKey]
       if (existing == null) {
         val priorFailures = failedProbesByExt[extKey] ?: 0
-        if (priorFailures >= 3) continue
+        if (priorFailures >= 2) continue
 
-        val cleanPrimaryUrl = sanitizeGoogleVideoUrl(fmt.streamUrl)
+        val cleanPrimaryUrl = cleanCandidateUrl
         val primaryUa = fmt.requiredUserAgent?.takeIf {
           it.isNotBlank() && (!cleanPrimaryUrl.contains("googlevideo.com", ignoreCase = true) || it != "AURIX-Android")
         } ?: inferPrimaryUserAgentForUrl(cleanPrimaryUrl) ?: NewPipeOkHttpDownloader.DESKTOP_CHROME_UA
@@ -1699,7 +1728,7 @@ object YoutubeExtractor {
         var workingUrl = cleanPrimaryUrl
         var workingUa = primaryUa
 
-        if (foundMode == null) {
+        if (foundMode == null && System.currentTimeMillis() < deadlineMs) {
           val fallbackList = buildList {
             addAll(fmt.fallbackCandidates)
             if (cleanPrimaryUrl.contains("googlevideo.com", ignoreCase = true)) {
@@ -1709,9 +1738,10 @@ object YoutubeExtractor {
                 }
               }
             }
-          }.distinctBy { "${it.url}__${it.userAgent}" }
+          }.distinctBy { "${it.url}__${it.userAgent}" }.take(2)
 
           for (cand in fallbackList) {
+            if (System.currentTimeMillis() >= deadlineMs) break
             val cleanCandUrl = sanitizeGoogleVideoUrl(cand.url)
             val candMode = probeWorkingDownloadMode(cleanCandUrl, cand.userAgent, fmt.contentLengthBytes)
             if (candMode != null) {

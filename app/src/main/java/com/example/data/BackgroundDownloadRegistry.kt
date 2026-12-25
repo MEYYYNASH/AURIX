@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
@@ -73,6 +74,7 @@ object BackgroundDownloadRegistry {
   private val queueLock = Any()
   private val queueMap = LinkedHashMap<String, DownloadQueueItem>()
   private val activeJobs = ConcurrentHashMap<String, Job>()
+  private val userCancelledKeys = ConcurrentHashMap.newKeySet<String>()
 
   private val _queueItems = MutableStateFlow<List<DownloadQueueItem>>(emptyList())
   val queueItems: StateFlow<List<DownloadQueueItem>> = _queueItems.asStateFlow()
@@ -330,19 +332,24 @@ object BackgroundDownloadRegistry {
               var activeFmt: AudioFormatOption = initialFormat
               var fmtLabel = "${activeFmt.formatLabel} (${activeFmt.qualityLabel})"
               val failedClients = mutableSetOf<String>()
+              val triedUrls = mutableSetOf<String>()
+              var highWaterFraction = 0.05f
 
               suspend fun runAttempt(fmt: AudioFormatOption, label: String): Result<SavedAudioResult> {
+                triedUrls.add(YoutubeExtractor.sanitizeGoogleVideoUrl(fmt.streamUrl))
                 return SongDownloader.downloadFormatToApp(
                   context = appContext,
                   title = song.title,
                   artist = song.artist,
                   format = fmt
                 ) { info ->
-                  _songDownloadProgress.update { it + (song.id to info.fraction) }
+                  val clampedFraction = info.fraction.coerceAtLeast(highWaterFraction)
+                  highWaterFraction = clampedFraction
+                  _songDownloadProgress.update { it + (song.id to clampedFraction) }
                   _activeTrackNotifications.update { current ->
                     val existing = current[song.id]
                     if (existing != null) {
-                      current + (song.id to existing.copy(fraction = info.fraction, statusHint = label))
+                      current + (song.id to existing.copy(fraction = clampedFraction, statusHint = label))
                     } else {
                       current
                     }
@@ -350,7 +357,7 @@ object BackgroundDownloadRegistry {
                   updateQueueItem(song.id) {
                     it.copy(
                       status = DownloadQueueStatus.DOWNLOADING,
-                      progress = info.fraction,
+                      progress = clampedFraction,
                       statusHint = label,
                       updatedAtMs = System.currentTimeMillis()
                     )
@@ -360,23 +367,28 @@ object BackgroundDownloadRegistry {
 
               var dlRes = runAttempt(activeFmt, fmtLabel)
               var retryAttempt = 0
-              while (dlRes.isFailure && retryAttempt < 3) {
+              while (dlRes.isFailure && retryAttempt < 2) {
                 retryAttempt++
                 YoutubeExtractor.resolveClientTagFromFormatId(activeFmt.id)?.let { failedClients.add(it) }
-                val mirrorHint = "Switching stream mirror ($retryAttempt/3)..."
+                val mirrorHint = "Switching stream mirror ($retryAttempt/2)..."
                 updateQueueItem(song.id) {
                   it.copy(
                     statusHint = mirrorHint,
+                    progress = highWaterFraction,
                     updatedAtMs = System.currentTimeMillis()
                   )
                 }
-                val refreshed = YoutubeExtractor.extractFreshWorkingFormat(
-                  videoId = youtubeVideoId,
-                  preferredExtension = activeFmt.extension.lowercase(Locale.US),
-                  failedFormatId = activeFmt.id,
-                  additionalSkipClients = failedClients
-                ) ?: break
-                if (refreshed.streamUrl == activeFmt.streamUrl && refreshed.requiredUserAgent == activeFmt.requiredUserAgent) {
+                val refreshed = withTimeoutOrNull(14_000L) {
+                  YoutubeExtractor.extractFreshWorkingFormat(
+                    videoId = youtubeVideoId,
+                    preferredExtension = activeFmt.extension.lowercase(Locale.US),
+                    failedFormatId = activeFmt.id,
+                    additionalSkipClients = failedClients,
+                    skipUrls = triedUrls
+                  )
+                } ?: break
+                val normalizedRefreshedUrl = YoutubeExtractor.sanitizeGoogleVideoUrl(refreshed.streamUrl)
+                if (normalizedRefreshedUrl in triedUrls) {
                   break
                 }
                 activeFmt = refreshed
@@ -460,17 +472,31 @@ object BackgroundDownloadRegistry {
         _songDownloadProgress.update { it - song.id }
         _activeTrackNotifications.update { it - song.id }
         activeJobs.remove(song.id)
-        updateQueueItem(song.id) {
-          if (it.status == DownloadQueueStatus.QUEUED || it.status == DownloadQueueStatus.DOWNLOADING) {
+        val wasUserCancelled = userCancelledKeys.remove(song.id)
+        if (wasUserCancelled) {
+          updateQueueItem(song.id) {
+            if (it.status == DownloadQueueStatus.QUEUED || it.status == DownloadQueueStatus.DOWNLOADING) {
+              it.copy(
+                status = DownloadQueueStatus.CANCELLED,
+                statusHint = "Stopped",
+                errorMessage = null,
+                updatedAtMs = System.currentTimeMillis()
+              )
+            } else {
+              it
+            }
+          }
+        } else {
+          val msg = "Download was interrupted. Tap to retry."
+          updateQueueItem(song.id) {
             it.copy(
-              status = DownloadQueueStatus.CANCELLED,
-              statusHint = "Stopped",
-              errorMessage = null,
+              status = DownloadQueueStatus.FAILED,
+              statusHint = "Failed",
+              errorMessage = msg,
               updatedAtMs = System.currentTimeMillis()
             )
-          } else {
-            it
           }
+          _feedbackEvents.tryEmit(DownloadFeedbackEvent(msg, isError = true))
         }
         throw ce
       } catch (e: Throwable) {
@@ -502,10 +528,11 @@ object BackgroundDownloadRegistry {
     isFavoriteProvider: (String) -> Boolean = { false }
   ) {
     val appContext = context.applicationContext
-    val currentState = _videoDownloadStates.value[analysis.videoId]
-    if (currentState is YoutubeDownloadState.Downloading) return
-
     val notifKey = "yt_fmt_${analysis.videoId}"
+    val currentState = _videoDownloadStates.value[analysis.videoId]
+    if (currentState is YoutubeDownloadState.Downloading || activeJobs[notifKey]?.isActive == true) return
+    userCancelledKeys.remove(notifKey)
+
     var activeFormat = initialFormat
     var formatLabel = "${activeFormat.formatLabel} (${activeFormat.qualityLabel})"
 
@@ -563,93 +590,35 @@ object BackgroundDownloadRegistry {
 
     val job = scope.launch {
       try {
-        var downloadRes = SongDownloader.downloadFormatToApp(
-          context = appContext,
-          title = analysis.matchedTrackTitle,
-          artist = analysis.matchedArtist,
-          format = activeFormat
-        ) { progressInfo ->
-          updateVideoState(
-            YoutubeDownloadState.Downloading(
-              progress = progressInfo.fraction,
-              downloadedBytes = progressInfo.downloadedBytes,
-              totalBytes = progressInfo.totalBytes,
-              formatLabel = formatLabel
-            )
-          )
-          _activeTrackNotifications.update { current ->
-            val existing = current[notifKey]
-            if (existing != null) {
-              current + (notifKey to existing.copy(fraction = progressInfo.fraction, statusHint = formatLabel))
-            } else {
-              current
-            }
-          }
-          updateQueueItem(notifKey) {
-            it.copy(
-              status = DownloadQueueStatus.DOWNLOADING,
-              progress = progressInfo.fraction,
-              statusHint = formatLabel,
-              updatedAtMs = System.currentTimeMillis()
-            )
-          }
-        }
+        var highWaterProgress = 0.02f
+        var highWaterBytes = 0L
+        val triedUrls = mutableSetOf<String>()
 
-        val canRefreshYoutubeMirror = !isTikTok && !isDirectAudio && analysis.videoId.length == 11
-        val failedClients = mutableSetOf<String>()
-        var retryRound = 0
-        while (downloadRes.isFailure && canRefreshYoutubeMirror && retryRound < 3) {
-          retryRound++
-          YoutubeExtractor.resolveClientTagFromFormatId(activeFormat.id)?.let { failedClients.add(it) }
-          val mirrorHint = "Switching stream mirror ($retryRound/3)..."
-          updateVideoState(
-            YoutubeDownloadState.Downloading(
-              progress = 0.04f,
-              downloadedBytes = 0L,
-              totalBytes = activeFormat.contentLengthBytes,
-              formatLabel = mirrorHint
-            )
-          )
-          _activeTrackNotifications.update { current ->
-            val existing = current[notifKey]
-            if (existing != null) {
-              current + (notifKey to existing.copy(fraction = 0.04f, statusHint = mirrorHint))
-            } else {
-              current
-            }
-          }
-          updateQueueItem(notifKey) {
-            it.copy(statusHint = mirrorHint, updatedAtMs = System.currentTimeMillis())
-          }
-          val refreshed = YoutubeExtractor.extractFreshWorkingFormat(
-            videoId = analysis.videoId,
-            preferredExtension = activeFormat.extension,
-            failedFormatId = activeFormat.id,
-            additionalSkipClients = failedClients
-          ) ?: break
-          if (refreshed.streamUrl == activeFormat.streamUrl && refreshed.requiredUserAgent == activeFormat.requiredUserAgent) {
-            break
-          }
-          activeFormat = refreshed
-          formatLabel = "${activeFormat.formatLabel} (${activeFormat.qualityLabel})"
-          downloadRes = SongDownloader.downloadFormatToApp(
+        suspend fun runFormatAttempt(fmt: AudioFormatOption, label: String): Result<SavedAudioResult> {
+          triedUrls.add(YoutubeExtractor.sanitizeGoogleVideoUrl(fmt.streamUrl))
+          return SongDownloader.downloadFormatToApp(
             context = appContext,
             title = analysis.matchedTrackTitle,
             artist = analysis.matchedArtist,
-            format = activeFormat
+            format = fmt
           ) { progressInfo ->
+            val clampedProgress = progressInfo.fraction.coerceAtLeast(highWaterProgress)
+            val clampedBytes = progressInfo.downloadedBytes.coerceAtLeast(highWaterBytes)
+            highWaterProgress = clampedProgress
+            highWaterBytes = clampedBytes
+            val totalBytes = if (progressInfo.totalBytes > 0L) progressInfo.totalBytes else fmt.contentLengthBytes
             updateVideoState(
               YoutubeDownloadState.Downloading(
-                progress = progressInfo.fraction,
-                downloadedBytes = progressInfo.downloadedBytes,
-                totalBytes = progressInfo.totalBytes,
-                formatLabel = formatLabel
+                progress = clampedProgress,
+                downloadedBytes = clampedBytes,
+                totalBytes = totalBytes,
+                formatLabel = label
               )
             )
             _activeTrackNotifications.update { current ->
               val existing = current[notifKey]
               if (existing != null) {
-                current + (notifKey to existing.copy(fraction = progressInfo.fraction, statusHint = formatLabel))
+                current + (notifKey to existing.copy(fraction = clampedProgress, statusHint = label))
               } else {
                 current
               }
@@ -657,12 +626,59 @@ object BackgroundDownloadRegistry {
             updateQueueItem(notifKey) {
               it.copy(
                 status = DownloadQueueStatus.DOWNLOADING,
-                progress = progressInfo.fraction,
-                statusHint = formatLabel,
+                progress = clampedProgress,
+                statusHint = label,
                 updatedAtMs = System.currentTimeMillis()
               )
             }
           }
+        }
+
+        var downloadRes = runFormatAttempt(activeFormat, formatLabel)
+
+        val canRefreshYoutubeMirror = !isTikTok && !isDirectAudio && analysis.videoId.length == 11
+        val failedClients = mutableSetOf<String>()
+        var retryRound = 0
+        while (downloadRes.isFailure && canRefreshYoutubeMirror && retryRound < 2) {
+          retryRound++
+          YoutubeExtractor.resolveClientTagFromFormatId(activeFormat.id)?.let { failedClients.add(it) }
+          val mirrorHint = "Switching stream mirror ($retryRound/2)..."
+          // Hold high-water progress so the progress bar never jumps backwards while switching mirrors.
+          updateVideoState(
+            YoutubeDownloadState.Downloading(
+              progress = highWaterProgress,
+              downloadedBytes = highWaterBytes,
+              totalBytes = activeFormat.contentLengthBytes,
+              formatLabel = mirrorHint
+            )
+          )
+          _activeTrackNotifications.update { current ->
+            val existing = current[notifKey]
+            if (existing != null) {
+              current + (notifKey to existing.copy(fraction = highWaterProgress, statusHint = mirrorHint))
+            } else {
+              current
+            }
+          }
+          updateQueueItem(notifKey) {
+            it.copy(statusHint = mirrorHint, progress = highWaterProgress, updatedAtMs = System.currentTimeMillis())
+          }
+          val refreshed = withTimeoutOrNull(14_000L) {
+            YoutubeExtractor.extractFreshWorkingFormat(
+              videoId = analysis.videoId,
+              preferredExtension = activeFormat.extension,
+              failedFormatId = activeFormat.id,
+              additionalSkipClients = failedClients,
+              skipUrls = triedUrls
+            )
+          } ?: break
+          val normalizedRefreshedUrl = YoutubeExtractor.sanitizeGoogleVideoUrl(refreshed.streamUrl)
+          if (normalizedRefreshedUrl in triedUrls) {
+            break
+          }
+          activeFormat = refreshed
+          formatLabel = "${activeFormat.formatLabel} (${activeFormat.qualityLabel})"
+          downloadRes = runFormatAttempt(activeFormat, formatLabel)
         }
 
         _activeTrackNotifications.update { it - notifKey }
@@ -744,18 +760,34 @@ object BackgroundDownloadRegistry {
       } catch (ce: CancellationException) {
         _activeTrackNotifications.update { it - notifKey }
         activeJobs.remove(notifKey)
-        updateVideoState(YoutubeDownloadState.Idle)
-        updateQueueItem(notifKey) {
-          if (it.status == DownloadQueueStatus.QUEUED || it.status == DownloadQueueStatus.DOWNLOADING) {
+        val wasUserCancelled = userCancelledKeys.remove(notifKey)
+        if (wasUserCancelled) {
+          updateVideoState(YoutubeDownloadState.Idle)
+          updateQueueItem(notifKey) {
+            if (it.status == DownloadQueueStatus.QUEUED || it.status == DownloadQueueStatus.DOWNLOADING) {
+              it.copy(
+                status = DownloadQueueStatus.CANCELLED,
+                statusHint = "Stopped",
+                errorMessage = null,
+                updatedAtMs = System.currentTimeMillis()
+              )
+            } else {
+              it
+            }
+          }
+        } else {
+          val msg = "Download was interrupted. Tap to retry."
+          updateVideoState(YoutubeDownloadState.Error(msg))
+          updateQueueItem(notifKey) {
             it.copy(
-              status = DownloadQueueStatus.CANCELLED,
-              statusHint = "Stopped",
-              errorMessage = null,
+              status = DownloadQueueStatus.FAILED,
+              statusHint = "Failed",
+              errorMessage = msg,
               updatedAtMs = System.currentTimeMillis()
             )
-          } else {
-            it
           }
+          runCatching { AppNotificationHelper.notifySongDownloadFailed(appContext, notifKey, analysis.matchedTrackTitle, msg) }
+          _feedbackEvents.tryEmit(DownloadFeedbackEvent(msg, isError = true))
         }
         throw ce
       } catch (e: Throwable) {
@@ -779,6 +811,7 @@ object BackgroundDownloadRegistry {
   }
 
   fun cancelDownload(key: String, silentToast: Boolean = false): Boolean {
+    userCancelledKeys.add(key)
     val cancelledJob = activeJobs.remove(key)
     cancelledJob?.cancel()
     var hadActiveItem = false

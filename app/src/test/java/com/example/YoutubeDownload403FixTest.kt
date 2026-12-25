@@ -161,4 +161,204 @@ class YoutubeDownload403FixTest {
       }
     }
   }
+
+  @Test
+  fun downloadFormatToApp_neverEmitsBackwardsProgressAcrossFallbackRetry() {
+    runBlocking {
+      val halfSize = 200_000
+      val totalSize = 400_000
+      val fullPayload = ByteArray(totalSize) { (it % 251).toByte() }
+      val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+      server.createContext("/partial_fail") { exchange ->
+        // Sends half the payload then abruptly closes to force fallback candidate retry
+        exchange.responseHeaders.add("Content-Type", "audio/webm")
+        exchange.sendResponseHeaders(200, totalSize.toLong())
+        exchange.responseBody.use { out ->
+          out.write(fullPayload, 0, halfSize)
+          out.flush()
+        }
+      }
+      server.createContext("/working_full") { exchange ->
+        exchange.responseHeaders.add("Content-Type", "audio/webm")
+        exchange.sendResponseHeaders(200, totalSize.toLong())
+        exchange.responseBody.use { out ->
+          out.write(fullPayload)
+          out.flush()
+        }
+      }
+      server.start()
+
+      try {
+        val port = server.address.port
+        val format = AudioFormatOption(
+          id = "fmt_mono_251",
+          formatLabel = "WEBM",
+          qualityLabel = "160 kbps Opus",
+          detailLabel = "Opus · 160 kbps",
+          extension = "webm",
+          mimeType = "audio/webm",
+          streamUrl = "http://127.0.0.1:$port/partial_fail",
+          durationSeconds = 119L,
+          contentLengthBytes = totalSize.toLong(),
+          requiredUserAgent = "TestAgent/1.0",
+          downloadMode = StreamDownloadMode.DIRECT,
+          fallbackCandidates = listOf(
+            StreamCandidate(
+              url = "http://127.0.0.1:$port/working_full",
+              userAgent = "TestAgent/2.0",
+              downloadMode = StreamDownloadMode.DIRECT
+            )
+          )
+        )
+
+        val fractions = mutableListOf<Float>()
+        val bytesList = mutableListOf<Long>()
+        val context = RuntimeEnvironment.getApplication()
+        val result = SongDownloader.downloadFormatToApp(
+          context = context,
+          title = "Monotonic Progress Test",
+          artist = "AURIX",
+          format = format,
+          onProgress = { info ->
+            fractions.add(info.fraction)
+            bytesList.add(info.downloadedBytes)
+          }
+        )
+
+        assertTrue("Expected fallback download to succeed", result.isSuccess)
+        assertTrue("Expected multiple progress updates", fractions.size >= 2)
+        for (i in 1 until fractions.size) {
+          assertTrue(
+            "Progress fraction must never jump backwards: ${fractions[i - 1]} -> ${fractions[i]}",
+            fractions[i] >= fractions[i - 1]
+          )
+          assertTrue(
+            "Downloaded bytes must never jump backwards: ${bytesList[i - 1]} -> ${bytesList[i]}",
+            bytesList[i] >= bytesList[i - 1]
+          )
+        }
+        assertEquals(1f, fractions.last(), 0.0001f)
+        val savedFile = File(result.getOrThrow().uri.path!!)
+        assertEquals(totalSize.toLong(), savedFile.length())
+        savedFile.delete()
+      } finally {
+        server.stop(0)
+      }
+    }
+  }
+
+  @Test
+  fun downloadFormatToApp_resumesMidStreamViaAlternateRangeModeAfterChunk1Returns403() {
+    runBlocking {
+      val chunkSize = 1024 * 1024
+      val totalSize = chunkSize + 131_072
+      val payload = ByteArray(totalSize) { (it % 251).toByte() }
+      val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+      server.createContext("/chunked") { exchange ->
+        val query = exchange.requestURI.query.orEmpty()
+        val rangeHeader = exchange.requestHeaders.getFirst("Range").orEmpty()
+        when {
+          query.contains("range=0-") -> {
+            val end = minOf(chunkSize - 1, totalSize - 1)
+            exchange.responseHeaders.add("Content-Type", "audio/webm")
+            exchange.responseHeaders.add("Content-Range", "bytes 0-$end/$totalSize")
+            exchange.sendResponseHeaders(206, (end + 1).toLong())
+            exchange.responseBody.use { it.write(payload, 0, end + 1) }
+          }
+          query.contains("range=$chunkSize-") -> {
+            // Simulate googlevideo blocking chunk 1 when queried via ?range=
+            exchange.sendResponseHeaders(403, -1)
+            exchange.close()
+          }
+          rangeHeader.startsWith("bytes=$chunkSize-") -> {
+            val len = totalSize - chunkSize
+            exchange.responseHeaders.add("Content-Type", "audio/webm")
+            exchange.responseHeaders.add("Content-Range", "bytes $chunkSize-${totalSize - 1}/$totalSize")
+            exchange.sendResponseHeaders(206, len.toLong())
+            exchange.responseBody.use { it.write(payload, chunkSize, len) }
+          }
+          else -> {
+            exchange.sendResponseHeaders(403, -1)
+            exchange.close()
+          }
+        }
+      }
+      server.start()
+
+      try {
+        val port = server.address.port
+        val format = AudioFormatOption(
+          id = "fmt_resume_251",
+          formatLabel = "WEBM",
+          qualityLabel = "160 kbps Opus",
+          detailLabel = "Opus · 160 kbps",
+          extension = "webm",
+          mimeType = "audio/webm",
+          streamUrl = "http://127.0.0.1:$port/chunked",
+          durationSeconds = 119L,
+          contentLengthBytes = totalSize.toLong(),
+          requiredUserAgent = "TestAgent/1.0",
+          downloadMode = StreamDownloadMode.QUERY_RANGE
+        )
+
+        val context = RuntimeEnvironment.getApplication()
+        val result = SongDownloader.downloadFormatToApp(
+          context = context,
+          title = "Mid-Stream Resume Test",
+          artist = "AURIX",
+          format = format,
+          onProgress = {}
+        )
+
+        assertTrue("Expected download to resume chunk 1 via Range header after query-range 403", result.isSuccess)
+        val savedFile = File(result.getOrThrow().uri.path!!)
+        assertEquals(totalSize.toLong(), savedFile.length())
+        assertTrue(savedFile.readBytes().contentEquals(payload))
+        savedFile.delete()
+      } finally {
+        server.stop(0)
+      }
+    }
+  }
+
+  @Test
+  fun downloadFormatToApp_returnsClearHttp403ErrorWhenAllCandidatesFail() {
+    runBlocking {
+      val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+      server.createContext("/always403") { exchange ->
+        exchange.sendResponseHeaders(403, -1)
+        exchange.close()
+      }
+      server.start()
+
+      try {
+        val port = server.address.port
+        val format = AudioFormatOption(
+          id = "fmt_fail_403",
+          formatLabel = "WEBM",
+          qualityLabel = "160 kbps Opus",
+          detailLabel = "Opus · 160 kbps",
+          extension = "webm",
+          mimeType = "audio/webm",
+          streamUrl = "http://127.0.0.1:$port/always403",
+          durationSeconds = 119L,
+          contentLengthBytes = 1_900_000L,
+          requiredUserAgent = "TestAgent/1.0",
+          downloadMode = StreamDownloadMode.DIRECT
+        )
+        val result = SongDownloader.downloadFormatToApp(
+          context = RuntimeEnvironment.getApplication(),
+          title = "Always 403 Test",
+          artist = "AURIX",
+          format = format,
+          onProgress = {}
+        )
+        assertTrue(result.isFailure)
+        val msg = result.exceptionOrNull()?.message.orEmpty()
+        assertTrue("Expected clear HTTP 403 message, got: $msg", msg.contains("403"))
+      } finally {
+        server.stop(0)
+      }
+    }
+  }
 }

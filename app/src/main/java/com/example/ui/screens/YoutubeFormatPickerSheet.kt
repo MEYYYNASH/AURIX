@@ -371,6 +371,14 @@ fun YoutubeFormatPickerSheet(
                 } else {
                   String.format(Locale.US, "%.2f MB", dlState.downloadedBytes / (1024f * 1024f))
                 }
+                val isMirrorSwitch = dlState.formatLabel.startsWith("Switching", ignoreCase = true) ||
+                  dlState.formatLabel.startsWith("Retrying", ignoreCase = true)
+                val statusTitle = if (isMirrorSwitch) dlState.formatLabel else "Downloading ${dlState.formatLabel}"
+                val statusMetric = if (isMirrorSwitch && dlState.downloadedBytes <= 0L) {
+                  "$pct%"
+                } else {
+                  "$pct% ($bytesText)"
+                }
                 Column(
                   modifier = Modifier
                     .fillMaxWidth()
@@ -386,7 +394,7 @@ fun YoutubeFormatPickerSheet(
                     verticalAlignment = Alignment.CenterVertically
                   ) {
                     Text(
-                      text = "Downloading ${dlState.formatLabel}",
+                      text = statusTitle,
                       style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
                       color = MaterialTheme.colorScheme.onSurface,
                       maxLines = 1,
@@ -395,7 +403,7 @@ fun YoutubeFormatPickerSheet(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                      text = "$pct% ($bytesText)",
+                      text = statusMetric,
                       style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                       color = MaterialTheme.colorScheme.primary
                     )
@@ -516,7 +524,7 @@ fun YoutubeFormatPickerSheet(
                 CircularProgressIndicator(
                   modifier = Modifier.size(18.dp),
                   strokeWidth = 2.dp,
-                  color = Color.White
+                  color = MaterialTheme.colorScheme.onPrimary
                 )
               } else {
                 Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(19.dp))
@@ -610,14 +618,17 @@ internal fun FormatOptionRow(
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(12.dp)
   ) {
+    val isLightAccent = (0.299f * accent.red + 0.587f * accent.green + 0.114f * accent.blue) > 0.58f
+    val selectedBadgeTextColor = if (isLightAccent) Color(0xFF0A0F1C) else Color.White
+    val unselectedBadgeBg = accent.copy(alpha = if (darkTheme) 0.22f else 0.16f)
     Surface(
       shape = RoundedCornerShape(11.dp),
-      color = if (selected) accent else accent.copy(alpha = 0.16f)
+      color = if (selected) accent else unselectedBadgeBg
     ) {
       Text(
         text = option.formatLabel,
         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
-        color = if (selected) Color.White else accent,
+        color = if (selected) selectedBadgeTextColor else accent,
         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
       )
     }
